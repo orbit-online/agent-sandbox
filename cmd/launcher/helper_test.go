@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +47,7 @@ func TestNetnsEnvironment(t *testing.T) {
 	nsenter := w.script("nsenter", "export -p >>"+seen)
 	t.Setenv("PATH", "/sandbox/writes/bin:"+os.Getenv("PATH"))
 	t.Setenv("OF_THE_SANDBOX", "1")
-	if err := runIn(nsenter, "/hook", nil); err != nil {
+	if err := runIn(nsenter, "/hook", nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if err := ipIn(nsenter, "/ip", nil).Run(); err != nil {

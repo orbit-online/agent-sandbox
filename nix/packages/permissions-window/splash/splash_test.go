@@ -48,23 +48,30 @@ func qmlCheck() []string {
 	if button == nil {
 		return append(warnings, "No button")
 	}
-	// A warning: Continue at once, before Abort would show, twice in a row; the step back once the launcher ends it
+	// A warning: Continue at once, before Abort would show, twice in a row, what failed in the box of the launcher's
+	// lines; the step back once the launcher ends it, the box gone
 	var emitted []string
 	emit = func(c string) { emitted = append(emitted, c) }
 	st := newState()
 	for i := 0; i < 2; i++ {
-		take(splash, st, []byte(`{"warning":"A network hook failed"}`))
+		take(splash, st, []byte(`{"warning":"A network hook failed","host":"mesh-addr: exit status 1"}`))
 		qt.QCoreApplication_ProcessEvents()
 		if l := find(root, "error"); l == nil || !l.Property("visible").ToBool() || l.Property("text").ToString() != "A network hook failed" {
 			warnings = append(warnings, "The warning isn't shown")
+		}
+		if h := find(root, "host"); h == nil || !h.Property("visible").ToBool() || h.Property("text").ToString() != "mesh-addr: exit status 1" {
+			warnings = append(warnings, "What failed isn't shown beneath the warning")
 		}
 		if got := button.Property("text").ToString(); got != "Continue" || !button.Property("enabled").ToBool() {
 			warnings = append(warnings, "The button with a warning: "+got)
 		}
 		qt.QMetaObject_InvokeMethod4(button, "click")
 		qt.QCoreApplication_ProcessEvents()
-		take(splash, st, []byte(`{"warning":""}`))
+		take(splash, st, []byte(`{"warning":"","host":""}`))
 		qt.QCoreApplication_ProcessEvents()
+		if h := find(root, "host"); h == nil || h.Property("visible").ToBool() {
+			warnings = append(warnings, "The box stays after the warning")
+		}
 	}
 	if fmt.Sprint(emitted) != "[continue continue]" {
 		warnings = append(warnings, fmt.Sprintf("Continue sent %v", emitted))

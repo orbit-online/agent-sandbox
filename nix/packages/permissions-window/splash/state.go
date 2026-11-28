@@ -13,8 +13,8 @@ type state struct {
 	Progress float64 `json:"progress"` // -1: a step of unknown length
 	Error    string  `json:"error"`
 	Warning  string  `json:"warning"` // Shown with Continue, the start held, until the launcher ends it with ""
-	Host     string  `json:"host"` // The host side's warnings, labelled by the launcher
-	Log      string  `json:"log"`  // The app's output
+	Host     string  `json:"host"`    // The host side's warnings, labelled by the launcher, or what failed beneath a warning
+	Log      string  `json:"log"`     // The app's output
 	// How often the launcher asked to bring the window to the front, and the activation token for the next time
 	Activations int    `json:"-"`
 	Token       string `json:"-"`

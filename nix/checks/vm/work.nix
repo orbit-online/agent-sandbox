@@ -43,10 +43,12 @@
       workstation.succeed("test -L ${workStateDir}/nix/var/nix/gcroots/claude-desktop")
       workstation.succeed("test -L /run/user/1000/agent-sandbox/claude-desktop-work-store-roots")
       # The start hook fails for work (vm/default.nix): it started anyway, without mesh-1000, the other hook ran, and
-      # the host side says why; with no splash to acknowledge on, at once
+      # the host side says why, the warning with the hook's report (its name, exit and output) for the splash; with no
+      # splash to acknowledge on, at once
       assert [l.split(":")[1].strip().split("@")[0] for l in in_work("ip -o link show").splitlines()] == ["lo", "eth0"]
       host = workstation.succeed("journalctl --namespace=claude-desktop-work --no-pager -o cat")
       assert "Hook failed" in host and "A start hook on the host failed" in host, host
+      assert 'detail="mesh-up: exit status 1\\nno mesh for claude-desktop-work"' in host, host
       assert workstation.succeed("cat /tmp/hook-start-1000-claude-desktop-work").startswith(
           "args=start 1000 claude-desktop-work")
       workstation.succeed("test -e /tmp/hook-nocaps-1000-claude-desktop-work")

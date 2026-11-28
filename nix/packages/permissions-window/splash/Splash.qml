@@ -5,11 +5,14 @@ import QtQuick.Layouts
 // splash, windowTitle, logo, logoDark, agentLogo and titleFont are context properties from main.go. While the sandbox starts: the
 // title, the main logo, the step and its progress, the agent's logo small at the right over the bar. When the start fails: why,
 // the launcher's warnings and the app's last output, until the user closes it. A warning (the start goes on without
-// something) in place of the step, the start held until the user chooses Continue. Light or dark as the desktop is
+// something) in place of the step, what failed in the box of the launcher's lines beneath, the start held until the
+// user chooses Continue. Light or dark as the desktop is
 ApplicationWindow {
     id: root
     readonly property bool failed: splash.error !== ""
     readonly property bool warned: !failed && splash.warning !== ""
+    // The box of the launcher's lines: beneath the error, or beneath a warning with what failed
+    readonly property bool hostShown: (failed || warned) && splash.host !== ""
     // The button offers Abort after 10 s; clicked, the step says so at once while the launcher tears the start down
     property bool canAbort: false
     property bool aborting: false
@@ -33,7 +36,7 @@ ApplicationWindow {
     readonly property int clear: 32
 
     width: failed ? 640 : 460
-    height: failed ? 600 : warned ? 420 : 380
+    height: failed ? 600 : warned ? (hostShown ? 560 : 420) : 380
     visible: true
     title: windowTitle
     color: bgColor
@@ -122,13 +125,13 @@ ApplicationWindow {
         // The launcher's warnings, from the host side's helpers, apart from the app's output: the sandbox wrote that, so
         // nothing in it may pass for the launcher's
         Label {
-            visible: root.failed && splash.host !== ""
+            visible: root.hostShown
             text: "From the launcher"
             color: root.mutedColor
             Layout.bottomMargin: -12
         }
         ScrollView {
-            visible: root.failed && splash.host !== ""
+            visible: root.hostShown
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(hostLog.implicitHeight, 110)
 

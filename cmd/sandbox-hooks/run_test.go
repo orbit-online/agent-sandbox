@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -11,7 +12,30 @@ import (
 
 	"github.com/docopt/docopt-go"
 	"github.com/orbit-online/agent-sandbox/internal/caller"
+	"github.com/orbit-online/agent-sandbox/internal/hookout"
 )
+
+// captured runs f with what it writes to stdout in stdout and to stderr in stderr
+func captured(t *testing.T, stdout, stderr *string, f func() error) error {
+	t.Helper()
+	outR, outW, _ := os.Pipe()
+	errR, errW, _ := os.Pipe()
+	saved := [2]*os.File{os.Stdout, os.Stderr}
+	os.Stdout, os.Stderr = outW, errW
+	done := make(chan [2]string)
+	go func() {
+		o, _ := io.ReadAll(outR)
+		e, _ := io.ReadAll(errR)
+		done <- [2]string{string(o), string(e)}
+	}()
+	err := f()
+	os.Stdout, os.Stderr = saved[0], saved[1]
+	outW.Close()
+	errW.Close()
+	got := <-done
+	*stdout, *stderr = got[0], got[1]
+	return err
+}
 
 // Absolute paths of the tools the hooks use: they get no PATH
 func tools(t *testing.T, names ...string) map[string]string {
@@ -31,8 +55,8 @@ func tools(t *testing.T, names ...string) map[string]string {
 // stderr; every hook runs, and one failing or running past the timeout makes errHooks
 func TestRunHooks(t *testing.T) {
 	timeout := hookTimeout
-	hookTimeout = time.Second
-	t.Cleanup(func() { hookTimeout = timeout })
+	hookTimeout, hookOutputDelay = time.Second, 200*time.Millisecond
+	t.Cleanup(func() { hookTimeout, hookOutputDelay = timeout, time.Second })
 	t.Setenv("LEAK", "1")
 	dir := t.TempDir()
 	out := dir + "/out"
@@ -42,7 +66,9 @@ func TestRunHooks(t *testing.T) {
   echo "pwd=$(pwd)"; echo "fd3=$(`+tool["readlink"]+` /proc/self/fd/3)"; read -r line; echo "stdin=$?"; } > `+out+`
 echo to-stdout
 `, 0o755)
-	write(t, dir+"/fail", "#!/bin/sh\nexit 1\n", 0o755)
+	write(t, dir+"/fail", "#!/bin/sh\necho 'RTNETLINK answers: File exists' >&2\nexit 1\n", 0o755)
+	// Leaves a process holding its output, which doesn't hold it up or make it fail
+	write(t, dir+"/daemon", "#!/bin/sh\n"+tool["sleep"]+" 5 &\n", 0o755)
 	write(t, dir+"/slow", "#!/bin/sh\n"+tool["sleep"]+" 30\n", 0o755)
 	netns, err := os.Open("/proc/self/ns/net")
 	if err != nil {
@@ -71,11 +97,26 @@ echo to-stdout
 		}
 	}
 	os.Remove(out)
-	if err := runHook(hook{Path: dir + "/slow"}, "stop", 1000, "", nil); err == nil || !strings.Contains(err.Error(), "Killed after") {
+	if err := runHook(hook{Path: dir + "/slow"}, "stop", 1000, "", nil, hookout.NewTail(io.Discard)); err == nil || !strings.Contains(err.Error(), "Killed after") {
 		t.Errorf("slow hook: err = %v, want killed", err)
 	}
 	began := time.Now()
-	err = runHooks([]hook{{Path: dir + "/fail"}, {Path: dir + "/slow"}, {Path: dir + "/ok"}}, "stop", 1000, "", nil)
+	if err := runHook(hook{Path: dir + "/daemon"}, "stop", 1000, "", nil, hookout.NewTail(io.Discard)); err != nil ||
+		time.Since(began) > 3*time.Second {
+		t.Errorf("hook leaving a process: err = %v after %s", err, time.Since(began))
+	}
+	began = time.Now()
+	var report, journal string
+	err = captured(t, &report, &journal, func() error {
+		return runHooks([]hook{{Path: dir + "/fail"}, {Path: dir + "/slow"}, {Path: dir + "/ok"}}, "stop", 1000, "", nil)
+	})
+	// The failed hooks on stdout, named, why and the last of their output; their output whole on stderr
+	if want := "fail: exit status 1\nRTNETLINK answers: File exists\n\nslow: Killed after 1s\n"; report != want {
+		t.Errorf("report %q, want %q", report, want)
+	}
+	if !strings.Contains(journal, "RTNETLINK answers: File exists") {
+		t.Errorf("output of the hook not on stderr: %q", journal)
+	}
 	if !errors.Is(err, errHooks) {
 		t.Errorf("failing hooks: err = %v, want errHooks", err)
 	}
@@ -86,9 +127,11 @@ echo to-stdout
 		t.Errorf("hook after the failing ones didn't run: %q", got)
 	}
 	// A capability the process doesn't hold: the hook doesn't run
-	err = runHooks([]hook{{Path: dir + "/ok", caps: []uintptr{capNames["CAP_SYS_ADMIN"]}}}, "stop", 1000, "", nil)
-	if !errors.Is(err, errHooks) {
-		t.Errorf("hook with a capability not held: err = %v", err)
+	err = captured(t, &report, &journal, func() error {
+		return runHooks([]hook{{Path: dir + "/ok", caps: []uintptr{capNames["CAP_SYS_ADMIN"]}}}, "stop", 1000, "", nil)
+	})
+	if !errors.Is(err, errHooks) || !strings.HasPrefix(report, "ok: The wrapper doesn't hold capability") {
+		t.Errorf("hook with a capability not held: err = %v, report %q", err, report)
 	}
 }
 

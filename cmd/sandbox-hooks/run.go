@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/orbit-online/agent-sandbox/internal/hookout"
 	"golang.org/x/sys/unix"
 )
 
@@ -25,7 +26,8 @@ var errHooks = errors.New("A hook failed")
 // runHooks runs each hook of phase in order, on one locked thread whose credentials each child copies: the wrapper's
 // group as real, effective and saved gid (bash without -p drops an effective gid other than the real one), and per
 // hook its capabilities alone as inheritable and ambient, so that is all it holds after the exec. Every hook runs; a
-// failed one is logged and makes errHooks
+// failed one is logged, reported on stdout for the launcher's splash (hookout.Report, a blank line between two) and
+// makes errHooks
 func runHooks(list []hook, phase string, uid int, name string, files []*os.File) error {
 	runtime.LockOSThread()
 	// Never unlocked: the thread's credentials stay changed, so it goes when the goroutine ends
@@ -34,8 +36,13 @@ func runHooks(list []hook, phase string, uid int, name string, files []*os.File)
 	}
 	failed := false
 	for _, h := range list {
-		if err := runHook(h, phase, uid, name, files); err != nil {
+		out := hookout.NewTail(os.Stderr)
+		if err := runHook(h, phase, uid, name, files, out); err != nil {
 			slog.Error("Hook failed", "phase", phase, "hook", h.Path, "err", err)
+			if failed {
+				os.Stdout.WriteString("\n")
+			}
+			os.Stdout.WriteString(hookout.Report(h.Path, err, out) + "\n")
 			failed = true
 		}
 	}
@@ -45,7 +52,12 @@ func runHooks(list []hook, phase string, uid int, name string, files []*os.File)
 	return nil
 }
 
-func runHook(h hook, phase string, uid int, name string, files []*os.File) error {
+// What a process the hook left running may still write after it exited before its output is closed: it no longer
+// reaches the journal, and its next write gets EPIPE
+var hookOutputDelay = time.Second
+
+// runHook runs h with its output through out
+func runHook(h hook, phase string, uid int, name string, files []*os.File, out *hookout.Tail) error {
 	if err := capsFor(h.caps); err != nil {
 		return err
 	}
@@ -55,7 +67,8 @@ func runHook(h hook, phase string, uid int, name string, files []*os.File) error
 	// Not nil, which would pass on the caller's environment
 	cmd.Env = []string{}
 	cmd.Dir = "/"
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.WaitDelay = hookOutputDelay
 	cmd.ExtraFiles = files
 	cmd.SysProcAttr = &syscall.SysProcAttr{AmbientCaps: h.caps, Pdeathsig: syscall.SIGKILL, Setpgid: true}
 	// The hook's process group, so what it started goes too
@@ -63,6 +76,11 @@ func runHook(h hook, phase string, uid int, name string, files []*os.File) error
 	err := cmd.Run()
 	if ctx.Err() != nil {
 		return fmt.Errorf("Killed after %s", hookTimeout)
+	}
+	if errors.Is(err, exec.ErrWaitDelay) {
+		// It succeeded, and left something running that holds its output
+		slog.Warn("Hook left a process holding its output, which no longer reaches the journal", "hook", h.Path)
+		return nil
 	}
 	return err
 }

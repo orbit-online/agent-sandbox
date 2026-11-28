@@ -14,6 +14,7 @@ buildGoModule {
       ../../../go.sum
       ../../../cmd/sandbox-hooks
       ../../../internal/caller
+      ../../../internal/hookout
       ../../../internal/journal
     ];
   };

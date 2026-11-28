@@ -17,7 +17,7 @@ case $l in *'"warning":"'[!\"]*) sleep 0.3; echo continue;; esac; done`)}
 	ws := listenWarnings(w.cfg, sp)
 	defer ws.close()
 	start := time.Now()
-	acknowledge(w.cfg.Unit, []string{"A hook failed", "Another"})
+	acknowledge(w.cfg.Unit, []warning{{Text: "A hook failed", Detail: "mesh-up: exit status 1"}, {Text: "Another"}})
 	if took := time.Since(start); took < 300*time.Millisecond {
 		t.Errorf("Went on after %v, before Continue", took)
 	}
@@ -25,7 +25,9 @@ case $l in *'"warning":"'[!\"]*) sleep 0.3; echo continue;; esac; done`)}
 		time.Sleep(20 * time.Millisecond)
 	}
 	calls := w.calls()
-	if !strings.Contains(calls, `"warning":"A hook failed\n\nAnother"`) || !strings.Contains(calls, `"warning":""`) {
+	// The texts in place of the step, the details in the box of the launcher's lines, both cleared after
+	if !strings.Contains(calls, `"warning":"A hook failed\n\nAnother","host":"mesh-up: exit status 1"`) ||
+		!strings.Contains(calls, `"warning":"","host":""`) {
 		t.Errorf("Splash got %q", calls)
 	}
 }
@@ -34,12 +36,12 @@ case $l in *'"warning":"'[!\"]*) sleep 0.3; echo continue;; esac; done`)}
 func TestWarningUnheld(t *testing.T) {
 	w := newWorld(t)
 	start := time.Now()
-	acknowledge(w.cfg.Unit, []string{"Nobody listens"})
+	acknowledge(w.cfg.Unit, []warning{{Text: "Nobody listens"}})
 	w.cfg.Splash = nil
 	sp := showSplash(w.cfg)
 	ws := listenWarnings(w.cfg, sp)
 	defer ws.close()
-	acknowledge(w.cfg.Unit, []string{"No splash"})
+	acknowledge(w.cfg.Unit, []warning{{Text: "No splash"}})
 	if took := time.Since(start); took > time.Second {
 		t.Errorf("Held %v", took)
 	}

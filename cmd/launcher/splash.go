@@ -34,7 +34,7 @@ type splashState struct {
 	Progress *float64 `json:"progress,omitempty"` // 0 to 1; none for a step of unknown length
 	Error    string   `json:"error,omitempty"`    // Shown until the user closes the window
 	Warning  *string  `json:"warning,omitempty"`  // Shown, the start held, until the user goes on; "" ends it
-	Host     string   `json:"host,omitempty"`     // The host side's warnings and errors, beneath the error
+	Host     *string  `json:"host,omitempty"`     // The host side's warnings and errors, beneath the error or warning
 	Log      string   `json:"log,omitempty"`      // The app's last output, beneath those
 	Activate string   `json:"activate,omitempty"` // An xdg-activation token: the window to the front
 }
@@ -106,20 +106,21 @@ func (s *splash) up() bool {
 
 func (s *splash) dark(dark bool) { s.send(splashState{Dark: &dark}) }
 
-// warn shows text with Continue and returns once the user chose it, or at once without a splash, or when it goes away
-// or the start is aborted. Warnings come one at a time: each holds the helper's start
-func (s *splash) warn(text string) {
+// warn shows text with Continue, detail in the box of the host side's lines beneath, and returns once the user chose
+// it, or at once without a splash, or when it goes away or the start is aborted. Warnings come one at a time: each
+// holds the helper's start
+func (s *splash) warn(text, detail string) {
 	if !s.up() {
 		return
 	}
-	s.send(splashState{Warning: &text})
+	s.send(splashState{Warning: &text, Host: &detail})
 	select {
 	case <-s.continued:
 	case <-s.aborted:
 	case <-s.gone:
 	}
 	none := ""
-	s.send(splashState{Warning: &none})
+	s.send(splashState{Warning: &none, Host: &none})
 }
 
 // close ends the splash: its stdin closing tells it to quit
@@ -136,7 +137,7 @@ func (s *splash) close() {
 
 // fail shows msg, the host side's warnings and the app's output, and waits until the user closes the window
 func (s *splash) fail(msg, host, log string) {
-	s.send(splashState{Error: msg, Host: host, Log: log})
+	s.send(splashState{Error: msg, Host: &host, Log: log})
 	s.mu.Lock()
 	cmd := s.cmd
 	s.mu.Unlock()

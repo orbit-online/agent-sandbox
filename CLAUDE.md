@@ -197,7 +197,7 @@ and Paseo.
   with the per-launcher helper (below).
 - `go.mod`, `cmd/`, `internal/`: one Go module for the Go helpers below,
   each in `cmd/<binary>`, with `internal/` for what they share (`proc`: the
-  pid behind a pidfd and whether it still runs). Their packages in
+  pid behind a pidfd and whether it still runs; `hookout`: what the splash shows of a hook that failed). Their packages in
   `nix/packages/<binary>/` build it with `subPackages`, from a source
   filtered to `go.mod`, `go.sum`, the binary's directory (its own `internal/`
   packages included) and the `internal/` packages it uses, each with its own `vendorHash` (Go vendors only what the
@@ -263,7 +263,9 @@ and Paseo.
   `permissions.network.hooks` hook failing) goes from bwrap's helper to supervise over
   `$XDG_RUNTIME_DIR/agent-sandbox/<unit>.warn` on the host, and the helper holds the start until supervise answers:
   once the user chose Continue on the splash, at once without a splash or when nothing listens.
-  `TimeoutStartSec=infinity` lets the start wait.
+  `TimeoutStartSec=infinity` lets the start wait. Each warning carries a detail, the report of the hook that failed
+  (`hooks.go`: `sandbox-hooks start`'s stdout, or a network hook's name, exit and last lines of output through
+  `internal/hookout`), which the splash shows in the box of the launcher's lines beneath the warning.
   `internal/sandbox`: finding a launcher's running
   sandbox from nixpak's instance info (`Find`, which the broker pins) and the app's main process in it (`AppPid`).
 - `cmd/netns-netkit/`: the setcap helper that joins the netns of a sandbox to the host by a netkit pair
@@ -313,8 +315,11 @@ and Paseo.
   followed: only root writes `/etc` and `/nix/store`, so nothing above them is checked) and `run.go` (each hook as
   `<hook> <phase> <uid> <name>` on one locked thread: the wrapper's group as real, effective and saved gid, as bash
   drops an effective gid other than the real one; per hook its declared capabilities alone as inheritable and
-  ambient, others cleared; an empty environment, `/`, stdin `/dev/null`, its output on stderr, the netns of the
-  sandbox on fd 3 for start, a process group of its own killed after 30 s; every hook runs, a failed one makes exit 3).
+  ambient, others cleared; an empty environment, `/`, stdin `/dev/null`, its output on stderr through a pipe that keeps
+  its last lines (`internal/hookout`; a process it leaves holding the pipe gets a second, then the pipe closes), the
+  netns of the sandbox on fd 3 for start, a process group of its own killed after 30 s; every hook runs, a failed one
+  makes exit 3 and a report on stdout: its name without the store hash, why, and the last 20 lines of its output, at
+  most 4 KiB, which the launcher's splash shows).
 - `cmd/subid-broker/`: the Go helper that writes uid and gid maps for
   user namespaces inside the sandbox, and its `newuidmap`/`newgidmap` shims
   (`subid-broker --help`). The launcher's bwrap, which nixpak and the FHS env run, maps the user's subuid
@@ -418,7 +423,8 @@ and Paseo.
   the front (Qt's `requestActivate` takes it from the environment). Its one button offers Abort after 10 seconds, which says
   "Aborting startup" at once and prints `abort` on its stdout for the launcher, and turns to Close once the start
   failed. A `warning` line shows the warning in place of the step with the button as Continue at once, which prints
-  `continue`; the launcher ends it with an empty warning. SVG logos load through qtsvg; around them the clear space
+  `continue`, and its `host` what failed in the "From the launcher" box beneath; the launcher ends it with an empty
+  warning and host. SVG logos load through qtsvg; around them the clear space
   brand logos ask for, half the symbol's height.
 - `nix/patches/`: patches to what the module builds from its inputs, each
   with a header saying why. `nixpak-launcher-reaper.patch` (meant for
@@ -716,7 +722,8 @@ modules and a user alice (the `home-manager` input exists only for it).
   owner and a directory refused; the config: none without the file, the phases with their hooks and capabilities,
   a relative, missing or unowned hook, an unknown capability, phase or field refused), `run_test.go` (a hook's
   arguments, fd 3, empty environment, `/`, stdin, stdout on stderr, every hook run, a failure and the timeout as
-  `errHooks`, a capability the process lacks refused; `run` refusing a caller outside `users`, a bad name or pid and
+  `errHooks` with their reports on stdout (name, why, output) and the output whole on stderr, a hook leaving a process
+  that holds its output neither held up nor failed, a capability the process lacks refused and reported; `run` refusing a caller outside `users`, a bad name or pid and
   the caller's own netns before any hook runs, and running only the phase's hooks).
 - `subid-broker`: the package build runs its Go tests (`main_test.go`):
   `parseMap`, and `authorize` against a client in a userns of its own and a
@@ -960,8 +967,8 @@ modules and a user alice (the `home-manager` input exists only for it).
   never editable and the line and addresses of its grant, and the text read-only and selectable.
   Repeater delegates aren't QObject children, so the Go side can't find
   them; Qt Quick Test can. `splash/splash_test.go`: the splash loads without QML warnings through a start and a
-  failure without logos, a warning twice with Continue enabled at once and sending `continue` each time, the step
-  back after, the button's Abort once it shows writing the command and turning to aborting, then Close after a failure closing the window, an `activate` line putting its token in the
+  failure without logos, a warning twice with Continue enabled at once and sending `continue` each time, what failed
+  in the box beneath it and gone after, the step back after, the button's Abort once it shows writing the command and turning to aborting, then Close after a failure closing the window, an `activate` line putting its token in the
   environment and telling the window, and a line sets what it names (a new step's progress unknown until it says).
 - `launcher`: the package build runs the Go tests of `cmd/launcher` and `internal/` with fake tools (the state
   script, nix-store, nixpak's launcher and the splash as scripts) and a notify socket of the test's: supervise
@@ -992,8 +999,11 @@ modules and a user alice (the `home-manager` input exists only for it).
   namespace tree (the app one level below the init, not one further down, two at its level ambiguous); a warning
   holding `acknowledge` until the splash's Continue and clearing it after, and going on at once without a listener or a
   splash, and the warning socket bound for a sandbox name at the cap and at its own limit, 55, with the longest
-  runtime dir, and not for one a byte longer (`warn_test.go`); `sandbox-hooks start` called with the pid and name, and a warning for its exit 3 or a
-  refusal (`hooks_test.go`); `ip` and a network hook getting nothing of the helper's environment (`helper_test.go`);
+  runtime dir, and not for one a byte longer (`warn_test.go`, the warning's detail in the splash's `host` and cleared
+  with it); `sandbox-hooks start` called with the pid and name, and a warning for its exit 3, with its report from
+  stdout as the detail, or a refusal, a network hook's report (its name, exit and output) as the detail with its output
+  still in the journal, and one leaving a process behind neither held up nor failed (`hooks_test.go`);
+  `internal/hookout` (the last 20 lines kept, a line cut by the 4 KiB limit left out, names without the store hash); `ip` and a network hook getting nothing of the helper's environment (`helper_test.go`);
   a descriptor the caller left open across exec reaching a child before `closeInherited`,
   which a re-entry runs, and none after (`enter_test.go`).
 - `request-send`: the build runs the Go tests (`cmd/request-send/main_test.go`), each call run through `run` as the
@@ -1064,7 +1074,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   starting the app, the chroot store at `/nix-root` (the FHS env's glibc failing `--verify-path` in the default store and
   passing in it, a build with that glibc as input seeing its `etc/rpc` alone), and a launch without `nsdelegate` (cleared by a second cgroup2 mount, as Cilium's does: the
   sandbox journal's warning, the cgroup read-only, a cgroup2 mount of its own still writing its subtree and nothing above it, no `systemd --user` and no scopes, the warning's remount restoring the options), `work` the launcher `work` next to the default one (its start hook failing: started without `mesh-1000`, the other
-  hook run, the failure and the warning in its host side journal) with
+  hook run, the failure and the warning with the hook's report, name, exit and output, in its host side journal) with
   its permissions broker and mDNS (work has `permissions.network.mdns` off; `vm/mdns-query.py` queries from port 5353 in each
   netns, with the QU bit set: the default sandbox resolving `printer.local` of avahi on the router, over IPv4 and IPv6,
   the router seeing the queries from the workstation address and port 5353 without QU (a one-shot query from another

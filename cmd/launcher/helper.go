@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,9 +36,6 @@ type netSetup struct {
 	// permissions.network.hooks, in the order of their names: run in the netns as its owner, once eth0 is up
 	Hooks []string `json:"hooks,omitempty"`
 }
-
-// A hook of permissions.network.hooks gets this long
-var netHookTimeout = 30 * time.Second
 
 // The host's units for the sandbox's daemons, in the launcher's slice and bound to the app's unit, so they stop with
 // it and log to the journal as units of their own
@@ -139,7 +135,7 @@ func helperSteps(spec helperSpec, info []byte, pid, bwrapPid int, block *os.File
 	}
 	// What the sandbox starts without, which the user acknowledges on the splash: the hooks run in this order, each
 	// after what it builds on
-	var warnings []string
+	var warnings []warning
 	if spec.Net != nil {
 		if err := spec.Net.run(pid); err != nil {
 			return err
@@ -210,27 +206,6 @@ func (n *netSetup) run(pid int) error {
 	return sandboxRoutes(n.NetnsNetkit, n.Nsenter, n.IP, ns)
 }
 
-// hooks runs permissions.network.hooks in the netns of pid as its owner, and says which failed
-func (n *netSetup) hooks(pid int) []string {
-	if len(n.Hooks) == 0 {
-		return nil
-	}
-	ns, err := openSandbox(pid)
-	if err != nil {
-		return []string{fmt.Sprintf("The network hooks didn't run (%v), so the sandbox starts without what they set up.", err)}
-	}
-	defer closeNs(ns)
-	var warnings []string
-	for _, hook := range n.Hooks {
-		if err := runIn(n.Nsenter, hook, ns); err != nil {
-			slog.Error("Network hook failed", "hook", hook, "err", err)
-			warnings = append(warnings, fmt.Sprintf("The network hook %s failed (%v), so the sandbox starts without "+
-				"what it sets up.", hook, err))
-		}
-	}
-	return warnings
-}
-
 // openSandbox opens the user and net namespaces of pid, see openNs
 func openSandbox(pid int) ([]*os.File, error) {
 	pidfd, err := unix.PidfdOpen(pid, 0)
@@ -239,34 +214,6 @@ func openSandbox(pid int) ([]*os.File, error) {
 	}
 	defer unix.Close(pidfd)
 	return openNs(pid, pidfd)
-}
-
-// The hooks of agent-sandbox.hooks (NixOS module), which sandbox-hooks runs with the capabilities each declares
-type sandboxHooks struct {
-	Exe  string `json:"exe"`            // The wrapper
-	Name string `json:"name,omitempty"` // The launcher's, empty for the default one
-}
-
-// start runs the start hooks for the sandbox of pid, and says what failed
-func (h *sandboxHooks) start(pid int) []string {
-	args := []string{"start", strconv.Itoa(pid)}
-	if h.Name != "" {
-		args = append(args, "--name="+h.Name)
-	}
-	cmd := exec.Command(h.Exe, args...)
-	cmd.Stdout, cmd.Stderr = hostOut, hostOut
-	err := cmd.Run()
-	var exit *exec.ExitError
-	switch {
-	case err == nil:
-		return nil
-	case errors.As(err, &exit) && exit.ExitCode() == 3:
-		return []string{"A start hook on the host failed, so the sandbox starts without what it sets up (the host " +
-			"side's journal says which and why)."}
-	default:
-		return []string{fmt.Sprintf("The start hooks on the host didn't run (%s: %v), so the sandbox starts without "+
-			"what they set up.", h.Exe, err)}
-	}
 }
 
 // ipBatch is what eth0 in the sandbox gets: its addresses and up (sandboxRoutes adds the default routes). No
@@ -332,22 +279,6 @@ func ipIn(nsenter, ipTool string, ns []*os.File) *exec.Cmd {
 // may write (extraPath in a read-write bind: ~/.claude/bin), so a hook that runs a command by name would run the
 // sandbox's, as the user on the host. As sandbox-hooks gives its hooks none
 var noEnv = []string{}
-
-// runIn runs a hook of permissions.network.hooks in ns (openNs) as the owner of the user namespace, as ipIn runs ip
-func runIn(nsenter, hook string, ns []*os.File) error {
-	ctx, cancel := context.WithTimeout(context.Background(), netHookTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, nsenter, "--user=/proc/self/fd/3", "--net=/proc/self/fd/4", "--preserve-credentials",
-		"--keep-caps", hook)
-	cmd.ExtraFiles = ns
-	cmd.Env = noEnv
-	cmd.Stdout, cmd.Stderr = hostOut, hostOut
-	err := cmd.Run()
-	if ctx.Err() != nil {
-		return fmt.Errorf("killed after %s", netHookTimeout)
-	}
-	return err
-}
 
 // sandboxRoutes gives eth0 in the netns of ns (openNs) a default route for each family the host has an uplink with a default
 // route of, and none for the others: peer drops what no uplink takes, and with a default route there a connection to a

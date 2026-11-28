@@ -77,7 +77,7 @@ let
   );
   # The hooks (agent-sandbox.hooks of the NixOS module, permissions.network.hooks of the launcher). meshUp, a start
   # hook with CAP_NET_ADMIN, moves a dummy mesh-<uid> into the sandbox after writing down what it got (no PATH:
-  # absolute paths), held while /tmp/hook-hold exists; it fails for the launcher work and leaves offline alone. noCaps,
+  # absolute paths), held while /tmp/hook-hold exists; it fails for the launcher work, saying so, and leaves offline alone. noCaps,
   # a start hook without capabilities, and stopHook write down what they got. meshAddr, the default launcher's network
   # hook, addresses and routes mesh-1000
   hookRecord = ''
@@ -93,7 +93,7 @@ let
       echo $$ >/tmp/hook-pid
       while [ -e /tmp/hook-hold ]; do ${pkgs.coreutils}/bin/sleep 0.2; done
     fi
-    [ "$3" != claude-desktop-work ] || exit 1
+    [ "$3" != claude-desktop-work ] || { echo "no mesh for $3" >&2; exit 1; }
     [ "$3" != claude-desktop-offline ] || exit 0
     ${pkgs.iproute2}/bin/ip link add "mesh-$2" type dummy
     ${pkgs.iproute2}/bin/ip link set "mesh-$2" netns /proc/self/fd/3
