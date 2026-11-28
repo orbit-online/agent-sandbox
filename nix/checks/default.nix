@@ -268,7 +268,7 @@ let
         }
         patch() {
           rm -rf app app.asar app.asar.unpacked
-          ASAR=$PWD/$1.asar DESKTOP_NAME=x.desktop READY=ready CHANNELS=$2 CHANNELS_JS=${../home/claude-desktop/channels.js} \
+          ASAR=$PWD/$1.asar DESKTOP_NAME=x.desktop READY=ready RELAUNCH=75 CHANNELS=$2 CHANNELS_JS=${../home/claude-desktop/channels.js} \
             out=$PWD/$1-patched.asar bash -euo pipefail ${../home/claude-desktop/patch-asar.sh}
         }
         app one "$pick" "$client;$manager" "$gnome"
@@ -3295,6 +3295,7 @@ in
         {
           nativeBuildInputs = [
             pkgs.jq
+            pkgs.nodejs
             pkgs.util-linux
           ];
           closure = pkgs.closureInfo { rootPaths = [ sandboxed ]; };
@@ -3442,7 +3443,7 @@ in
             and .homeDirs == ["/home/alice/.local/share/claude-desktop-work/home"]
             and .storeRootsLink == "claude-desktop-work-store-roots" and .slice == "claude\\x2ddesktop\\x2dwork.slice"
             and .unit == "claude-desktop-work-app.service" and (.nixpakLauncher | test("^/nix/store/[^/]+-nixpak-"))
-            and .ready == "agent-sandbox: ready" and (.splash[0] | endswith("/bin/sandbox-splash"))
+            and .ready == "agent-sandbox: ready" and .relaunch == 75 and (.splash[0] | endswith("/bin/sandbox-splash"))
             and .splash[1] == "--title=Claude (work)"' "$wcfg" >/dev/null || { echo "work's launcher config: $(<"$wcfg")" >&2; exit 1; }
           jq -e '.slice == "claude\\x2ddesktop.slice" and .sandbox == "claude-desktop" and .permissions == null
             and any(.splash[]; test("^--agent-logo=/nix/store/.+/share/icons/hicolor/256x256/apps/claude-desktop\\.png$"))
@@ -3452,6 +3453,24 @@ in
           # The asar prints the ready line once one of its windows is visible, loaded or shown
           grep -qaF '!w.isVisible()||(d=!0,o("agent-sandbox: ready"+String.fromCharCode(10)))};require("electron").app.on("browser-window-created"' "$asar" ||
             { echo "the asar lacks the ready line" >&2; exit 1; }
+          # Its app.relaunch, run against a fake app: it starts nothing and answers true, and the app exits with the
+          # relaunch status at the quit event, however it goes down, but not before it asked
+          relaunch=$(grep -aoP '\(\(\)=>\{const a=require\("electron"\)\.app;let f=!1;a\.relaunch=.*?\}\)\(\);' "$asar") ||
+            { echo "the asar lacks the relaunch hook" >&2; exit 1; }
+          HOOK=$relaunch node -e '
+            const {EventEmitter} = require("events"), assert = require("assert");
+            const app = new EventEmitter(), exits = [];
+            app.exit = (c) => exits.push(c);
+            app.relaunch = () => { throw new Error("Electron relaunched") };
+            new Function("require", process.env.HOOK)(() => ({app}));
+            app.emit("quit");
+            assert.deepStrictEqual(exits, [], "exited before a relaunch");
+            assert.strictEqual(app.relaunch({args: ["--x"]}), true);
+            assert.strictEqual(app.relaunch(), true);
+            app.exit(0);
+            app.emit("quit");
+            assert.deepStrictEqual(exits, [0, 75], "the quit event after a relaunch");
+          ' || { echo "the relaunch hook does not exit with the relaunch status" >&2; exit 1; }
           # The sandbox's systemd --user's units: its timers and path unit wanted, the units option's too, none of
           # systemd's own sockets
           units=$(grep -- '-claude-desktop-user-units$' "$paths")

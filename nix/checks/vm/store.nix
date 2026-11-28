@@ -1,6 +1,6 @@
 # The default launcher's store dir: one the sandbox swapped for its own refused, and without a record of it, nix/ deleted
 # and the closure synced afresh. Then --shell starting the app, and the chroot store at /nix-root seeing the FHS env's
-# glibc without its tmpfs
+# glibc without its tmpfs, and an app that asks to be started again getting the whole sandbox anew
 {
   stateDir,
   sandboxHome,
@@ -120,4 +120,30 @@
       warning = workstation.succeed("journalctl --namespace=claude-desktop _SYSTEMD_USER_UNIT=claude-desktop-app.service | grep -o \"'mount -o [^']*'\"")
       workstation.succeed(warning.strip().splitlines()[-1].strip("'"))
       assert cgroup2_flags() == flags, f"{cgroup2_flags()}, was {flags}"
+
+  with subtest("an app that asks to be started again gets the whole sandbox again, at its pid"):
+      # The stub exits with the relaunch status once it was up, as app.relaunch hooked has the app do: the unit
+      # starts again (RestartForceExitStatus=), with the sandbox's environment the run before left it
+      before = workstation.succeed("cat ${sandboxHome}/stub-app.log").splitlines()
+      unit = "systemctl --user -M alice@ show -P NRestarts claude-desktop-app"
+      restarts = int(workstation.succeed(unit).strip())
+      as_alice("/run/current-system/sw/bin/touch ${sandboxHome}/stub-relaunch")
+      workstation.succeed("systemctl --user -M alice@ stop claude-desktop-app")
+      workstation.succeed("systemd-run --user -M alice@ --wait --pipe --quiet -- /etc/profiles/per-user/alice/bin/claude-desktop")
+      workstation.wait_until_succeeds(f"test $(wc -l <${sandboxHome}/stub-app.log) -ge {len(before) + 2}", timeout=300)
+      workstation.wait_until_succeeds("systemctl --user -M alice@ -q is-active claude-desktop-app", timeout=60)
+      assert int(workstation.succeed(unit).strip()) == restarts + 1, workstation.succeed(unit)
+      first, second = [l.split() for l in workstation.succeed("cat ${sandboxHome}/stub-app.log").splitlines()[-2:]]
+      # The app at its pid both times. Not its namespaces' inode numbers: the kernel hands the ones the sandbox before
+      # freed to the next, so they may repeat
+      assert first[0] == second[0] == before[-1].split()[0], f"{first} {second}"
+      workstation.fail("test -e ${sandboxHome}/stub-relaunch")
+      # No error shown, the marker taken, and the vars file read again
+      host = workstation.succeed("journalctl --namespace=claude-desktop --no-pager -o cat _SYSTEMD_USER_UNIT=claude-desktop-app.service")
+      assert "The app asked to be started again" in host and "Starting the app again, as it asked" in host, host
+      assert "ended with an error" not in host.split("The app asked to be started again")[-1], host
+      workstation.fail("test -e /run/user/1000/agent-sandbox/claude-desktop-app.service.relaunch")
+      workstation.fail("test -e /run/user/1000/agent-sandbox/claude-desktop-app.service.vars")
+      # The re-entry finds the app again
+      assert in_sandbox("readlink /proc/self/ns/net").strip() == second[1]
 ''

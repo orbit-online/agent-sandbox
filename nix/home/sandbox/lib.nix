@@ -98,6 +98,10 @@ rec {
 
   # What the app prints on stdout once its first window is ready (patch-asar.sh), which ends the launcher's splash
   readyLine = "agent-sandbox: ready";
+  # The status an app exits with to be started again (Claude Desktop's patch-asar.sh hooks app.relaunch to it): the
+  # app's unit restarts on it (RestartForceExitStatus=), the whole sandbox down and up again, since a relaunch inside it
+  # couldn't take the app's pid back (app-pid.sh). 75 is sysexits' EX_TEMPFAIL
+  relaunchStatus = 75;
 
   # The launcher names, the default one as null
   names = [ null ] ++ lib.attrNames cfg.launchers;

@@ -3,6 +3,8 @@
 # real app. Launched plainly, it logs its pid, netns, mount ns, pid ns and effective capabilities to ~/stub-app.log,
 # then the session bus's reply to its RequestName for the tray item's name (StatusNotifierItem-<pid>-1, 1 when it got
 # it, denied when the proxy refused), prints the ready line the launcher waits for, and stays up as the first instance.
+# With ~/stub-relaunch it takes the file and exits with the relaunch status after the ready line instead, as the
+# patched asar's app.relaunch has the app do.
 # `--exec CMD...` runs CMD instead, which through the wrapper's claude:// re-entry means inside the running sandbox.
 # `program` and `desktopFiles` give it another shape, as the checks' stand-in app does: its program named otherwise,
 # other .desktop files, which the module never reads
@@ -38,6 +40,12 @@ let
     echo "$$ $(ns net) $(ns mnt) $(ns pid) $caps $bus" >>"$HOME/stub-app.log"
     # What the real app's patched asar prints once its first window is ready
     echo 'agent-sandbox: ready'
+    if [[ -e $HOME/stub-relaunch ]]; then
+      ${lib.getExe' coreutils "rm"} "$HOME/stub-relaunch"
+      # Long enough for the launcher to have read the ready line, as the real app relaunches long after its window
+      ${lib.getExe' coreutils "sleep"} 1
+      exit 75
+    fi
     exec ${lib.getExe' coreutils "sleep"} infinity
   '';
   unwrapped = stdenvNoCC.mkDerivation {

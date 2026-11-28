@@ -175,6 +175,10 @@ func supervise(cfg *config, vars, args []string) error {
 	code := exit.ExitCode()
 	select {
 	case <-ready:
+		if relaunching(cfg, code) {
+			slog.Info("The app asked to be started again")
+			return exitError(code)
+		}
 		// It ran: the error window on its own, as the app's
 		slog.Error("The app ended", "status", exit)
 		failed := showSplash(cfg)
@@ -187,7 +191,8 @@ func supervise(cfg *config, vars, args []string) error {
 	default:
 		failStart(cfg, sp, fmt.Sprintf("The app didn't start (%s).", exit), began, tail)
 	}
-	if code <= 0 {
+	// Not the relaunch status before the app was up, which would start the unit again on a failed start
+	if code <= 0 || relaunching(cfg, code) {
 		code = 1
 	}
 	return exitError(code)

@@ -30,6 +30,7 @@ let
     ASAR = asar;
     DESKTOP_NAME = ids.desktopFile;
     READY = sl.readyLine;
+    RELAUNCH = toString sl.relaunchStatus;
     CHANNELS = builtins.toJSON config.mcpChannels;
     CHANNELS_JS = ./channels.js;
   } "source ${./patch-asar.sh}";

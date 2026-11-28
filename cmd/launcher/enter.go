@@ -183,6 +183,11 @@ func startUnit(cfg *config, cfgPath string, vars, args []string) error {
 	}
 	argv := []string{cfg.Tools.SystemdRun, "--user", "--quiet", "--collect", "--unit=" + cfg.Unit, "--slice=" + cfg.Slice,
 		"-p", "Delegate=yes", "-p", "DelegateSubgroup=supervisor", "-p", "Type=notify", "-p", "TimeoutStartSec=infinity"}
+	// The app asking to be started again: supervise exits with its status once the app was up, and systemd starts the
+	// unit again after ExecStopPost=, the whole sandbox anew (relaunch.go)
+	if cfg.Relaunch > 0 {
+		argv = append(argv, "-p", "RestartForceExitStatus="+strconv.Itoa(cfg.Relaunch))
+	}
 	// The sandbox's network ends with the unit, however it ends: the pins and registration of its netkit pair, and the
 	// pair while the kernel still tears the netns down (sandbox-uplink removes them too, but only once the pair is gone)
 	if cfg.Network && cfg.Tools.WrapperDir != "" {

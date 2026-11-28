@@ -107,7 +107,7 @@ and Paseo.
 - `nix/home/claude-desktop/`: Claude Desktop, one app: `default.nix` (its descriptor, which
   `homeModules.claude-desktop` imports, making `agent-sandbox.claude-desktop`), `app.nix` (its `package`, the asar
   `patch-asar.sh` patches (the ready line, the tray icon, the notification backend, `channels.js` hooked into the app
-  for `mcpChannels`), the FHS override through the core's `fhsEnvArgs`, the default launcher's `~/.claude` and
+  for `mcpChannels`, `app.relaunch` exiting with `lib.nix`'s `relaunchStatus` at the quit event, starting nothing), the FHS override through the core's `fhsEnvArgs`, the default launcher's `~/.claude` and
   `~/.config/Claude` binds, `claude_desktop_config.json` merged at each launch, `claude.sh` on PATH, the splash's
   agent logo), `mcp.nix` (the app's local MCP servers: `filesystem`, `claude-code`, the features' and Home Manager's
   `programs.mcp.servers`), and its part of the environment doc, `environment.md`, around the core's.
@@ -215,7 +215,12 @@ and Paseo.
   the sandbox's state and store prepared, nixpak's launcher run with its output pumped to the journal and a tail
   kept, the app's ready line ending the splash and sending READY=1, a failure shown with the host side's warnings and
   the sandbox's last entries (or the tail without them), the splash's Abort
-  stopping nixpak's launcher (SIGTERM, SIGKILL after 5 s) and the start, shown for at least a second), `store.go` (the
+  stopping nixpak's launcher (SIGTERM, SIGKILL after 5 s) and the start, shown for at least a second), `relaunch.go`
+  (the app exiting with the config's `relaunch` status once it was up: supervise exits with it, no error shown, the
+  unit's `RestartForceExitStatus=` starts the whole sandbox again after `ExecStopPost=`, since a relaunch inside it
+  couldn't take the app's pid back; supervise leaves that run the vars file and a marker,
+  `$XDG_RUNTIME_DIR/agent-sandbox/<unit>.relaunch`, which drops the caller's arguments; that status before the app
+  was up is a failed start, status 1), `store.go` (the
   closure copied into the sandbox's store through `confine.sh`, its progress from the export stream's bytes against
   the NAR sizes), `theme.go` (the portal's colour scheme as the sandbox's GTK theme, live), `splash.go` (the
   splash's process and its JSON lines), `progress.go` (the start's steps, from supervise and the markers the host
@@ -678,8 +683,10 @@ modules and a user alice (the `home-manager` input exists only for it).
   bind before a file's in it, a disabled one left out, what a file
   references in the closure), the sandbox's user units (its timers and path unit wanted, none of systemd's own
   sockets). The launchers' configs, which their wrappers run the Go launcher
-  with: their slices, work's app unit and nixpak's launcher, the ready line, the splash with its title and the
-  agent's logo from the unwrapped app, the asar's ready hook, its broker's
+  with: their slices, work's app unit and nixpak's launcher, the ready line, the relaunch status, the splash with its
+  title and the agent's logo from the unwrapped app, the asar's ready hook, its relaunch hook (taken from the asar
+  and run in node against a fake app: true and nothing started, the status at the quit event after a relaunch, once
+  however often it's asked, nothing before), its broker's
   slice. For `work`: its wrapper alone in `bin`, its app ID,
   `~/.claude` and the app's config in its home, its GC root link, the name
   netns-netkit gets, its `sandbox-environment.md` (with memo: the core
@@ -997,7 +1004,10 @@ modules and a user alice (the `home-manager` input exists only for it).
   `dns_test.go`, against a fake resolved on a `dbus-daemon` of the test's as the system bus: a failed read keeping the
   file, a change before `follow` subscribed read after it, the bus ending and coming back followed again, a server on a
   link that is no default route left out and one on a link `GetLink` doesn't know kept); SIGUSR1 handing the token to the splash of a
-  failed start and of the app ended (`activate_test.go`); the store sync deleting nix/
+  failed start and of the app ended (`activate_test.go`); a relaunch (`relaunch_test.go`: the status once the app was
+  up passed on without an error shown, the vars file and the marker left, the next run without the caller's arguments
+  taking the marker; before it status 1 and nothing left; without a relaunch status an error like any other and no
+  `RestartForceExitStatus=`, with one the unit's); the store sync deleting nix/
   without a record, copying only what the store lacks with its progress short of 1, leaving a recorded store alone,
   refusing a store dir that is a link and deleting nix/ for a swapped one; the id maps (`maps_test.go`: the subuid
   range around the user's own id, an identity map and its subuid lines with the own id at either end, inside and
@@ -1079,7 +1089,9 @@ modules and a user alice (the `home-manager` input exists only for it).
   runs the shared prelude in `vm/default.nix` (helpers, the boot), then its
   part's script, `vm/<part>.nix`: `launch` the default launcher and the
   network (and the launcher `offline`, without one), `store` its store dir swapped or without a record, `--shell`
-  starting the app, the chroot store at `/nix-root` (the FHS env's glibc failing `--verify-path` in the default store and
+  starting the app, a relaunch (the stub exiting with the relaunch status once up, `~/stub-relaunch`: the unit
+  started again once, the app at its pid in a sandbox of its own, the marker taken and the vars file read, no error,
+  the re-entry finding the app), the chroot store at `/nix-root` (the FHS env's glibc failing `--verify-path` in the default store and
   passing in it, a build with that glibc as input seeing its `etc/rpc` alone), and a launch without `nsdelegate` (cleared by a second cgroup2 mount, as Cilium's does: the
   sandbox journal's warning, the cgroup read-only, a cgroup2 mount of its own still writing its subtree and nothing above it, no `systemd --user` and no scopes, the warning's remount restoring the options), `work` the launcher `work` next to the default one (its start hook failing: started without `mesh-1000`, the other
   hook run, the failure and the warning with the hook's report, name, exit and output, in its host side journal) with

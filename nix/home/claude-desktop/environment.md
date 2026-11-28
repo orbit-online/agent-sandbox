@@ -26,3 +26,6 @@ PATH reaches the Code tab's shells and the claude-code MCP server, and
 Each launch merges the app's `claude_desktop_config.json`: its local MCP
 servers and the tray setting. In a named launcher's sandbox, `~/.claude`
 and `~/.config/Claude` are in its home, unless bound.
+
+When the app restarts itself (the hardware acceleration switch, its restart
+prompts), the whole sandbox stops and starts again, with this session in it.

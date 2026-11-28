@@ -128,6 +128,7 @@ in
     state = lib.getExe config.build.state;
     nixpakLauncher = lib.getExe sandboxed.config.script;
     ready = sl.readyLine;
+    relaunch = sl.relaunchStatus;
     tools = {
       ip = lib.getExe' pkgs.iproute2 "ip";
       journalctl = lib.getExe' osConfig.systemd.package "journalctl";

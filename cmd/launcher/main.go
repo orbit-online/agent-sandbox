@@ -88,6 +88,7 @@ type config struct {
 	StoreRootsLink string   `json:"storeRootsLink"`
 	NixpakLauncher string   `json:"nixpakLauncher"`
 	Ready          string   `json:"ready"`       // The line the app prints on stdout when its first window is ready
+	Relaunch       int      `json:"relaunch"`    // The status the app exits with to be started again, 0 for none
 	Nameservers    []string `json:"nameservers"` // The sandbox's DNS servers, the host's (dns.go) when empty
 	Network        bool     `json:"network"`     // Off: lo alone in the netns of the sandbox, no netkit pair and no DNS
 	Hooks          bool     `json:"hooks"`       // sandbox-hooks has hooks: stop runs them when the unit ends
@@ -159,7 +160,8 @@ func run(cfg *config, path string, opts docopt.Opts) error {
 		if err != nil {
 			return err
 		}
-		return supervise(cfg, vars, args)
+		varsFile, _ := opts.String("--vars-file")
+		return superviseOnce(cfg, varsFile, vars, args)
 	case opts["store-sync"] == true:
 		return syncStore(cfg, nil)
 	}

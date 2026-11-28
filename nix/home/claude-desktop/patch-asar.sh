@@ -18,7 +18,11 @@
 # frame still loading inside the page keeps that true at did-finish-load, and nothing asks again. Written through
 # stdout's write as it is at startup, whatever the app does to console later.
 # With servers in $CHANNELS (JSON), channels.js delivers their notifications/claude/channel into Code sessions
-: "${ASAR:?}" "${out:?}" "${DESKTOP_NAME:?}" "${READY:?}" "${CHANNELS:?}" "${CHANNELS_JS:?}"
+# app.relaunch (the hardware acceleration switch, an update, the GPU crash loop) starts Electron's relaunch helper inside
+# the sandbox, which ends with the app before the helper's app is up. Hooked, it starts nothing and the app exits with
+# $RELAUNCH, however it goes down after (app.exit or app.quit, both of which end in the quit event, where app.exit only
+# sets the status), which the launcher starts the whole sandbox again on (cmd/launcher relaunch.go)
+: "${ASAR:?}" "${out:?}" "${DESKTOP_NAME:?}" "${READY:?}" "${RELAUNCH:?}" "${CHANNELS:?}" "${CHANNELS_JS:?}"
 asar extract "$ASAR" app
 jq --arg d "$DESKTOP_NAME" '.desktopName = $d' app/package.json >package.json
 mv package.json app/package.json
@@ -29,6 +33,9 @@ ready="(()=>{let d=!1;const o=process.stdout.write.bind(process.stdout),r=w=>{d|
 # Its JS holds no # or &, which sed would take as the delimiter or the match
 sed -i "1s#^\"use strict\";#&$ready#" "$main"
 grep -qF "$ready" "$main"
+relaunch="(()=>{const a=require(\"electron\").app;let f=!1;a.relaunch=()=>(f||(f=!0,a.on(\"quit\",()=>a.exit($RELAUNCH))),!0)})();"
+sed -i "1s#^\"use strict\";#&$relaunch#" "$main"
+grep -qF "$relaunch" "$main"
 gnome='\|\|[A-Za-z0-9_$]+\(\)==="gnome"(\|\|[A-Za-z0-9_$.]+\.shouldUseDarkColors\?"TrayIconLinux-Dark\.png")'
 mapfile -t files < <(grep -rlE --include='*.js' "$gnome" app)
 if ((${#files[@]} > 0)); then
