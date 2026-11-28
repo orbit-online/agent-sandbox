@@ -164,10 +164,25 @@ let
       ];
     };
   withPaseo = cfg: withPaseoCfg cfg { };
-  # Paseo with a launcher work and the broker on
+  # A Paseo plugin of a manifest alone, as plugins.<id> takes it
+  paseoPlugin =
+    name:
+    pkgs.writeTextDir "paseo-plugin.json" (
+      builtins.toJSON {
+        id = name;
+        requirements.paseo = ">=0.8.0";
+      }
+    );
+  # Paseo with a launcher work and the broker on, two plugins on the default launcher (one off when it lands) and one
+  # on work
   paseoSystem = withPaseo {
     permissions.broker.enable = true;
-    launchers.work = { };
+    plugins.greet = paseoPlugin "greet";
+    plugins.quiet = {
+      source = paseoPlugin "quiet";
+      enabled = false;
+    };
+    launchers.work.plugins.greet = "${paseoPlugin "work-greet"}";
   };
   paseo = paseoSystem.config.home-manager.users.alice.agent-sandbox.paseo;
   # The cap on a sandbox's name, <app>[-<launcher>], as the broker's sockets set it, and so on a launcher name of
@@ -1408,6 +1423,56 @@ let
         "agent-sandbox.paseo: launchers.work.env must not set PASEO_DESKTOP_WINDOW_CONTROLS (Paseo throws at startup when packaged) or APPIMAGE (electron-updater would update the app)"
         # Claude Desktop's, on the same servers
         "agent-sandbox.claude-desktop: programs.mcp.servers.remote must be a local server (command) and not named filesystem or claude-code, which are the sandbox's own"
+      ];
+    };
+    # The plugins each launcher gets: at their store paths, a package or a path in the store alike, the switch as it
+    # lands, the file of them in the sandbox's closure, the record in the home; none without plugins
+    testPaseoPlugins =
+      let
+        # What plugins.nix writes as JSON, as the file can't be read at evaluation; paseo-home.sh reads the file
+        entries =
+          l:
+          lib.mapAttrs (_: p: {
+            source = "directory";
+            path = "${p.source}";
+            inherit (p) enabled;
+          }) l.plugins;
+        dir = path: enabled: {
+          source = "directory";
+          inherit path enabled;
+        };
+        roots = l: map toString l.build.storeRoots;
+      in
+      {
+        expr = {
+          default = entries paseo;
+          work = entries paseo.launchers.work;
+          none = entries (withPaseo { }).config.home-manager.users.alice.agent-sandbox.paseo;
+          inClosure = lib.elem paseo.build.stateVars.PLUGINS (roots paseo);
+          record = paseo.launchers.work.build.stateVars.PLUGIN_RECORD;
+        };
+        expected = {
+          default = {
+            greet = dir "${paseoPlugin "greet"}" true;
+            quiet = dir "${paseoPlugin "quiet"}" false;
+          };
+          work.greet = dir "${paseoPlugin "work-greet"}" true;
+          none = { };
+          inClosure = true;
+          record = "/home/alice/.local/share/paseo-work/home/.local/state/agent-sandbox/paseo-plugins.json";
+        };
+      };
+    # A plugin ID Paseo's config refuses, on the default launcher and another
+    testPaseoPluginAssertions = {
+      expr = map (a: a.message) (
+        failedAssertions (withPaseo {
+          plugins.Review = paseoPlugin "review";
+          launchers.work.plugins."1st" = paseoPlugin "first";
+        })
+      );
+      expected = [
+        "agent-sandbox.paseo: plugins.Review: a Paseo plugin ID is a lowercase letter, then lowercase letters, digits and -"
+        "agent-sandbox.paseo: launchers.work.plugins.1st: a Paseo plugin ID is a lowercase letter, then lowercase letters, digits and -"
       ];
     };
     # A launcher whose sandbox name another app's default launcher has: refused, as their units, state dirs and the
@@ -3656,6 +3721,7 @@ in
           appRootTest = ./paseo-app-root.js;
           DEFAULTS = ../home/paseo/config-defaults.json;
           SERVERS = vars.MCP_SERVERS;
+          PLUGINS = vars.PLUGINS;
           codexConfig = paseo.files."/etc/codex/config.toml".source;
           prelude = paseo.build.wrapperPrelude;
           buildState = inBuild.build.state;

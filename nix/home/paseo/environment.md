@@ -54,3 +54,8 @@ Codex: both in its system config, `/etc/codex/config.toml`, read-only,
 below your `~/.codex/config.toml`, which wins a key; this doc is its
 `developer_instructions` there, so a `developer_instructions` of your
 own replaces it.
+
+Plugins in `config.json`'s `plugins` whose path is in the store are
+the launcher's (its `plugins` option): each launch puts them back, so
+`paseo plugin remove` lasts until the next one. Their switch is yours.
+Install your own with `paseo plugin install`; one by the same ID wins.

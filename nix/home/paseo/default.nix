@@ -15,6 +15,7 @@ import ../sandbox { inherit inputs; } {
   modules = [
     ./app.nix
     ./agents.nix
+    ./plugins.nix
   ];
   # Home Manager's MCP servers, which every launcher's agents get (agents.nix): local ones, as Codex gets their
   # command, args and env alone, and not named paseo, the server Paseo hands every agent itself

@@ -126,7 +126,10 @@ and Paseo.
   script's `home` step, each file through `merge`: `~/.paseo/config.json` from Paseo's defaults for a fresh home,
   `config-defaults.json`, with dictation off where unset, also in a `~/.paseo` bound read-write; `~/.claude.json`'s
   servers, an entry that still is what the module wrote (recorded in the home) the module's, any other the user's,
-  which wins a name; left alone when bound as a file), and `environment.md`. No launcher binds anything of the host's
+  which wins a name; left alone when bound as a file; config.json's `plugins` likewise from `plugins.nix`, by the
+  path the module wrote, the entry's `enabled` the user's once it landed, `pluginsEnabled` true where unset while the
+  launcher has a plugin), `plugins.nix` (`plugins.<id>`: Paseo plugins from the store as directory entries, the only
+  kind Paseo's config holds, the ID as Paseo's config takes it, asserted), and `environment.md`. No launcher binds anything of the host's
   home, the default one neither.
 - `nix/nixos/sandbox.nix`: the NixOS module, `nixosModules.agent-sandbox`, the host side of every app's sandboxes:
   it reads each Home Manager user's `agent-sandbox.sandboxes` and runs two journald namespaces per sandbox. Installs the
@@ -598,7 +601,9 @@ modules and a user alice (the `home-manager` input exists only for it).
   Paseo next to Claude Desktop (`testPaseo`: no assertion fails, the four sandboxes' names and ids differ, Paseo's
   launchers' app IDs, words and empty `appArgs`, its broker's agent; `testPaseoState`: the home step's paths in the
   sandbox's home, no host bind, a read-write bound source of `~/.paseo` in `homeDirs` and a read-only one not,
-  `~/.claude.json` bound as a file left alone; `testPaseoMcp`: the agents' servers, the managed memory file and
+  `~/.claude.json` bound as a file left alone; `testPaseoPlugins`: each launcher's plugins at their store paths, a
+  package or a store path alike, the switch as it lands, their file among the store roots, the record in the home;
+  `testPaseoPluginAssertions`: IDs Paseo refuses, on the default launcher and work; `testPaseoMcp`: the agents' servers, the managed memory file and
   Codex's system config; `testPaseoAssertions`: a remote MCP
   server or one named `paseo`, app arguments, `APPIMAGE` and `PASEO_DESKTOP_WINDOW_CONTROLS` refused), the per-launcher netns assertion, the tray feature on two launchers at once,
   a launcher's MCP roots without `~/.claude`, and `programs.mcp.servers` in
@@ -706,7 +711,10 @@ modules and a user alice (the `home-manager` input exists only for it).
   `paseo-home.sh` (the home step, as built for alice with her home in the build's directory: Paseo's defaults and
   dictation off on a fresh home, the files private, the record, a second run changing nothing, the user's settings
   and servers kept, a server of the last launch removed, a user's server by a module server's name winning and
-  unrecorded, truncated files left as they were with warnings), and no agent CLI in the doc's PATH section.
+  unrecorded, truncated files left as they were with warnings; the plugins and `pluginsEnabled` on a fresh home, one
+  off as it lands, the user's switches, `pluginsEnabled` false and own plugin kept, a plugin of the last launch
+  removed, one at an earlier build's path moved with its switch kept, a user's plugin by a module plugin's ID winning
+  and unrecorded), and no agent CLI in the doc's PATH section.
 - `state-merge`: the state script's home step run unconfined for alice with her home in the build's directory: a
   truncated config of Claude Desktop's left as it was with the warning, the step going on, a valid one merged.
 - `timer-calendar`: the sandbox's user units building with a calendar spec of the user's in the GC timer, and

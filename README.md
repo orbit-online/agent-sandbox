@@ -174,6 +174,23 @@ dictation off unless set (it downloads a 631 MB model), in `config.json`,
 also in a `~/.paseo` bound read-write from the host (Paseo's own home there
 too). The relay stays at Paseo's default, off for a fresh home.
 
+`plugins.<id>` installs Paseo plugins from the store, per launcher:
+
+```nix
+agent-sandbox.paseo.plugins = {
+  review = pkgs.fetchFromGitHub { owner = "acme"; repo = "paseo-review"; rev = "v1.2.0"; hash = "…"; };
+  mine = { source = "${./my-plugin}"; enabled = false; };
+};
+```
+
+Each launch merges them into `config.json`'s `plugins` as directory entries at their store paths, beside the ones
+installed in Paseo, one of which wins an ID. A plugin dropped from the config goes, one removed in Paseo comes back
+while it is configured, and a new build moves the entry to its new path. `enabled` is the switch as the entry first
+lands; after that it is Paseo's (Settings > Plugins). With any plugin configured, `pluginsEnabled` is set to true where
+unset, so a `false` of the user's stays. A plugin is trusted code, running as Paseo's daemon does inside the sandbox.
+Paseo provides `@getpaseo/plugin` and `zod`; any other dependency must be in the plugin's `node_modules`, as Paseo runs
+a plugin's `build` only for what it installs itself.
+
 The daemon listens on `127.0.0.1:6767` in the sandbox, without a password:
 the host doesn't reach it, and a grant of `port` 6767 alone doesn't change
 that. To reach it from the host, set `daemon.listen` in
