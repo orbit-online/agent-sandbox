@@ -3560,7 +3560,7 @@ in
           # host with two apps the other app's store comes after the launcher's
           ! grep -qxF -e '-- store/values/dynamic --' -e '-- store/values/static --' -e 'environment=string' -e 'environment.app=string' "$store" "$appStore" ||
             { echo "a shared store injects or types environment" >&2; exit 1; }
-          grep -qxF 'filter=hook=preload environment.app=claude-desktop' "$appStore" || { echo "$appStore lacks its preload memo" >&2; exit 1; }
+          grep -qxF 'filter=session.phase=start environment.app=claude-desktop' "$appStore" || { echo "$appStore lacks its start memo" >&2; exit 1; }
           launcherStore=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/launcher\.memo$)' "$fhs") || { echo "work's FHS env lacks the launcher's store" >&2; exit 1; }
           for line in 'environment=string' 'environment.app=string' 'environment=bwrap' 'environment.app=claude-desktop' 'filter=topic=sandbox component=binds environment=bwrap' '- `/srv/work` (rw, MCP)'; do
             grep -qxF -- "$line" "$launcherStore" || { echo "$launcherStore lacks: $line" >&2; exit 1; }

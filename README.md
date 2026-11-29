@@ -221,7 +221,7 @@ embedded stores, and `/etc/agent-sandbox/*.memo`, where each launcher binds a
 store of its own with its binds, features and PATH. That store injects
 `environment=bwrap` and `environment.app`, which the others' memos filter on,
 so they load inside the sandbox alone. The memos every session needs carry
-`hook=preload`, for a hook that writes them into the agent's instructions;
+`session.phase=start`, for memo's lookup at the start of a session;
 `/etc/claude/environment.md` imports their render, `core-environment.md`, for
 agents that read a file. The rest load by `topic=sandbox` and the `component`
 they're about. Paseo's `claudeCode.environmentImport = false` keeps the doc out

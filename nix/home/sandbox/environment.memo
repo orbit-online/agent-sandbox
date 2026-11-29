@@ -6,7 +6,6 @@ version=1.0
 name=agent-sandbox/core
 description=The agent sandbox you run in, whatever its app: what every session needs of it, and its parts.
 -- store/types --
-hook=string
 topic=string
 component=string
 activity=string
@@ -28,28 +27,28 @@ component=cgroups # The sandbox's cgroup and its controllers
 component=nix # The sandbox's own Nix store
 activity=self-diagnostic # Checking that the agent's setup works as its config says
 -- sandbox-widen/pragmas --
-filter=hook=preload environment=bwrap
+filter=session.phase=start environment=bwrap
 -- sandbox-widen/instructions --
 Never widen the sandbox (binds, D-Bus rules, sockets, env, tokens) without
 the user's explicit approval, even when it's the obvious fix. That includes
 access you lack for testing or research (a repo, a host, a service): say
 what and why, propose the change and wait.
 -- sandbox-binds/pragmas --
-filter=hook=preload environment=bwrap
+filter=session.phase=start environment=bwrap
 -- sandbox-binds/instructions --
 Of the host, only what the launcher binds in exists here, and the Nix
 store: memo:get:topic=sandbox component=binds lists the binds. If you need
 something that isn't bound, propose the bind in the user's config and wait
 for their go. There is no SSH agent and no `~/.ssh`.
 -- sandbox-parts/pragmas --
-filter=hook=preload environment=bwrap
+filter=session.phase=start environment=bwrap
 -- sandbox-parts/instructions --
 When something here behaves differently than on a normal machine (a path
 or tool that's missing, a connection that hangs, a refused bus call, a job
 killed, a service that won't start), run memo:list:component, then
 memo:get:topic=sandbox component=VALUE for each part involved.
 -- jobs-scope/pragmas --
-filter=hook=preload environment=bwrap
+filter=session.phase=start environment=bwrap
 -- jobs-scope/instructions --
 Run heavy jobs (builds, test suites, long property or fuzz runs, Alloy) in
 a scope of their own, then stop the scope for what they left running:

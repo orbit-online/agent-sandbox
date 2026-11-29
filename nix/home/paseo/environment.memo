@@ -4,12 +4,11 @@ version=1.0
 name=agent-sandbox/paseo
 description=The Paseo sandbox you run in: who built it, and what is Paseo's in it.
 -- store/types --
-hook=string
 topic=string
 -- store/docs --
 topic=paseo # The Paseo app and its daemon: setting it up, driving it through its CLI, MCP tools or client, and how it shows things
 -- paseo-sandbox/pragmas --
-filter=hook=preload environment.app=paseo
+filter=session.phase=start environment.app=paseo
 -- paseo-sandbox/annotations --
 @heading=# Your environment: the Paseo sandbox
 -- paseo-sandbox/instructions --

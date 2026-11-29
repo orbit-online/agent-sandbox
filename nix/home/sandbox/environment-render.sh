@@ -1,10 +1,10 @@
 # shellcheck shell=bash
 # Renders the environment doc from the memo stores, which are its source. $MODE app: from the core's store ($CORE_SRC)
 # and the app's ($APP_SRC), with `<app>` and `<appId>` filled in ($APP, $APP_ID), writes $out/environment.md (every
-# memo, for consumers without memo), $out/core-environment.md (the memos every session gets, `hook=preload`, with a
-# pointer to the rest) and $out/environment.memo (the app's store). $MODE core: $out/environment.memo, the core's store,
-# which every app shares. The order: the preload memos of the app, then of the core, then the core's other memos, then
-# the app's. A memo's `@heading` annotation starts its section; a memo without one continues the section before it
+# memo, for consumers without memo), $out/core-environment.md (the memos every session gets, `session.phase=start`,
+# with a pointer to the rest) and $out/environment.memo (the app's store). $MODE core: $out/environment.memo, the core's
+# store, which every app shares. The order: the start memos of the app, then of the core, then the core's other memos,
+# then the app's. A memo's `@heading` annotation starts its section; a memo without one continues the section before it
 : "${MODE:?}" "${CORE_SRC:?}" "${out:?}"
 
 mkdir -p "$out"
@@ -24,7 +24,7 @@ awk -v out="$out" -v app="$APP" -v appid="$APP_ID" '
   # The memo read so far, into the group it belongs to
   function flush() {
     if (slug == "") return
-    g = (preload ? 0 : 2) + (fromapp ? 0 : 1)
+    g = (start ? 0 : 2) + (fromapp ? 0 : 1)
     if (g == 1) g = 0.5
     n[g]++
     heading[g, n[g]] = head
@@ -38,14 +38,14 @@ awk -v out="$out" -v app="$APP" -v appid="$APP_ID" '
     split(name, parts, "/")
     if (parts[1] != slug) flush()
     if (parts[1] == "store") { sec = ""; next }
-    if (slug == "") { slug = parts[1]; fromapp = FILENAME == ARGV[1]; preload = 0; head = ""; instr = ""; first = "" }
+    if (slug == "") { slug = parts[1]; fromapp = FILENAME == ARGV[1]; start = 0; head = ""; instr = ""; first = "" }
     sec = parts[2]
     next
   }
   heredoc != "" { if ($0 == heredoc) heredoc = ""; next }
   sec == "pragmas" && /^filter=/ {
     f = substr($0, 8)
-    if (f ~ /(^| )hook=preload( |$)/) preload = 1
+    if (f ~ /(^| )session\.phase=start( |$)/) start = 1
     if (first == "") {
       first = f
       gsub(/ ?environment(\.app)?=[^ ]+/, "", first)
@@ -60,7 +60,7 @@ awk -v out="$out" -v app="$APP" -v appid="$APP_ID" '
   sec == "instructions" { instr = instr $0 "\n" }
   END {
     flush()
-    # The app preload first, then the core preload, the core rest, the app rest
+    # The app start memos first, then the core start memos, the core rest, the app rest
     split("0 0.5 3 2", order, " ")
     for (o = 1; o <= 4; o++) {
       g = order[o]

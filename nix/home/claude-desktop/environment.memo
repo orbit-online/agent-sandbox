@@ -4,12 +4,11 @@ version=1.0
 name=agent-sandbox/claude-desktop
 description=The Claude Desktop sandbox you run in: who built it, and what is Claude Desktop's in it.
 -- store/types --
-hook=string
 topic=string
 -- store/docs --
 topic=claude-desktop # Claude Desktop: the app, its Code tab and its config
 -- claude-desktop-sandbox/pragmas --
-filter=hook=preload environment.app=claude-desktop
+filter=session.phase=start environment.app=claude-desktop
 -- claude-desktop-sandbox/annotations --
 @heading=# Your environment: the Claude Desktop sandbox
 -- claude-desktop-sandbox/instructions --

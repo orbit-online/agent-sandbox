@@ -4,12 +4,11 @@ version=1.0
 name=agent-sandbox/stand-in
 description=The stand-in's sandbox.
 -- store/types --
-hook=string
 topic=string
 -- store/docs --
 topic=stand-in # The stand-in app
 -- stand-in-sandbox/pragmas --
-filter=hook=preload environment.app=stand-in
+filter=session.phase=start environment.app=stand-in
 -- stand-in-sandbox/annotations --
 @heading=# Your environment: the stand-in's sandbox
 -- stand-in-sandbox/instructions --

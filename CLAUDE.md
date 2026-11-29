@@ -90,7 +90,7 @@ and Paseo.
   (`models/journal.als`). Then
   `environment.memo`, the core's memo store of what the agent knows of the sandbox, which `environment-render.sh`
   renders with the app's into the default `environmentFile`, which `/etc/claude/environment.md` in the sandbox
-  imports: every memo, or with `memo.enable` only the `hook=preload` ones with a pointer to the rest. With
+  imports: every memo, or with `memo.enable` only the `session.phase=start` ones with a pointer to the rest. With
   `memo.enable` the module adds the core's and the app's stores to `programs.agent-memos.settings.stores` by their
   store paths, and `/etc/agent-sandbox/*.memo`, where `environment.nix` binds the launcher's own store (its binds,
   features, PATH and `environmentText`). Only that store injects (`environment=bwrap`, `environment.app`), and every
@@ -538,7 +538,7 @@ sandbox ends (`internal/uplink`):
 - `environment.memo` is what the agent inside the sandbox knows about it, the core's (`nix/home/sandbox/`, true of any
   app's sandbox, `<app>` and `<appId>` for what differs) beside the app's, and
   stays generic: consumers replace its render with `environmentFile`. A memo every
-  session needs carries `hook=preload`; every other one `topic=sandbox` and the
+  session needs carries `session.phase=start`; every other one `topic=sandbox` and the
   `component` it's about (or the app's topic), each with `environment=bwrap` or
   `environment.app=<app>`. Memos follow memo's conventions (`activity=authoring topic=memos`).
   Change it in
@@ -695,7 +695,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   slice. For `work`: its wrapper alone in `bin`, its app ID,
   `~/.claude` and the app's config in its home, its GC root link, the name
   netns-netkit gets, its `sandbox-environment.md` (with memo: the import of
-  the preload render, its pointer to memo, memo's config in the FHS env with the core's
+  the start render, its pointer to memo, memo's config in the FHS env with the core's
   and the app's stores and the launcher glob right after the embedded ones, both stores in the closure and neither
   injecting, the launcher's store bound at `/etc/agent-sandbox/launcher.memo` with its binds and what it injects), its permissions broker (the
   read-only `/run/permissions` bind, the config with its folders, host sockets, standing grants (a folder and a grant that are off left out), `netnsNetkit` and the window's overview (no features, binds, devices, D-Bus rules, the network, the implicit lines), the launcher config's; no

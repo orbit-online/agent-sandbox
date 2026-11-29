@@ -96,7 +96,6 @@ let
       -- store/types --
       environment=string
       environment.app=string
-      hook=string
       topic=string
       component=string
       -- store/values/static --
@@ -111,7 +110,7 @@ let
     )
     + memo "launcher-path" "topic=sandbox component=tools environment=bwrap" ("The launcher's PATH: " + path)
     + lib.optionalString (config.environmentText != "") (
-      memo "launcher-notes" "hook=preload environment=bwrap" config.environmentText
+      memo "launcher-notes" "session.phase=start environment=bwrap" config.environmentText
     )
   );
 in
