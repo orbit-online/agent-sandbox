@@ -110,9 +110,9 @@ agent-sandbox.claude-desktop.features.notes = {
 
 Other options: `extraPath` (directories ahead of the PATH packages),
 `nameservers` (the DNS servers of the sandbox; empty follows the host's resolved or NetworkManager),
-`environmentFile` (your own version of the environment doc, the core's
-[`environment.md`](nix/home/sandbox/environment.md) inside the app's
-[`environment.md`](nix/home/claude-desktop/environment.md)), `environmentText`
+`environmentFile` (your own version of the environment doc, rendered from the core's memo store
+[`environment.memo`](nix/home/sandbox/environment.memo) and the app's
+[`environment.memo`](nix/home/claude-desktop/environment.memo)), `environmentText`
 (appended to it), `env`, `path`, `units` (of the sandbox's `systemd --user`), `splash` (see Launching) and
 `sandbox` (extra nixpak configuration). The descriptions are in the feature modules in
 [`nix/home/sandbox/`](nix/home/sandbox/), the general ones in
@@ -211,14 +211,21 @@ the Orbit logo with the app's icon beside it, smaller: `splash.logo`,
 
 ## memo
 
-With [memo](https://github.com/secoya/agent-memos)'s Home Manager module,
-`memo.enable` gives the sandbox memo with your stores and one of its own.
-The sections of `environment.md` that only some work needs (the sandbox's
-home, user namespaces, Nix) move into that store and load by topic, and
-`/etc/claude/environment.md` keeps the rest. The module adds the store to
-`programs.agent-memos.settings.stores` by its store path, right after the
-embedded stores, and the sandbox mounts the same `config.yaml`: `memo` on the
-host shows what Claude inside gets.
+What the agent knows of the sandbox is written as memo stores: the core's
+(`nix/home/sandbox/environment.memo`) and the app's. The environment doc is
+rendered from them. With [memo](https://github.com/secoya/agent-memos)'s Home
+Manager module, `memo.enable` gives the sandbox memo with your stores and
+these: the module adds the core's and the app's to
+`programs.agent-memos.settings.stores` by their store paths, right after the
+embedded stores, and `/etc/agent-sandbox/*.memo`, where each launcher binds a
+store of its own with its binds, features and PATH. That store injects
+`environment=bwrap` and `environment.app`, which the others' memos filter on,
+so they load inside the sandbox alone. The memos every session needs carry
+`hook=preload`, for a hook that writes them into the agent's instructions;
+`/etc/claude/environment.md` imports their render, `core-environment.md`, for
+agents that read a file. The rest load by `topic=sandbox` and the `component`
+they're about. Paseo's `claudeCode.environmentImport = false` keeps the doc out
+of Claude Code's managed memory once your own instructions load the memos.
 
 ## MCP servers
 

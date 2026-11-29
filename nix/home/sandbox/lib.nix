@@ -238,37 +238,30 @@ rec {
       )
     )
   );
-  # The app's environment.md with the core's (this directory's) in place of its `<!-- agent-sandbox: core -->` line,
-  # split by its markers (see environment-split.sh): all of it, the part every session needs, and the rest as a memo
-  # store
+  # The environment doc rendered from the memo stores, its source (see environment-render.sh): all of it, the memos
+  # every session gets, and the app's store
   environment = pkgs.runCommand "${app.name}-environment" {
     nativeBuildInputs = [ pkgs.gawk ];
     MODE = "app";
     APP_SRC = app.environment;
-    CORE_SRC = ./environment.md;
+    CORE_SRC = ./environment.memo;
     APP = app.name;
     APP_ID = app.appId;
-    ENVIRONMENT_PATH = app.environmentPath;
-    NAME = "agent-sandbox/${app.name}";
-    DESCRIPTION = "The ${app.description} sandbox you run in: its home, its user namespaces and its Nix store.";
-    # As in environmentDoc's frontmatter
-    ENVIRONMENT = "bwrap";
-  } "source ${./environment-split.sh}";
-  # The memo store of the core's sections that load by topic, which every app's sandbox shares: one store path whatever
-  # the app, so a host with two apps lists it once
+  } "source ${./environment-render.sh}";
+  # The core's store, which every app's sandbox shares: one store path whatever the app, so a host with two apps lists
+  # it once
   coreEnvironment = pkgs.runCommand "agent-sandbox-environment" {
-    nativeBuildInputs = [ pkgs.gawk ];
     MODE = "core";
-    CORE_SRC = ./environment.md;
-    NAME = "agent-sandbox/core";
-    DESCRIPTION = "The agent sandbox you run in, whatever its app: its home, its user namespaces and its Nix store.";
-    ENVIRONMENT = "bwrap";
-  } "source ${./environment-split.sh}";
-  # The memo stores of a launcher with memo.enable: the core's, and the app's own when its part of the doc has sections
-  # that load by topic (app.environment is a file, read at eval)
-  memoStores =
-    [ "${coreEnvironment}/environment.memo" ]
-    ++ lib.optional (lib.hasInfix "<!-- memo: " (builtins.readFile app.environment)) "${environment}/environment.memo";
+    CORE_SRC = ./environment.memo;
+  } "source ${./environment-render.sh}";
+  # The memo stores of a launcher with memo.enable: the core's, the app's, and the launcher's, which environment.nix
+  # binds at launcherMemo in its sandbox alone (none on the host, where the glob matches nothing)
+  launcherMemo = "/etc/agent-sandbox/launcher.memo";
+  memoStores = [
+    "${coreEnvironment}/environment.memo"
+    "${environment}/environment.memo"
+    "/etc/agent-sandbox/*.memo"
+  ];
   # The options of a feature (features.nix): a switch, its words for the user and for the agent, and its body. The body
   # is definitions of the launcher's `permissions` options, kept as they were written, mkForce and the like inside
   # them included, until features.nix merges them into those options while the feature is on

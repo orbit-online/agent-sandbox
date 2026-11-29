@@ -171,12 +171,12 @@ in
       # The store again, as a chroot store's root: buildFHSEnv puts a tmpfs on its glibc's etc/ (for ld.so.cache), which
       # every process in the sandbox inherits, so with the default store a closure holding that glibc fails to verify,
       # export or reach a build sandbox (a VM test's share) as it is. bwrap binds from the outer /nix, where the tmpfs
-      # isn't. Opt-in (environment.md, Nix): run, shell and develop need a store without a root, as a chroot store's
+      # isn't. Opt-in (environment.memo, nix-chroot): run, shell and develop need a store without a root, as a chroot store's
       # helper can't bind or overlay /nix/store over the closure's locked mounts
       "--bind /nix ${sl.nixRoot}/nix"
     ];
 
-    # nixpak binds /nix/store after all bind.ro entries, so the overlay and environment.md go into the FHS env's own
+    # nixpak binds /nix/store after all bind.ro entries, so the overlay and the environment doc go into the FHS env's own
     # bwrap, as do the files: the FHS env links only some entries of the outer /etc. Being in the app's package, they're
     # in storeRoots. resolv.conf and hosts are links in its rootfs, which win over the host ones that nixpak's pasta
     # module binds (the FHS env links the rest of /etc to /.host-etc, the outer /etc). A bind onto those would fail once

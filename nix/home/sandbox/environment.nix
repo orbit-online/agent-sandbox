@@ -1,5 +1,6 @@
 # What the agent in the sandbox knows about it: its environment doc at the app's environmentPath
-# (/etc/claude/environment.md for Claude Desktop), and with memo.enable Home Manager's memo with the sandbox's own store
+# (/etc/claude/environment.md for Claude Desktop), and with memo.enable Home Manager's memo with the sandbox's stores:
+# the core's and the app's (lib.nix), and this launcher's, bound at sl.launcherMemo
 {
   lib,
   pkgs,
@@ -31,12 +32,9 @@ let
     ''
     + generated
   );
-  # What the doc says of this launcher (binds, features, PATH, environmentText), without the frontmatter or the import
-  generated = ''
-    ## Binds
-
-    ${
-      lib.concatMapStrings
+  # The launcher's binds, features and PATH, as lines of Markdown, for the doc and the launcher's store
+  binds =
+    lib.concatMapStrings
         (
           b:
           "- `${b.path}` (${
@@ -56,31 +54,73 @@ let
             )
           )
         )
-    }- `/tmp/claude-<uid>` (rw, from `${ids.scratchpad}`): Claude Code's temp dir with the session scratchpads
-    ${lib.concatMapStrings (d: "- `${d}` (dev, if present)\n") config.build.devices}
-    ${
-      lib.optionalString (config.build.features != [ ]) ''
-        ## Features
-
-        Turned on in the configuration of the launcher. What each adds is among the binds above and the rest of this file.
-
-        ${lib.concatMapStrings (
-          f: "- `${f.name}`: ${f.description}${lib.optionalString (f.note != "") ". ${f.note}"}\n"
-        ) config.build.features}
-      ''
-    }## PATH
-
+    + "- `/tmp/claude-<uid>` (rw, from `${ids.scratchpad}`): Claude Code's temp dir with the session scratchpads\n"
+    + lib.concatMapStrings (d: "- `${d}` (dev, if present)\n") config.build.devices;
+  features = lib.concatMapStrings (
+    f: "- `${f.name}`: ${f.description}${lib.optionalString (f.note != "") ". ${f.note}"}\n"
+  ) config.build.features;
+  path = ''
     ${lib.concatMapStrings (d: "`${d}`, then ") config.extraPath}the packages
     ${lib.concatMapStringsSep ", " lib.getName (sl.sandboxPackagesOf config)}.
-    ${config.environmentText}
   '';
+  # What the doc says of this launcher (binds, features, PATH, environmentText), without the frontmatter or the import
+  generated = ''
+    ## Binds
+
+    ${binds}
+    ${lib.optionalString (features != "") ''
+      ## Features
+
+      Turned on in the configuration of the launcher. What each adds is among the binds above and the rest of this file.
+
+      ${features}
+    ''}## PATH
+
+    ${path}${config.environmentText}
+  '';
+  # The launcher's memo store, the same as a store of memos, bound in its sandbox alone: it injects the environment and
+  # the app, which the core's and the app's memos filter on, so none of them loads on the host
+  memo = name: filter: text: ''
+    -- ${name}/pragmas --
+    filter=${filter}
+    -- ${name}/instructions --
+    ${text}
+  '';
+  launcherStore = pkgs.writeText "agent-sandbox-launcher${ids.suffix}.memo" (
+    ''
+      What the launcher of this sandbox adds to the core's and the app's stores: its binds, features and PATH.
+      -- store/properties --
+      version=1.0
+      name=agent-sandbox/launcher
+      description=The binds, features and PATH of the launcher of the sandbox you run in.
+      -- store/types --
+      environment=string
+      environment.app=string
+      hook=string
+      topic=string
+      component=string
+      -- store/values/static --
+      environment=bwrap
+      environment.app=${sl.app.name}
+    ''
+    + memo "launcher-binds" "topic=sandbox component=binds environment=bwrap" binds
+    + lib.optionalString (features != "") (
+      memo "launcher-features" "topic=sandbox component=binds environment=bwrap" (
+        "Turned on in the configuration of the launcher; what each adds is among its binds.\n\n" + features
+      )
+    )
+    + memo "launcher-path" "topic=sandbox component=tools environment=bwrap" ("The launcher's PATH: " + path)
+    + lib.optionalString (config.environmentText != "") (
+      memo "launcher-notes" "hook=preload environment=bwrap" config.environmentText
+    )
+  );
 in
 {
   options = {
     environmentFile = mkOption {
       type = types.path;
       default = "${sl.environment}/${lib.optionalString config.memo.enable "core-"}environment.md";
-      defaultText = lib.literalMD "`environment.md`, with `memo.enable` only the sections every session needs";
+      defaultText = lib.literalMD "`environment.md`, rendered from the memo stores, with `memo.enable` only the memos every session gets";
       description = "What the agent in the sandbox knows about it, imported by the sandbox's environment doc (`${sl.app.environmentPath}`). Replace it to describe a consumer's own setup.";
     };
     memo.enable = mkOption {
@@ -88,15 +128,17 @@ in
       default = false;
       description = ''
         Give the sandbox Home Manager's memo (`programs.agent-memos`): its package on PATH and its config. The
-        sandbox's own store goes in that config right after the embedded stores, on the host too, so `memo` there
-        answers as it does inside. That store holds the sections of `environment.md` that load by topic, and
-        `environmentFile` keeps the rest.
+        sandbox's stores go in that config right after the embedded stores: the core's and the app's, which hold
+        what the agent knows of the sandbox, and the launcher's, bound in its sandbox alone, which adds its binds,
+        features and PATH and injects `environment` and `environment.app`. The others' memos filter on those, so on
+        the host, where the launcher's store isn't, none of them loads. `environmentFile` is then only the memos
+        every session gets, for agents that read a file.
       '';
     };
     environmentText = mkOption {
       type = types.lines;
       default = "";
-      description = "Appended to the sandbox's environment doc (`${sl.app.environmentPath}`), which the agent loads every session: per-user notes, `@` imports and read-when triggers.";
+      description = "Appended to the sandbox's environment doc (`${sl.app.environmentPath}`), which the agent loads every session: per-user notes, `@` imports and read-when triggers. With `memo.enable` also a memo of the launcher's store that every session gets.";
     };
   };
 
@@ -108,6 +150,7 @@ in
     internal = true;
     readOnly = true;
     default = {
+      store = launcherStore;
       doc = environmentDoc;
       file = config.environmentFile;
       inherit generated;
@@ -115,7 +158,10 @@ in
   };
 
   config = {
-    build.fhsBwrapArgs = [ "--ro-bind ${environmentDoc} ${sl.app.environmentPath}" ];
+    build.fhsBwrapArgs = [
+      "--ro-bind ${environmentDoc} ${sl.app.environmentPath}"
+    ]
+    ++ lib.optional config.memo.enable "--ro-bind ${launcherStore} ${sl.launcherMemo}";
     path = lib.mkIf config.memo.enable (lib.mkOptionDefault [ memoCfg.package ]);
     files = lib.mkIf config.memo.enable {
       "${hm.home.homeDirectory}/.config/agent-memos/config.yaml".source = memoCfg.configFile;

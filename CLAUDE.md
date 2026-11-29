@@ -88,12 +88,14 @@ and Paseo.
   prefixes), whose files the sandbox reads and whose sockets it doesn't get, and the sandbox's (its sockets bound in,
   supervise's pump of nixpak's output), so the sandbox can neither forge nor flood the host side's
   (`models/journal.als`). Then
-  `environment.md`, which `environment-split.sh` turns into the default `environmentFile`, which
-  `/etc/claude/environment.md` in the sandbox imports: all of it, or with `memo.enable` the sections without a
-  `<!-- memo: FILTER -->` marker, the marked ones going into a memo store that the module adds to
-  `programs.agent-memos.settings.stores` by its store path, so the host's memo config lists it too
-  (`<!-- memo-doc: ... -->` lines document its values). The store also injects `environment`, the frontmatter's name
-  for the environment. Then the module's scripts (`*.sh`; `store-gc.sh` and
+  `environment.memo`, the core's memo store of what the agent knows of the sandbox, which `environment-render.sh`
+  renders with the app's into the default `environmentFile`, which `/etc/claude/environment.md` in the sandbox
+  imports: every memo, or with `memo.enable` only the `hook=preload` ones with a pointer to the rest. With
+  `memo.enable` the module adds the core's and the app's stores to `programs.agent-memos.settings.stores` by their
+  store paths, and `/etc/agent-sandbox/*.memo`, where `environment.nix` binds the launcher's own store (its binds,
+  features, PATH and `environmentText`). Only that store injects (`environment=bwrap`, `environment.app`), and every
+  memo of the others filters on one of them, so none loads on the host, whose memo config lists the same stores. A
+  memo's `@heading` annotation is its section in the renders; `<app>` and `<appId>` in a memo are filled in there. Then the module's scripts (`*.sh`; `store-gc.sh` and
   `scratchpad-prune.sh` go on the sandbox's PATH, run by its `systemd --user`'s timers). The modules load them with `lib.nix`'s `script` helper: Nix values
   arrive as readonly variables ahead of the script, which names its inputs
   with `: "${VAR:?}"` at the top.
@@ -110,7 +112,7 @@ and Paseo.
   for `mcpChannels`, `app.relaunch` exiting with `lib.nix`'s `relaunchStatus` at the quit event, starting nothing), the FHS override through the core's `fhsEnvArgs`, the default launcher's `~/.claude` and
   `~/.config/Claude` binds, `claude_desktop_config.json` merged at each launch, `claude.sh` on PATH, the splash's
   agent logo), `mcp.nix` (the app's local MCP servers: `filesystem`, `claude-code`, the features' and Home Manager's
-  `programs.mcp.servers`), and its part of the environment doc, `environment.md`, around the core's.
+  `programs.mcp.servers`), and its memo store, `environment.memo`, beside the core's.
 - `nix/home/paseo/`: Paseo (`packages.paseo-desktop`), the other app: `default.nix` (its descriptor, which
   `homeModules.paseo` imports, making `agent-sandbox.paseo`; app ID `sh.paseo.Paseo`, the broker's agent "Paseo"),
   `app.nix` (its `package`, the app root it runs from, `package.json` with the package's version and the launcher's
@@ -120,7 +122,8 @@ and Paseo.
   a `paseo://h/<server>/agent/<agent>` link and runs as its CLI on any other argument; its `wrapperPrelude` making a
   relative directory absolute; the `.desktop` keys with `x-scheme-handler/paseo` on the default launcher; the splash's
   agent logo), `agents.nix` (what the agents Paseo runs get: `/etc/claude-code/CLAUDE.md`, Claude Code's managed
-  memory file, importing the doc at `environmentPath`, `/etc/claude/environment.md`; `/etc/codex/config.toml`, Codex's
+  memory file, importing the doc at `environmentPath`, `/etc/claude/environment.md`, unless
+  `claudeCode.environmentImport` is off; `/etc/codex/config.toml`, Codex's
   system config, a layer below the user's, with `build.mcpServers` and `programs.mcp.servers` as `mcp_servers` and the
   doc inlined as `developer_instructions`; the servers for `~/.claude.json`), `home.sh` (their part of the state
   script's `home` step, each file through `merge`: `~/.paseo/config.json` from Paseo's defaults for a fresh home,
@@ -129,7 +132,7 @@ and Paseo.
   which wins a name; left alone when bound as a file; config.json's `plugins` likewise from `plugins.nix`, by the
   path the module wrote, the entry's `enabled` the user's once it landed, `pluginsEnabled` true where unset while the
   launcher has a plugin), `plugins.nix` (`plugins.<id>`: Paseo plugins from the store as directory entries, the only
-  kind Paseo's config holds, the ID as Paseo's config takes it, asserted), and `environment.md`. No launcher binds anything of the host's
+  kind Paseo's config holds, the ID as Paseo's config takes it, asserted), and `environment.memo`. No launcher binds anything of the host's
   home, the default one neither.
 - `nix/nixos/sandbox.nix`: the NixOS module, `nixosModules.agent-sandbox`, the host side of every app's sandboxes:
   it reads each Home Manager user's `agent-sandbox.sandboxes` and runs two journald namespaces per sandbox. Installs the
@@ -532,10 +535,12 @@ sandbox ends (`internal/uplink`):
   (no_new_privs). What a hook does with a device on the host, the sandbox mustn't be able to redo: a WireGuard device
   moved in keeps its UDP socket in the host netns, so the sandbox holding no CAP_NET_ADMIN over its netns (above) is
   what keeps it from setting endpoints there.
-- `environment.md` is what the agent inside the sandbox knows about it, the core's (`nix/home/sandbox/`, true of any
-  app's sandbox, with `@app@`, `@appId@` and `@environmentPath@` filled in) inside the app's, and
-  stays generic: consumers replace it with `environmentFile`. A section only
-  some work needs gets a memo marker; one every session needs stays unmarked.
+- `environment.memo` is what the agent inside the sandbox knows about it, the core's (`nix/home/sandbox/`, true of any
+  app's sandbox, `<app>` and `<appId>` for what differs) beside the app's, and
+  stays generic: consumers replace its render with `environmentFile`. A memo every
+  session needs carries `hook=preload`; every other one `topic=sandbox` and the
+  `component` it's about (or the app's topic), each with `environment=bwrap` or
+  `environment.app=<app>`. Memos follow memo's conventions (`activity=authoring topic=memos`).
   Change it in
   the same commit as the behaviour it describes, and tell the user when a
   consumer's own copy needs the same change.
@@ -559,7 +564,7 @@ iterating, build only the checks a change reaches (`nix build .#launcher
 .#permissions-window`, whose builds run their tests, for the launcher and the
 splash): a change to anything in the sandbox's closure rebuilds
 the VM images and runs every VM part. Inside
-the Claude Desktop sandbox, run heavy jobs in a scope (`environment.md`, Tools), so going past the
+the Claude Desktop sandbox, run heavy jobs in a scope (`environment.memo`, `jobs-scope`), so going past the
 limit kills the job, not the app or the desktop: `systemd-run --user --scope --unit=check -p MemoryMax=24G
 -p MemorySwapMax=0 -p CPUWeight=50 -p OOMPolicy=kill -- nix flake check -L --max-jobs 4 --cores 4`, then
 `systemctl --user stop check.scope` (at Nix's defaults, 32 jobs with every
@@ -661,8 +666,8 @@ modules and a user alice (the `home-manager` input exists only for it).
 - `claude-desktop`: builds alice's sandboxed app (the default launcher's package its wrapper alone in `bin` with the
   app's icons, the core's memo store naming no app; the patched asar and the
   `writeShellApplication` scripts check themselves while building) and checks
-  its closure: the import of `environment.md` (in the closure, all
-  sections, no markers) and of another `environmentFile`, the binds (with their `src`), the scratchpad,
+  its closure: the import of `environment.md` (in the closure, every
+  memo rendered) and of another `environmentFile`, the binds (with their `src`), the scratchpad,
   the devices (`/dev/kvm` and `/dev/nvidiactl` once each, from the `kvm` and `gpu` features and `permissions.devices`), the features that are on (`gpu` and `kvm` with their descriptions and notes; none for `work`) and PATH in `sandbox-environment.md`, the patched asar's tray
   icon (by the colour scheme, also on GNOME), the notification patch (on a
   4.x-shaped asar: the native backend never picked, an app with two such places
@@ -689,9 +694,10 @@ modules and a user alice (the `home-manager` input exists only for it).
   however often it's asked, nothing before), its broker's
   slice. For `work`: its wrapper alone in `bin`, its app ID,
   `~/.claude` and the app's config in its home, its GC root link, the name
-  netns-netkit gets, its `sandbox-environment.md` (with memo: the core
-  import, its pointer to memo, memo's config in the FHS env with the store
-  right after the embedded ones, the store in the closure), its permissions broker (the
+  netns-netkit gets, its `sandbox-environment.md` (with memo: the import of
+  the preload render, its pointer to memo, memo's config in the FHS env with the core's
+  and the app's stores and the launcher glob right after the embedded ones, both stores in the closure and neither
+  injecting, the launcher's store bound at `/etc/agent-sandbox/launcher.memo` with its binds and what it injects), its permissions broker (the
   read-only `/run/permissions` bind, the config with its folders, host sockets, standing grants (a folder and a grant that are off left out), `netnsNetkit` and the window's overview (no features, binds, devices, D-Bus rules, the network, the implicit lines), the launcher config's; no
   `/run/dbus` or D-Bus capabilities for either launcher), and its `.desktop` file (name, Exec, the
   Permissions action, no `claude://` handler; both launchers' actions running the launcher by name, no store path). For both launchers, their app

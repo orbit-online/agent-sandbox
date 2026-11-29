@@ -11,7 +11,7 @@
 }:
 let
   ids = sl.idsOf launcherName;
-  # Run by the sandbox's systemd --user (userUnits below), see environment.md
+  # Run by the sandbox's systemd --user (userUnits below), see environment.memo
   app = sl.app.name;
   storeGc = sl.script "store-gc.sh" {
     name = "${app}-store-gc";

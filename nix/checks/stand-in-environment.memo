@@ -1,0 +1,23 @@
+The checks' stand-in app, a second app on the sandbox's core.
+-- store/properties --
+version=1.0
+name=agent-sandbox/stand-in
+description=The stand-in's sandbox.
+-- store/types --
+hook=string
+topic=string
+-- store/docs --
+topic=stand-in # The stand-in app
+-- stand-in-sandbox/pragmas --
+filter=hook=preload environment.app=stand-in
+-- stand-in-sandbox/annotations --
+@heading=# Your environment: the stand-in's sandbox
+-- stand-in-sandbox/instructions --
+The checks' stand-in app, a second app on the sandbox's core. It keeps
+`.stand-in` in the home.
+-- stand-in-notes/pragmas --
+filter=topic=stand-in environment.app=stand-in
+-- stand-in-notes/annotations --
+@heading=## Stand-in notes
+-- stand-in-notes/instructions --
+A memo of the stand-in's own that loads by topic.

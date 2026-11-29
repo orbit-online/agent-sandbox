@@ -37,9 +37,9 @@
 #   appId            the D-Bus app ID of its default launcher; a named launcher's is <appId>.<launcher>
 #   displayName      what the user sees it called: the splash, a named launcher's .desktop Name, the Permissions window
 #   agent            what the broker calls the agent in its words ("<agent> wants to …")
-#   description      the enable option's text and the environment memo store's
+#   description      the enable option's text
 #   environmentPath  where the sandbox's doc is bound for the agent (environment.nix)
-#   environment      the app's part of the doc, with `<!-- agent-sandbox: core -->` where the core's goes
+#   environment      the app's memo store, its part of what the agent knows (environment-render.sh)
 #   modules          the app's launcher modules: they set build.app, the app in its FHS env (fhs.nix, build.fhsEnvArgs),
 #                    which prints sl.readyLine on stdout once its first window shows
 #   assertions       optional, a function of { lib, sl, config } to assertions on the app's Home Manager config beside

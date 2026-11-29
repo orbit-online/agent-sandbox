@@ -11,7 +11,7 @@ import ../sandbox { inherit inputs; } {
   # Claude Code's convention, as in Claude Desktop's sandbox, so a user's CLAUDE.md imports it in either. Claude Code
   # in Paseo gets it through /etc/claude-code/CLAUDE.md, Codex inlined in ~/.codex/AGENTS.md (agents.nix)
   environmentPath = "/etc/claude/environment.md";
-  environment = ./environment.md;
+  environment = ./environment.memo;
   modules = [
     ./app.nix
     ./agents.nix

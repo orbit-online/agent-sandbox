@@ -13,7 +13,7 @@ let
   inherit (lib) mkOption types;
   ids = sl.idsOf launcherName;
   on = lib.filterAttrs (_: f: f.enable) config.features;
-  # One line, as the window and environment.md show it
+  # One line, as the window, the environment doc and the launcher's memo store show it
   line = s: builtins.match ".*[[:cntrl:]].*" s == null;
 in
 {
@@ -51,7 +51,7 @@ in
       binds, and needs `gpu` on: the unified memory driver's ioctl interface, one more way out.
     '';
   };
-  # The features that are on, by name, as the window's overview and environment.md list them
+  # The features that are on, by name, as the window's overview, the environment doc and the launcher's memo store list them
   options.build.features = mkOption {
     type = types.raw;
     internal = true;

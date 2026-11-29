@@ -1,0 +1,45 @@
+What is Claude Desktop's in the agent sandbox, beside the core's store (nix/home/sandbox/environment.memo).
+-- store/properties --
+version=1.0
+name=agent-sandbox/claude-desktop
+description=The Claude Desktop sandbox you run in: who built it, and what is Claude Desktop's in it.
+-- store/types --
+hook=string
+topic=string
+-- store/docs --
+topic=claude-desktop # Claude Desktop: the app, its Code tab and its config
+-- claude-desktop-sandbox/pragmas --
+filter=hook=preload environment.app=claude-desktop
+-- claude-desktop-sandbox/annotations --
+@heading=# Your environment: the Claude Desktop sandbox
+-- claude-desktop-sandbox/instructions --
+You run inside Claude Desktop's bubblewrap sandbox, built by the Home
+Manager module `agent-sandbox.claude-desktop` on top of
+[nixpak](https://github.com/nixpak/nixpak): `nix/home/sandbox/` in the
+`orbit-online/agent-sandbox` repo for the sandbox, and
+`nix/home/claude-desktop/` for what is Claude Desktop's, each with an
+`environment.memo` of what you know about it. If something here could work
+better for you, suggest a change to the module.
+-- claude-desktop-path/pragmas --
+filter=topic=claude-desktop environment.app=claude-desktop
+-- claude-desktop-path/annotations --
+@heading=## Claude Desktop
+-- claude-desktop-path/instructions --
+PATH reaches the Code tab's shells and the claude-code MCP server, and
+`claude` runs the Claude Code the app keeps under
+`~/.config/Claude/claude-code/`, its newest version.
+-- claude-desktop-config/pragmas --
+filter=topic=claude-desktop environment.app=claude-desktop
+-- claude-desktop-config/annotations --
+@heading=## Claude Desktop
+-- claude-desktop-config/instructions --
+Each launch merges the app's `claude_desktop_config.json`: its local MCP
+servers and the tray setting. In a named launcher's sandbox, `~/.claude`
+and `~/.config/Claude` are in its home, unless bound.
+-- claude-desktop-restart/pragmas --
+filter=topic=claude-desktop environment.app=claude-desktop
+-- claude-desktop-restart/annotations --
+@heading=## Claude Desktop
+-- claude-desktop-restart/instructions --
+When the app restarts itself (the hardware acceleration switch, its restart
+prompts), the whole sandbox stops and starts again, with this session in it.

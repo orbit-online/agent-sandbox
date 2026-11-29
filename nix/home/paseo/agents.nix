@@ -44,6 +44,12 @@ let
   claudeJson = sl.hostBindOf config ".claude.json";
 in
 {
+  options.claudeCode.environmentImport = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Import the sandbox's environment doc (`${sl.app.environmentPath}`) into Claude Code's managed memory, `/etc/claude-code/CLAUDE.md`. Off for a user whose own instructions load what the agent knows of the sandbox, from memo's stores with `memo.enable`.";
+  };
+
   options.mcpServers = lib.mkOption {
     type = lib.types.attrsOf (pkgs.formats.json { }).type;
     readOnly = true;
@@ -54,7 +60,10 @@ in
 
   config = {
     build.mcpServers = sl.hmMcpServers;
-    files."/etc/claude-code/CLAUDE.md".text = "@${sl.app.environmentPath}\n";
+    files."/etc/claude-code/CLAUDE.md" = {
+      enable = config.claudeCode.environmentImport;
+      text = "@${sl.app.environmentPath}\n";
+    };
     files."/etc/codex/config.toml".source = codexConfig;
     build.storeRoots = [ mcpServers ];
     build.stateVars = {

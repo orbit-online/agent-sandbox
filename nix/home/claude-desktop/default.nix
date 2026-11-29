@@ -9,7 +9,7 @@ import ../sandbox { inherit inputs; } {
   description = "Claude Desktop";
   # Where the user's CLAUDE.md imports it from
   environmentPath = "/etc/claude/environment.md";
-  environment = ./environment.md;
+  environment = ./environment.memo;
   modules = [
     ./app.nix
     ./mcp.nix
