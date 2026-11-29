@@ -48,6 +48,8 @@ Of the host, only what the launcher binds in exists here, and the Nix
 store: memo:get:topic=sandbox component=binds lists the binds. If you need
 something that isn't bound, propose the bind in the user's config and wait
 for their go. There is no SSH agent and no `~/.ssh`.
+Before putting a file where the user is to open it, check the bind list:
+a path outside the binds exists only in here.
 -- sandbox-parts/pragmas --
 filter=session.phase=start environment=bwrap
 -- sandbox-parts/instructions --
