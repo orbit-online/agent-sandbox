@@ -10,7 +10,7 @@ topic=stand-in # The stand-in app
 -- stand-in-sandbox/pragmas --
 filter=session.phase=start environment.app=stand-in
 -- stand-in-sandbox/annotations --
-@heading=# Your environment: the stand-in's sandbox
+@heading=## The stand-in
 -- stand-in-sandbox/instructions --
 The checks' stand-in app, a second app on the sandbox's core. It keeps
 `.stand-in` in the home.

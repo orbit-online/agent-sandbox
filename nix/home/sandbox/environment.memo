@@ -8,6 +8,7 @@ description=The agent sandbox you run in, whatever its app: what every session n
 -- store/types --
 topic=string
 component=string
+aspect=string
 activity=string
 -- store/docs --
 topic=sandbox # The sandbox you run in: what it lets through, what it keeps, how it runs things
@@ -16,14 +17,23 @@ component=home # The sandbox's home and state dir: what survives a restart, what
 component=binds # The host paths bound into the sandbox, and the features that add some
 component=permissions # Access the user grants while the sandbox runs: folders, host sockets, host commands, ports
 component=tools # PATH, the shell, and tools the sandbox lacks
-component=systemd # The sandbox's systemd --user, its units and timers, and scopes for heavy jobs
+component=systemd # The sandbox's systemd --user, its units and timers
 component=journal # The journald namespaces of the sandbox and of its host side
 component=dbus # The session bus, its filtering proxy, notifications and opening links
 component=network # Connections out of the sandbox, ports for the host, DNS and mDNS
 component=namespaces # The sandbox's PID, user, UTS and IPC namespaces, and its subordinate ids
 component=cgroups # The sandbox's cgroup and its controllers
 component=nix # The sandbox's own Nix store
+aspect=build # How the sandbox is built: its Home Manager module and repo, where a change to it goes
+aspect=jobs # Heavy jobs in the sandbox: builds, test suites and long runs, each in a scope of its own
 activity=self-diagnostic # Checking that the agent's setup works as its config says
+-- sandbox-intro/pragmas --
+filter=session.phase=start environment=bwrap
+-- sandbox-intro/annotations --
+@heading=# Your environment
+-- sandbox-intro/instructions --
+You run inside a bubblewrap sandbox on NixOS, around the app that started
+you.
 -- sandbox-widen/pragmas --
 filter=session.phase=start environment=bwrap
 -- sandbox-widen/instructions --
@@ -45,14 +55,11 @@ When something here behaves differently than on a normal machine (a path
 or tool that's missing, a connection that hangs, a refused bus call, a job
 killed, a service that won't start), run memo:list:component, then
 memo:get:topic=sandbox component=VALUE for each part involved.
--- jobs-scope/pragmas --
+-- jobs-lookup/pragmas --
 filter=session.phase=start environment=bwrap
--- jobs-scope/instructions --
-Run heavy jobs (builds, test suites, long property or fuzz runs, Alloy) in
-a scope of their own, then stop the scope for what they left running:
-`systemd-run --user --scope --unit=NAME -p MemoryMax=SIZE -p MemorySwapMax=0 -p CPUWeight=50 -p OOMPolicy=kill -- CMD...`
-and `systemctl --user stop NAME.scope`. `nix flake check` and other big
-builds also with `--max-jobs 4 --cores 4`.
+-- jobs-lookup/instructions --
+Before running a heavy job (a build, a test suite, a long property or fuzz
+run, Alloy), run memo:get:topic=sandbox aspect=jobs.
 -- services-manager/pragmas --
 filter=topic=sandbox component=systemd environment=bwrap
 -- services-manager/annotations --
@@ -317,11 +324,18 @@ filter=topic=sandbox component=cgroups environment=bwrap
 Your cgroup's controllers are in `/sys/fs/cgroup/cgroup.controllers`:
 pids, memory and cpu, and cpuset where the host's NixOS module has
 `agent-sandbox.delegateCpuset` (k3s and kubelet need it).
--- jobs-scope-limits/pragmas --
-filter=topic=sandbox component=systemd environment=bwrap
-filter=topic=sandbox component=cgroups environment=bwrap
--- jobs-scope-limits/annotations --
+-- jobs-scope/pragmas --
+filter=topic=sandbox aspect=jobs environment=bwrap
+-- jobs-scope/annotations --
 @heading=## Heavy jobs
+-- jobs-scope/instructions --
+Run a heavy job in a scope of its own, then stop the scope for what they left running:
+`systemd-run --user --scope --unit=NAME -p MemoryMax=SIZE -p MemorySwapMax=0 -p CPUWeight=50 -p OOMPolicy=kill -- CMD...`
+and `systemctl --user stop NAME.scope`. `nix flake check` and other big
+builds also with `--max-jobs 4 --cores 4`.
+-- jobs-scope-limits/pragmas --
+filter=topic=sandbox aspect=jobs environment=bwrap
+filter=topic=sandbox component=cgroups environment=bwrap
 -- jobs-scope-limits/instructions --
 Past the scope's limit the kernel kills the job, not the app or the user's
 desktop, and half the app's CPU weight keeps the app responsive (1 to 10000

@@ -3329,7 +3329,7 @@ in
           # The static part is linked, so the sandbox needs it in its store. All of it without memo, markers dropped
           import=$(grep -oxP '@\K/nix/store/[^/]+-claude-desktop-environment/environment\.md' "$doc") || { echo "environment.md lacks the import" >&2; exit 1; }
           grep -qxF -- "''${import%/*}" "$paths" || { echo "$import is not in the closure" >&2; exit 1; }
-          grep -qxF '# Your environment: the Claude Desktop sandbox' "$import" || { echo "$import is not the module's environment.md" >&2; exit 1; }
+          grep -qxF '# Your environment' "$import" && grep -qxF '## The Claude Desktop sandbox' "$import" || { echo "$import is not the module's environment.md" >&2; exit 1; }
           grep -qxF '## Nix' "$import" || { echo "$import lacks the sections memo would load" >&2; exit 1; }
           ! grep -qF '<!-- memo' "$import" || { echo "$import keeps the memo markers" >&2; exit 1; }
           custom=$(grep -- '-sandbox-environment\.md$' "$customClosure/store-paths")
@@ -3560,7 +3560,7 @@ in
           # host with two apps the other app's store comes after the launcher's
           ! grep -qxF -e '-- store/values/dynamic --' -e '-- store/values/static --' -e 'environment=string' -e 'environment.app=string' "$store" "$appStore" ||
             { echo "a shared store injects or types environment" >&2; exit 1; }
-          grep -qxF 'filter=session.phase=start environment.app=claude-desktop' "$appStore" || { echo "$appStore lacks its start memo" >&2; exit 1; }
+          grep -qxF 'filter=topic=sandbox aspect=build environment.app=claude-desktop' "$appStore" || { echo "$appStore lacks its build memo" >&2; exit 1; }
           launcherStore=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/launcher\.memo$)' "$fhs") || { echo "work's FHS env lacks the launcher's store" >&2; exit 1; }
           for line in 'environment=string' 'environment.app=string' 'environment=bwrap' 'environment.app=claude-desktop' 'filter=topic=sandbox component=binds environment=bwrap' '- `/srv/work` (rw, MCP)'; do
             grep -qxF -- "$line" "$launcherStore" || { echo "$launcherStore lacks: $line" >&2; exit 1; }
@@ -3718,7 +3718,7 @@ in
           done
           # The doc: imported by the one bound at the stand-in's path, the core's part filled in for it
           grep -qxF "@$file" $doc || { echo "$doc doesn't import $file" >&2; exit 1; }
-          for line in "# Your environment: the stand-in's sandbox" '`.stand-in` in the home.' \
+          for line in '# Your environment' '## The stand-in' '`.stand-in` in the home.' \
             'Never widen the sandbox (binds, D-Bus rules, sockets, env, tokens) without'; do
             grep -qxF -- "$line" "$file" || { echo "$file lacks: $line" >&2; exit 1; }
           done
@@ -3805,7 +3805,7 @@ in
           claudeMd=$(grep -oP -- '--ro-bind \K\S+(?= /etc/claude-code/CLAUDE.md)' $app/bin/paseo) || fail "no /etc/claude-code/CLAUDE.md"
           [[ $(<$claudeMd) == '@/etc/claude/environment.md' ]] || fail "$claudeMd: $(<$claudeMd)"
           grep -qxF "@$file" $doc || fail "$doc doesn't import $file"
-          for line in '# Your environment: the Paseo sandbox' '## Paseo' 'launcher with a state dir of its own on the host: `~/.local/share/paseo`'; do
+          for line in '# Your environment' '## The Paseo sandbox' '## Paseo' 'launcher with a state dir of its own on the host: `~/.local/share/paseo`'; do
             grep -qxF -- "$line" $file || fail "$file lacks: $line"
           done
           ! grep -qi 'claude desktop' $file || fail "$file names Claude Desktop"
@@ -3842,7 +3842,7 @@ in
           assert set(c) == {"developer_instructions", "mcp_servers"}, c.keys()
           assert set(c["mcp_servers"]) == {"permissions"} and set(c["mcp_servers"]["permissions"]) == {"command", "args"}, c
           d = c["developer_instructions"]
-          assert d.startswith("# Your environment: the Paseo sandbox\n"), d[:80]
+          assert d.startswith("# Your environment\n"), d[:80]
           assert "\n## Binds\n" in d and "\n## Paseo\n" in d and "\n## PATH\n" in d, "a part missing"
           ' $codexConfig || fail "Codex's config: $(<$codexConfig)"
 

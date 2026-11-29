@@ -5,12 +5,13 @@ name=agent-sandbox/claude-desktop
 description=The Claude Desktop sandbox you run in: who built it, and what is Claude Desktop's in it.
 -- store/types --
 topic=string
+aspect=string
 -- store/docs --
 topic=claude-desktop # Claude Desktop: the app, its Code tab and its config
 -- claude-desktop-sandbox/pragmas --
-filter=session.phase=start environment.app=claude-desktop
+filter=topic=sandbox aspect=build environment.app=claude-desktop
 -- claude-desktop-sandbox/annotations --
-@heading=# Your environment: the Claude Desktop sandbox
+@heading=## The Claude Desktop sandbox
 -- claude-desktop-sandbox/instructions --
 You run inside Claude Desktop's bubblewrap sandbox, built by the Home
 Manager module `agent-sandbox.claude-desktop` on top of
