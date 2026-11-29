@@ -78,8 +78,9 @@ let
 
     ${path}${config.environmentText}
   '';
-  # The launcher's memo store, the same as a store of memos, bound in its sandbox alone: it injects the environment and
-  # the app, which the core's and the app's memos filter on, so none of them loads on the host
+  # The launcher's memo store, bound in its sandbox alone: it types, documents and injects the environment and the app,
+  # which the core's and the app's memos filter on, so none of them loads on the host. The other stores leave both
+  # names to it: memo takes an injected attribute, and documents a name, from the stores that type it
   memo = name: filter: text: ''
     -- ${name}/pragmas --
     filter=${filter}
@@ -98,6 +99,11 @@ let
       environment.app=string
       topic=string
       component=string
+      -- store/docs --
+      environment # The environment the agent runs in
+      environment=bwrap # The agent sandbox, a bubblewrap sandbox on NixOS
+      environment.app # The app whose sandbox the agent runs in
+      environment.app=${sl.app.name} # ${sl.app.description}
       -- store/values/static --
       environment=bwrap
       environment.app=${sl.app.name}

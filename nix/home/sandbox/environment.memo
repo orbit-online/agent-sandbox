@@ -10,8 +10,6 @@ topic=string
 component=string
 activity=string
 -- store/docs --
-environment # The environment the agent runs in
-environment=bwrap # The agent sandbox, a bubblewrap sandbox on NixOS
 topic=sandbox # The sandbox you run in: what it lets through, what it keeps, how it runs things
 component # A part of a system
 component=home # The sandbox's home and state dir: what survives a restart, what each launch rewrites
