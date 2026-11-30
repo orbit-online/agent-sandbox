@@ -489,8 +489,12 @@ process whose principal is in the Sandbox domain, at any time.
   does a bind's source lie on such a path: bwrap follows a link at a
   source, so a bind beneath a read-write bind's source would mount, at
   the next launch, whatever the sandbox linked there (CVE-2024-42472 in
-  Flatpak). The module's assertion refuses those (not modelled;
-  `testNestedBinds`).
+  Flatpak). The module's assertion refuses those, except a
+  read-write bind that shows what the read-write bind holding its source
+  shows at the same path, which it leaves out: nothing of it is left to
+  link (`structure-binds.als`: the view unchanged by leaving it out,
+  reverted per condition; no source beneath a read-write bind's left;
+  `testNestedBinds`, `testRedundantBinds`).
 - L11 (`launch-pid.als`): when `app-pid.sh`'s write to
   `ns_last_pid` succeeds, the app runs at `APP_PID` in P2 and keeps it,
   with the systemd --user manager (18) in P2: nothing else forks there
@@ -718,6 +722,7 @@ check: that's the user's own mount and ceiling configuration.
 | `structure.als` | 2 | S1-S14 (S7's race and S13 need two states) |
 | `protocol.als` | 3 | P1-P18 (P8 and P15 retired; `protocol-consent.als`, `protocol-life.als`, `protocol-calls.als`, `protocol-tree.als`, `protocol-window.als`) |
 | `launch.als` | 4 | L1-L10 (with `launch-fhs.als`, `launch-reentry.als`, `launch-host.als`), and S12 for the launch's `nsenter`s |
+| `structure-binds.als` | 2 | L10's binds: the redundant read-write bind left out, the rest beneath a read-write bind refused |
 | `launch-pid.als` | journal-systemd | L11: the app's pid with a systemd --user manager in P2 |
 | `journal.als` | journal-systemd | S15: the journald namespaces' entries, the helpers' against the sandbox's |
 | `network.als` | netkit | N1-N14: the network on netkit, each with a run for its premise and a revert check per guard enforcing it |

@@ -655,7 +655,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   segment, a relative path) or through `/proc` or `/var/run` (`testBindSpellings`), the same on `permissions.devices`
   (`testStateDevices`), and on binds and devices whose source lies beneath a read-write bind's, the sandbox's home or
   its scratchpad (`testNestedBinds`: bwrap follows a link the sandbox put at a source; fine beneath a read-only bind,
-  at the same source, beneath a disabled or another launcher's bind), a device that is off checked in neither; the features (`testFeatures`: the module's seven, all off, and what `kvm`,
+  at the same source, beneath a disabled or another launcher's bind), a device that is off checked in neither; `testRedundantBinds`: a read-write bind at the path where the read-write bind holding its source already shows it left out of nixpak's binds and not refused, one level down and two, while a read-only one, one at another path and one with a read-only bind between them stay refused (`models/structure-binds.als` checks that leaving it out changes nothing the sandbox sees); the features (`testFeatures`: the module's seven, all off, and what `kvm`,
   `audio`, `gpu` (nixpak's `gpu`, the drivers among the store roots, NVIDIA's nodes, `/etc/egl` bound), `cuda` (`/dev/nvidia-uvm`), `tray` and `keep-awake` each add
   while on, an entry a feature adds turned off like any other;
   `testOwnFeatures`: a consumer's feature with an entry of every kind merged into the launcher it is on alone, a
