@@ -141,7 +141,8 @@ pred closeRetry[g: Grant] {
 // g is made live in this step.
 pred born[g: Grant] { g not in Live and g not in Ended and after g in Live }
 
-// Instances come and go, the sandbox renames directories.
+// Instances come and go, the sandbox renames directories and makes or
+// renames the matches of a glob in the ceiling.
 pred env {
   keepGrants
   keepDaemons and keepGates and keepReqs and ended' = ended

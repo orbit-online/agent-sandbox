@@ -17,9 +17,12 @@ func foldersCap(sources []mounts.Source) (*capability, error) {
 	if len(sources) == 0 {
 		return nil, nil
 	}
+	if err := mounts.CheckSources(sources); err != nil {
+		return nil, fmt.Errorf("Folders: %w", err)
+	}
 	c := &capability{Name: foldersID, Type: "attach", Description: "a folder from the host", Sources: sources,
 		Params: map[string]json.RawMessage{
-			"path": json.RawMessage(`{"type": "string", "description": "the folder on the host: one list shows, or a folder beneath it"}`),
+			"path": json.RawMessage(`{"type": "string", "description": "the folder on the host: one list shows, a * there standing for any part of one name but a leading dot, or a folder beneath it"}`),
 			"ro":   json.RawMessage(`{"type": "boolean", "description": "read-only, unless false; only what list marks rw may be read-write"}`),
 		}}
 	if err := c.check(); err != nil {

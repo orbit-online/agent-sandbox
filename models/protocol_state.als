@@ -56,9 +56,11 @@ sig Param { var resolves: lone Dir }
 sig Instance {}
 var sig Listed in Instance {}
 // A directory. InCeiling: beneath a ceiling root reached without links or
-// mount crossings, not denied, no submounts (S11, clone-tree).
+// mount crossings, not denied, no submounts (S11, clone-tree). A root
+// may be a glob's match (ceiling.go matchRoot), so the sandbox changes
+// what is beneath one wherever it writes the name a * stands for.
 sig Dir {}
-sig InCeiling in Dir {}
+var sig InCeiling in Dir {}
 sig Text {}
 
 sig Grant {
@@ -267,7 +269,7 @@ fun nref[l: Launcher, c: Capability]: Int { some c.(l.refused) implies c.(l.refu
 
 pred keepDaemons { Up' = Up and Dirty' = Dirty and SharedDir' = SharedDir and Watched' = Watched and Gone' = Gone }
 pred keepGates { asking' = asking and refused' = refused and blocked' = blocked }
-pred keepEnv { Listed' = Listed and resolves' = resolves }
+pred keepEnv { Listed' = Listed and resolves' = resolves and InCeiling' = InCeiling }
 pred keepReqs {
   Pending' = Pending and Mature' = Mature and Opened' = Opened and Asked' = Asked and Forged' = Forged
   shownDir' = shownDir and shows' = shows and by' = by

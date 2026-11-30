@@ -329,7 +329,8 @@ process whose principal is in the Sandbox domain, at any time.
 - S11. An attach source is beneath a ceiling root reached without links or
   mount crossings, and its path is not a denied directory, beneath one, or
   above one; it carries no submounts; a read-only grant is mounted
-  read-only, a directory nodev and nosuid.
+  read-only, a directory nodev and nosuid. A ceiling root may be a
+  glob's match, one the sandbox made where it writes.
 - S12. No binary a host-side process execs with capabilities in a sandbox
   namespace (the broker's helpers, `ip` of the bwrap helper) is
   resolved in a mount tree the sandbox can swap a directory in (M1, M2
@@ -370,7 +371,9 @@ process whose principal is in the Sandbox domain, at any time.
 - P3. Never above the ceiling: a grant's parameters validate, match an
   instance the instances glob finds (host commands, host sockets), and
   its source passes S11 (attach), at grant time and again after a window
-  narrows it.
+  narrows it. What a glob in the ceiling matches changes as the sandbox
+  makes and renames folders: a folder is checked at mount time, and one
+  renamed out of the matches stays mounted (P3mountedLeavesGlob).
 - P4. A grant that ended is dead: no further delivery (its calls' units
   stopped and no call started under it, its host socket connections
   closed, attach detached in M1 and everywhere it propagated, before

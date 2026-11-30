@@ -35,8 +35,8 @@ func (mc *machine) hint(t *rapid.T, id, arg string) (string, bool) {
 		}
 		return encodeString(t, name), true
 	case arg == "path" && id == capFolder:
-		root := mc.w.root
-		return encodeString(t, drawPath(t, []string{root, root, root + "/x", root + "/w", mc.w.outside, mc.w.dir})), true
+		// The folders beneath the ceiling, the glob's matches and the hidden folder it doesn't match among them
+		return encodeString(t, drawPath(t, append(ceilingDirs(mc.w.root), mc.w.root, mc.w.outside, mc.w.dir))), true
 	}
 	return "", false
 }

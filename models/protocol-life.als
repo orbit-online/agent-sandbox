@@ -18,13 +18,24 @@ open protocol_system
 // sandbox renamed into place after asking.
 assert P3folderWithinCeiling {
   always all g: Grant | (born[g] and g.gcap.dtype = Attach) implies g.gparams.resolves in InCeiling
-  always all g: Mounted | g.mdir in InCeiling
+  always all g: Grant | (g not in Mounted and after g in Mounted) implies after g.mdir in InCeiling
 }
 check P3folderWithinCeiling for 3 but 0 Process, 1 Launcher, 2 Capability, 2 Param, 2 Instance, 2 Dir,
   3 Grant, 3 Req, 0 Conn, 2 Text, 3 Int, 1..8 steps expect 0
 run P3folders {
   eventually some g: Grant | born[g] and g.gcap.dtype = Attach
   eventually some r: Req, g: Grant | r.rcap.dtype = Attach and notifAllow[r, g]
+} for 3 but 0 Process, 1 Launcher, 2 Capability, 2 Param, 2 Instance, 2 Dir,
+  3 Grant, 3 Req, 0 Conn, 2 Text, 3 Int, 1..8 steps expect 1
+
+// P3, a glob's matches: a folder mounted stays mounted when the sandbox
+// renames it out of the glob's matches, as a mount is of the directory,
+// not its path (with a ceiling root without a *, a rename beneath it
+// keeps a folder beneath it). It reaches nothing new: the sandbox wrote
+// where the * stands, and the folder is the one the user allowed.
+// Accepted.
+run P3mountedLeavesGlob {
+  eventually some g: Mounted | g.mdir not in InCeiling
 } for 3 but 0 Process, 1 Launcher, 2 Capability, 2 Param, 2 Instance, 2 Dir,
   3 Grant, 3 Req, 0 Conn, 2 Text, 3 Int, 1..8 steps expect 1
 

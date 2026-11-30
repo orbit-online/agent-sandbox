@@ -92,10 +92,25 @@ let
   same =
     g:
     lib.attrNames (lib.filterAttrs (_: o: o.capability == g.capability && o.params == g.params) grants);
+  # A folder of the ceiling as the broker takes one (mounts.CheckSources): a clean absolute path, at most one * and no ?
+  # or [
+  folderOk =
+    path:
+    let
+      segs = lib.tail (lib.splitString "/" path);
+    in
+    lib.hasPrefix "/" path
+    && (path == "/" || lib.all (s: !lib.elem s [ "" "." ".." ]) segs)
+    && lib.length (lib.splitString "*" path) <= 2
+    && builtins.match ".*[?[].*" path == null;
 in
 {
   build.assertions =
-    lib.optional (grants != { }) {
+    lib.mapAttrsToList (path: _: {
+      assertion = folderOk path;
+      message = "${ids.opt}permissions.folders.\"${path}\": a clean absolute path with at most one * and no ? or [";
+    }) (lib.filterAttrs (_: f: f.enable) config.permissions.folders)
+    ++ lib.optional (grants != { }) {
       assertion = config.permissions.broker.enable;
       message = "${opt} needs permissions.broker.enable";
     }

@@ -241,7 +241,7 @@ func (w *world) capabilities() map[string]*capability {
 		}
 		caps[c.id()] = c
 	}
-	folder, err := foldersCap([]mounts.Source{{Path: w.root}, {Path: w.root + "/w", RW: true}})
+	folder, err := foldersCap(w.sources())
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -339,17 +339,26 @@ func (w *world) listening() map[string]bool {
 // folder beneath it
 func ceilingDirs(root string) []string {
 	var dirs []string
-	for _, d := range []string{"", "x", "x/sub", "w", "w/sub", "d", "d/secret"} {
+	for _, d := range []string{"", "x", "x/sub", "w", "w/sub", "d", "d/secret", "d/sub", ".h", ".h/sub"} {
 		dirs = append(dirs, filepath.Join(root, d))
 	}
 	return dirs
 }
 
+// sources is the folders' ceiling of the config: the root read-only, w read-write, sub beneath any folder but a hidden
+// one read-write by a glob, and x/sub read-only, which wins over the glob
+func (w *world) sources() []mounts.Source {
+	return []mounts.Source{{Path: w.root}, {Path: w.root + "/w", RW: true}, {Path: w.root + "/*/sub", RW: true},
+		{Path: w.root + "/x/sub"}}
+}
+
 // ceiling is the folders' ceiling as the oracle reads the config: the sources, the denied folder, and the folders
 // there are beneath, x/link being a link
 func (w *world) ceiling() *ceiling {
-	c := &ceiling{sources: []folderSource{{path: w.root}, {path: w.root + "/w", rw: true}},
-		denied: []string{w.root + "/d/secret"}, folders: map[string]bool{}}
+	c := &ceiling{denied: []string{w.root + "/d/secret"}, folders: map[string]bool{}}
+	for _, s := range w.sources() {
+		c.sources = append(c.sources, folderSource{path: s.Path, rw: s.RW})
+	}
 	for _, d := range ceilingDirs(w.root) {
 		c.folders[d] = true
 	}

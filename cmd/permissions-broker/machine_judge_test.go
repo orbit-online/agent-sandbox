@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,8 +32,10 @@ type folderSource struct {
 }
 
 // ceiling is the folders' ceiling as the docs have it (Source ceiling and resolving paths): an absolute path, read
-// lexically; never at, beneath or above a denied folder; beneath a source, the longest that covers it deciding
-// whether read-write is allowed. Mounting then needs a folder there, reached without links
+// lexically; never at, beneath or above a denied folder; beneath what a source matches, a * there standing for part of
+// one name but not a hidden one unless the source's name starts with a dot; the longest match deciding whether
+// read-write is allowed, then a source without a *, then read-only. Mounting then needs a folder there, reached
+// without links
 type ceiling struct {
 	sources []folderSource
 	denied  []string
@@ -44,27 +47,53 @@ func beneath(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
 }
 
+// matched is the folder at the top of p that source matches, if any
+func matched(source, p string) (string, bool) {
+	want := strings.Split(source, "/")
+	got := strings.Split(p, "/")
+	if len(got) < len(want) {
+		return "", false
+	}
+	for i, w := range want {
+		if ok, _ := path.Match(w, got[i]); !ok || strings.HasPrefix(got[i], ".") && !strings.HasPrefix(w, ".") {
+			return "", false
+		}
+	}
+	return strings.Join(got[:len(want)], "/"), true
+}
+
 // allows: whether path passes the ceiling, and whether its mount would then work
-func (c *ceiling) allows(path string, ro bool) (passes, mountable bool) {
-	if !filepath.IsAbs(path) {
+func (c *ceiling) allows(p string, ro bool) (passes, mountable bool) {
+	if !filepath.IsAbs(p) {
 		return false, false
 	}
-	p := filepath.Clean(path)
+	p = filepath.Clean(p)
 	for _, d := range c.denied {
 		if beneath(p, d) || beneath(d, p) {
 			return false, false
 		}
 	}
-	var best *folderSource
-	for i, s := range c.sources {
-		if beneath(p, s.path) && (best == nil || len(s.path) > len(best.path)) {
-			best = &c.sources[i]
+	rank := func(s folderSource, top string) []int {
+		return []int{len(top), btoi(!strings.Contains(s.path, "*")), btoi(!s.rw)}
+	}
+	var best []int
+	rw := false
+	for _, s := range c.sources {
+		if top, ok := matched(s.path, p); ok && (best == nil || slices.Compare(rank(s, top), best) > 0) {
+			best, rw = rank(s, top), s.rw
 		}
 	}
-	if best == nil || !ro && !best.rw {
+	if best == nil || !ro && !rw {
 		return false, false
 	}
 	return true, c.folders[p]
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // folderOf reads a folder request's values: its path, read-only unless ro is false

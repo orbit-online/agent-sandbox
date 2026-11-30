@@ -143,7 +143,7 @@ func drawPath(t *rapid.T, roots []string) string {
 	}
 	segs := []string{rapid.SampledFrom(roots).Draw(t, "root")}
 	for range rapid.IntRange(0, 3).Draw(t, "segments") {
-		segs = append(segs, rapid.SampledFrom([]string{"x", "w", "sub", "d", "secret", "link", "missing", ".", "..", "",
+		segs = append(segs, rapid.SampledFrom([]string{"x", "w", "sub", "d", "secret", "link", "missing", ".h", ".", "..", "",
 			"é😀", strings.Repeat("l", 150)}).Draw(t, "segment"))
 	}
 	p := strings.Join(segs, "/")

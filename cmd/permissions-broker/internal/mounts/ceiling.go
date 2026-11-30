@@ -8,13 +8,29 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Source is a source of permissions.folders, the folders ceiling: it, or a folder beneath it, may be granted
+// Source is a source of permissions.folders, the folders ceiling: it, or a folder beneath it, may be granted. Its path
+// may hold one *, which stands for any part of one name, but not a leading dot unless the pattern has one, as in the
+// shell
 type Source struct {
 	Path string `json:"path"`
 	RW   bool   `json:"rw"`
 }
 
-// CheckSource finds the ceiling root src lies beneath, the longest that matches, and whether it may be read-write.
+// CheckSources validates the ceiling from the config: clean absolute paths, each with at most one * and no ? or [
+func CheckSources(sources []Source) error {
+	for _, s := range sources {
+		if !filepath.IsAbs(s.Path) || filepath.Clean(s.Path) != s.Path {
+			return fmt.Errorf("Folder %q isn't a clean absolute path", s.Path)
+		}
+		if strings.Count(s.Path, "*") > 1 || strings.ContainsAny(s.Path, "?[") {
+			return fmt.Errorf("Folder %q has more than one * or a ? or [", s.Path)
+		}
+	}
+	return nil
+}
+
+// CheckSource finds the ceiling root src lies beneath and whether it may be read-write: the part of src a source
+// matches, the longest deciding, then a source without a * over one with, then read-only over read-write.
 // Lexical, as are the denied directories it refuses: clone-tree then opens the path without following links or
 // crossing mounts, so the path checked is the one cloned
 func CheckSource(sources []Source, denied []string, src string, ro bool) (root, rel string, err error) {
@@ -29,12 +45,12 @@ func CheckSource(sources []Source, denied []string, src string, ro bool) (root, 
 	}
 	var best *Source
 	for i, s := range sources {
-		r := filepath.Clean(s.Path)
-		if src != r && !strings.HasPrefix(src, strings.TrimSuffix(r, "/")+"/") {
+		r, ok := matchRoot(s.Path, src)
+		if !ok {
 			continue
 		}
-		if best == nil || len(r) > len(filepath.Clean(best.Path)) {
-			best = &sources[i]
+		if best == nil || len(r) > len(root) || len(r) == len(root) && better(s, *best) {
+			best, root = &sources[i], r
 		}
 	}
 	if best == nil {
@@ -43,9 +59,42 @@ func CheckSource(sources []Source, denied []string, src string, ro bool) (root, 
 	if !ro && !best.RW {
 		return "", "", fmt.Errorf("%s may only be granted read-only", src)
 	}
-	root = filepath.Clean(best.Path)
 	rel, _ = filepath.Rel(root, src)
 	return root, rel, nil
+}
+
+// better: of two sources matching the same root, one without a * wins, then a read-only one
+func better(s, than Source) bool {
+	glob, thanGlob := strings.Contains(s.Path, "*"), strings.Contains(than.Path, "*")
+	if glob != thanGlob {
+		return !glob
+	}
+	return !s.RW && than.RW
+}
+
+// matchRoot is the part of src, a clean absolute path, that pattern matches name by name
+func matchRoot(pattern, src string) (string, bool) {
+	ps, ss := names(filepath.Clean(pattern)), names(src)
+	if len(ps) > len(ss) {
+		return "", false
+	}
+	for i, p := range ps {
+		pre, suf, glob := strings.Cut(p, "*")
+		n := ss[i]
+		if !glob && n != p || glob && (len(n) < len(pre)+len(suf) || !strings.HasPrefix(n, pre) ||
+			!strings.HasSuffix(n, suf) || pre == "" && strings.HasPrefix(n, ".")) {
+			return "", false
+		}
+	}
+	return "/" + strings.Join(ss[:len(ps)], "/"), true
+}
+
+// names splits a clean absolute path into its names, none for /
+func names(p string) []string {
+	if p == "/" {
+		return nil
+	}
+	return strings.Split(p[1:], "/")
 }
 
 // CheckDenied validates the denied directories from the config: absolute, non-empty after the environment's

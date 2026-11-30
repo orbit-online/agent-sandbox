@@ -316,6 +316,14 @@ assert S11sourceInCeiling {
 }
 check S11sourceInCeiling for 3 but 5 UserNS, 11 OwnedNS, 13 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 0
 
+// S11 with a glob in the ceiling: its matches are ceiling roots the
+// sandbox makes where it writes the name the * stands for, beneath its
+// rw roots. CeilingRoot is any host file, so S11sourceInCeiling covers
+// those too: the root is opened without links like any other.
+run S11sandboxMadeRoot {
+  world and guarded and some g: Grant | g.ceiling in rwRoots.^~up
+} for 3 but 5 UserNS, 11 OwnedNS, 13 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
+
 run S11grantVisibleToApp {
   world and guarded and sbPinned and some g: Grant, m: SMount |
     some g.ro and m.from = g.mnt and m.ns = M2 and m.how = Propagated

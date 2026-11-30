@@ -218,10 +218,13 @@ in
           }
         );
         default = { };
-        example = lib.literalExpression ''{ "/home/alice/notes".rw = true; }'';
+        example = lib.literalExpression ''{ "/home/alice/notes".rw = true; "/home/alice/src/*/docs" = { }; }'';
         description = ''
           Host folders the sandbox may ask for while it runs, keyed by their path, each it or a folder beneath it, as
           the broker's `folders/folder` capability: one is mounted under `/run/permissions` once the user allows it.
+          A clean absolute path, which may hold one `*` for any part of one name but a leading dot
+          (`/home/alice/src/*/docs`); where two match, the longest match decides `rw`, then one without a `*`, then
+          a read-only one.
           Never the launchers' state directories or `$XDG_RUNTIME_DIR`, nor a folder holding one.
         '';
       };

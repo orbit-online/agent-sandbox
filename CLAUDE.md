@@ -625,7 +625,8 @@ modules and a user alice (the `home-manager` input exists only for it).
   its entry of `permissions.grants` and none for one that is off; no host
   command or socket named `port`; `testStandingGrantParams`: no parameter its capability doesn't take, no value its
   bounding argument doesn't by type, enum, bounds and length, params an object, no two entries of one capability and
-  params, a capability its entry's name unless set), what the broker's config gets of the attrsets
+  params, a capability its entry's name unless set), the folders' paths (`testFolderPaths`: clean
+  and absolute, at most one `*` and no `?` or `[`, one that is off not checked), what the broker's config gets of the attrsets
   (`testBrokerConfig`, through the internal `build.permissionsConfig`: the folders by path and the standing grants by
   name, in that order, without the ones that are off), the assertions on
   host commands (names, described
@@ -887,7 +888,10 @@ modules and a user alice (the `home-manager` input exists only for it).
   revokes, time passing, the helper failing to grant, to print the addresses, to revoke or to revoke all and
   recovering, and a crash with its cleanup (trying again, the ports on, while the helper fails to revoke all): after
   every step the live grants have their ports on and a port on without one is closing in the model and the broker,
-  and once the helper revokes again time passing closes every closing port (P18). Attach grants against a stand-in
+  and once the helper revokes again time passing closes every closing port (P18). The folders' ceiling (`internal/mounts/ceiling_test.go`):
+  a `*` for part of one name and never a hidden one unless the source's name starts with a dot, the longest match
+  deciding, then a source without a `*`, then a read-only one, and the config's paths refused past one `*`, with `?`,
+  `[` or unclean. Attach grants against a stand-in
   sandbox (a child in a user and mount namespace of its own with the grant
   directory bound in and shared): the source ceiling, the cloned tree
   received close-on-exec, a folder mounted read-only where the app sees it and
@@ -937,7 +941,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   removed, also without the sandbox). Stateful property tests
   (`machine*_test.go`, `pgregory.net/rapid`) run random sequences of the
   protocol model's actions against the broker on the stand-in sandbox, with
-  a fake clock, with standing grants of a host socket by instance, the exclusive host commands and another host
+  a fake clock, a glob in the folders' ceiling, with standing grants of a host socket by instance, the exclusive host commands and another host
   command in its config: requests of each type and host command calls
   from an anonymous caller, and floods of them, with their inputs generated from the declarations' grammar
   (`machine_gen*_test.go`, `machine_decls_test.go`: capability and command names and near-misses of them,

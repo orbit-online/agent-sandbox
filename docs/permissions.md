@@ -618,8 +618,12 @@ design doesn't pay. Only ending the sandbox ends every access to a grant for sur
 The sandbox has rw binds of its own, which may lie under a ceiling root, and there it can plant links that point
 anywhere on the host, including at what only the daemon, with the host user's rights, can read. So a path check
 followed by a mount of the path isn't enough. The daemon checks the path lexically first: it refuses a path at,
-beneath or above a denied directory, and what no ceiling source covers (the longest matching source decides whether
-rw is allowed). Then the clone helper, after its `unshare`:
+beneath or above a denied directory, and what no ceiling source covers. A source may hold one `*`, which stands for
+any part of one name, but not a name with a leading dot unless the source's name has one, as in the shell: the
+ceiling root is then the part of the path the source matches (`~/Workspace/*/app/templates` gives
+`~/Workspace/a/app/templates` for `~/Workspace/a/app/templates/x`). The longest root decides whether rw is allowed;
+of two sources with the same root, one without a `*` decides, then a read-only one. Then the clone helper, after its
+`unshare`:
 
 - opens the ceiling root without following any link (`openat2(RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS)`): a root
   swapped for a link to elsewhere fails;
@@ -633,6 +637,10 @@ With no link followed and no mount crossed beneath the root, the path checked is
 list holds on the path alone. A ceiling root on a host mount that aliases a denied directory (a ceiling on
 `/mnt/home` where that is a bind of `/home`) gets around it: that's the user's own mount and ceiling, and their
 responsibility.
+
+A glob's matches are roots the sandbox can make wherever it writes the name the `*` stands for: a directory it made
+there holds only what it could write already, and the root is opened without links like any other. A folder mounted
+stays mounted when the sandbox renames it out of the matches, as a mount is of the directory, not its path.
 
 The path shown to the user is the one resolved, read back from the fd. A grant is of the path: what's mounted is
 whatever is at the path at mount time, within the ceiling and outside the denied list. Between the question and the mount
