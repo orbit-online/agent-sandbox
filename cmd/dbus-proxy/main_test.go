@@ -185,6 +185,17 @@ func connect(t *testing.T, addr string) *dbus.Conn {
 	return conn
 }
 
+// Eavesdrops conn into ch, and takes ch back before connect's cleanup closes conn: godbus's Close closes the
+// channel but leaves it set, so a message its reader took just before would be sent on it, a panic (v5.2.4).
+// Once Eavesdrop(nil) returns no reader holds ch, so it is closed here, ending a range over it
+func detachOnCleanup(t *testing.T, conn *dbus.Conn, ch chan *dbus.Message) {
+	conn.Eavesdrop(ch)
+	t.Cleanup(func() {
+		conn.Eavesdrop(nil)
+		close(ch)
+	})
+}
+
 // The test service: org.test.Svc on the bus exporting testObj at /org/test and /org/test/sub/obj
 type testObj struct{}
 

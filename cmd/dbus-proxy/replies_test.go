@@ -23,9 +23,9 @@ func TestReply(t *testing.T) {
 }
 
 // Collects what a connection receives
-func eavesdrop(conn *dbus.Conn) func(time.Duration) []*dbus.Message {
+func eavesdrop(t *testing.T, conn *dbus.Conn) func(time.Duration) []*dbus.Message {
 	ch := make(chan *dbus.Message, 64)
-	conn.Eavesdrop(ch)
+	detachOnCleanup(t, conn, ch)
 	return func(wait time.Duration) []*dbus.Message {
 		var out []*dbus.Message
 		deadline := time.After(wait)
@@ -61,7 +61,7 @@ func countType(ms []*dbus.Message, typ dbus.Type, member string) int {
 func TestUnaskedReply(t *testing.T) {
 	bus := startBus(t)
 	target := connect(t, bus)
-	got := eavesdrop(target)
+	got := eavesdrop(t, target)
 	direct := connect(t, bus)
 	direct.Send(unaskedReply(target.Names()[0], 4242), nil)
 	if n := countType(got(300*time.Millisecond), dbus.TypeMethodReply, ""); n != 1 {
@@ -74,7 +74,7 @@ func TestUnaskedReply(t *testing.T) {
 		t.Errorf("Client's unasked reply reached the bus side %d times", n)
 	}
 
-	fromClient := eavesdrop(c)
+	fromClient := eavesdrop(t, c)
 	direct.Send(unaskedReply(c.Names()[0], 4244), nil)
 	if n := countType(fromClient(300*time.Millisecond), dbus.TypeMethodReply, ""); n != 0 {
 		t.Errorf("Unasked reply from the bus reached the client %d times", n)
@@ -89,9 +89,9 @@ func TestReplySerialOnCall(t *testing.T) {
 	if _, err := svc.RequestName(svcName, dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
 	}
-	svcGot := eavesdrop(svc)
+	svcGot := eavesdrop(t, svc)
 	c := connect(t, startProxy(t, bus))
-	clientGot := eavesdrop(c)
+	clientGot := eavesdrop(t, c)
 	// A peer calls the client, which never answers
 	peer := connect(t, bus)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -26,7 +26,7 @@ func silentService(t *testing.T, bus string) {
 		t.Fatal(err)
 	}
 	ch := make(chan *dbus.Message, 1024)
-	svc.Eavesdrop(ch)
+	detachOnCleanup(t, svc, ch)
 	go func() {
 		for range ch {
 		}
