@@ -74,33 +74,9 @@ let
           b.src
           b.path
         ]
-    ) (lib.filter (b: !redundantBind b) (sl.byDepth (lib.filterAttrs (_: b: b.rw == rw) config.permissions.binds)));
+    ) (sl.byDepth (lib.filterAttrs (_: b: b.rw == rw) config.permissions.binds));
   # By path: the entries of permissions.devices that are on, the features' among them
   devices = lib.attrNames (lib.filterAttrs (_: d: d.enable) config.permissions.devices);
-  clean = src: if src == "/" then "/" else lib.removeSuffix "/" src;
-  # A read-write bind that mounts, where the read-write bind `w` already shows it, what `w` shows there: its source
-  # lies beneath `w`'s source at the offset its path lies beneath `w`'s, so it adds nothing, and is left out instead of
-  # refused below: no source is left for the sandbox to put a link at. Not when another bind between them (on `w`'s
-  # path or beneath it, holding this one's path) differs, which would show something else there; a read-only one least
-  # of all: that one overlays a writable tree, which the sandbox can rename and swap from a nested mount namespace
-  # (models/README.md, Attacker 6), and stays refused. models/structure-binds.als
-  redundantBind =
-    let
-      all = sl.byDepth config.permissions.binds;
-      beneath = w: b: w.path != b.path && sl.holds w.path b.path && sl.holds (clean w.src) (clean b.src);
-      same = w: b: beneath w b && lib.removePrefix w.path b.path == lib.removePrefix (clean w.src) (clean b.src);
-    in
-    b:
-    b.enable
-    && b.rw
-    && lib.any (
-      w:
-      w.rw
-      && same w b
-      && lib.all (
-        m: m.path == w.path || m.path == b.path || !(sl.holds w.path m.path && sl.holds m.path b.path) || (m.rw && same w m)
-      ) all
-    ) all;
   # What the checks below say about a bind's or a device's source on the host, null for nothing. They read the path as
   # written, so first it has to be the one spelling of itself: absolute and clean, one trailing slash aside
   # (/run/user//, /run/./user/1000 and <state dir>/home/.. are /run/user, the runtime dir and the state dir to bwrap).
@@ -165,6 +141,7 @@ let
   # store beneath /nix aside, which the launcher checks itself before every launch (cmd/launcher store.go)
   holder =
     let
+      clean = src: if src == "/" then "/" else lib.removeSuffix "/" src;
       writable =
         lib.mapAttrsToList (_: b: clean b.src) (
           lib.filterAttrs (_: b: b.enable && b.rw) config.permissions.binds
@@ -180,9 +157,7 @@ let
     else
       lib.findFirst (w: w != src && sl.holds w src) null writable;
   nestedBinds = lib.mapAttrs (_: b: b // { holder = holder b.src; }) (
-    lib.filterAttrs (
-      path: b: b.enable && holder b.src != null && !redundantBind (b // { inherit path; })
-    ) config.permissions.binds
+    lib.filterAttrs (_: b: b.enable && holder b.src != null) config.permissions.binds
   );
   nestedDevices = lib.filter (d: holder d != null) devices;
 in

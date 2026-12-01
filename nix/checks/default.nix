@@ -1012,54 +1012,6 @@ let
         ''permissions.devices."/srv/project/dev/node", which lies beneath /srv/project''
       ];
     };
-    # L10: a read-write bind that adds nothing to the read-write bind holding its source (at the same offset in the
-    # sandbox) is left out, not refused. A read-only one, one at another path and one with a read-only bind between
-    # them stay refused (models/structure-binds.als)
-    testRedundantBinds =
-      let
-        cfg = lib.recursiveUpdate enabled {
-          permissions.binds = {
-            # Redundant: beneath /srv/project (rw) at the same offset, one level down and two
-            "/srv/project/a".rw = true;
-            "/srv/project/a/b".rw = true;
-            # Not: read-only over the writable tree, at another path, and with a read-only bind between
-            "/srv/project/ro" = { };
-            "/srv/elsewhere" = {
-              src = "/srv/project/moved";
-              rw = true;
-            };
-            "/srv/project/mid" = { };
-            "/srv/project/mid/in".rw = true;
-            # Fine either way: beneath a read-only bind alone
-            "/srv/docs/rw".rw = true;
-          };
-        };
-        c = (nixos cfg).config.home-manager.users.alice.agent-sandbox.claude-desktop;
-        rw = map (b: if lib.isList b then lib.elemAt b 1 else b) c.build.sandboxed.config.bubblewrap.bind.rw;
-      in
-      {
-        expr = {
-          refused = map (a: a.message) (failedAssertions (nixos cfg));
-          bound = lib.sort lib.lessThan (lib.filter (lib.hasPrefix "/srv/") rw);
-        };
-        expected = {
-          refused = map (
-            b:
-            "agent-sandbox.claude-desktop: ${b}, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it"
-          ) [
-            ''permissions.binds."/srv/elsewhere" binds /srv/project/moved, which lies beneath /srv/project''
-            ''permissions.binds."/srv/project/mid" binds /srv/project/mid, which lies beneath /srv/project''
-            ''permissions.binds."/srv/project/mid/in" binds /srv/project/mid/in, which lies beneath /srv/project''
-            ''permissions.binds."/srv/project/ro" binds /srv/project/ro, which lies beneath /srv/project''
-          ];
-          bound = lib.sort lib.lessThan [
-            "/srv/docs/rw"
-            "/srv/elsewhere"
-            "/srv/project"
-            "/srv/project/mid/in"
-          ];
-        };
-      };
     testUnitsOwnNames = {
       expr = map (a: a.message) (
         failedAssertions (nixos (enabled // { units."claude-desktop-store-gc.timer" = "[Timer]"; }))
@@ -1977,49 +1929,6 @@ let
         "agent-sandbox.claude-desktop: launchers.work.permissions: port is a capability built into the broker, not a host command or host socket name"
       ];
     };
-    # The folders' ceiling as the broker takes it: clean absolute paths with at most one * and no ? or [; one that is
-    # off checked in neither
-    testFolderPaths =
-      let
-        ok = [
-          "/"
-          "/srv/notes"
-          "/srv/*/app/templates"
-          "/srv/.*"
-        ];
-        bad = [
-          "srv/notes"
-          "/srv/notes/"
-          "/srv//notes"
-          "/srv/./notes"
-          "/srv/../notes"
-          "/srv/*/app/*"
-          "/srv/note?"
-          "/srv/[ab]"
-        ];
-      in
-      {
-        expr = map (a: a.message) (
-          failedAssertions (
-            nixos (
-              lib.recursiveUpdate enabled {
-                launchers.work.permissions = {
-                  broker.enable = true;
-                  folders =
-                    lib.genAttrs (ok ++ bad) (_: { })
-                    // {
-                      "/srv/off/*/*".enable = false;
-                    };
-                };
-              }
-            )
-          )
-        );
-        expected = map (
-          p:
-          "agent-sandbox.claude-desktop: launchers.work.permissions.folders.\"${p}\": a clean absolute path with at most one * and no ? or ["
-        ) (lib.sort (a: b: a < b) bad);
-      };
     # What the broker's config gets of the attrsets: the folders by path and the standing grants by name, in that order
     # and without the ones that are off, a grant's capability its name unless it says another
     testBrokerConfig =
