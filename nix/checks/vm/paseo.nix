@@ -127,7 +127,7 @@ in
       want = {n: {k: v[k] for k in ["command", "args", "env"] if v.get(k) is not None} for n, v in servers.items()}
       assert codex["mcp_servers"] == want, codex
       agents = codex["developer_instructions"]
-      assert agents.startswith("# Your environment: the Paseo sandbox\n"), agents[:200]
+      assert agents.startswith("# Your environment\n") and "\n## The Paseo sandbox\n" in agents, agents[:200]
       assert "\n## Paseo\n" in agents, agents
       workstation.succeed(f"test ! -e {paseo_home}/.codex")
 
@@ -187,7 +187,8 @@ in
       doc = in_paseo("cat /etc/claude/environment.md")
       imported = [l[1:] for l in doc.splitlines() if l.startswith("@")]
       assert len(imported) == 1, doc
-      assert in_paseo(f"cat {imported[0]}").startswith("# Your environment: the Paseo sandbox\n")
+      imported_doc = in_paseo(f"cat {imported[0]}")
+      assert imported_doc.startswith("# Your environment\n") and "\n## The Paseo sandbox\n" in imported_doc, imported_doc[:200]
       assert "\n## PATH\n" in doc, doc
       # The same doc Codex gets inlined
       assert agents.startswith(in_paseo(f"cat {imported[0]}")), agents[:300]
@@ -273,7 +274,8 @@ in
       assert json.loads(wf[".claude.json"])["mcpServers"] == {}, wf[".claude.json"]
       wc = codex_config("paseo-work")
       assert wc.get("mcp_servers", {}) == {}, wc
-      assert wc["developer_instructions"].startswith("# Your environment: the Paseo sandbox\n"), wc
+      wd = wc["developer_instructions"]
+      assert wd.startswith("# Your environment\n") and "\n## The Paseo sandbox\n" in wd, wc
       workstation.succeed(f"test ! -e {work_home}/.codex")
       # Its re-entry finds its own sandbox
       assert in_paseo("readlink /proc/self/ns/net", "paseo-work").strip() == w["net"]
