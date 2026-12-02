@@ -47,7 +47,9 @@ function takeLinks(argv) {
 let windowUp;
 const windowReady = new Promise((resolve) => (windowUp = resolve));
 
-// Paseo's CLI, as main.js runs it for a command line of arguments: this executable on this app root
+// Paseo's CLI with --json, as main.js runs it for a command line of arguments: this executable on this app root. main.js
+// logs a line or two to stdout before it hands over to the CLI (desktop/src/main.ts: "[desktop] app startup",
+// "[linux-sandbox]"), so the JSON starts at the first line that opens with [ or {
 function cli(args) {
   return new Promise((resolve, reject) => {
     childProcess.execFile(
@@ -61,8 +63,15 @@ function cli(args) {
           .filter((line) => !/^\[\d+:\d+\/[\d.]+:[A-Z]+:/.test(line))
           .join("\n")
           .trim();
-        if (error) reject(new Error(`paseo ${args[0]} failed: ${own || error.message}`));
-        else resolve(stdout);
+        if (error) return reject(new Error(`paseo ${args[0]} failed: ${own || error.message}`));
+        const out = String(stdout);
+        const start = out.search(/^[[{]/m);
+        try {
+          if (start < 0) throw new Error("no JSON");
+          resolve(JSON.parse(out.slice(start)));
+        } catch (e) {
+          reject(new Error(`paseo ${args[0]} gave no JSON (${e.message}): ${out.trim().slice(0, 300)}`));
+        }
       },
     );
   });
@@ -83,7 +92,7 @@ async function newAgent(prompt) {
   }
   let providers;
   try {
-    providers = [].concat(JSON.parse(await cli(["provider", "ls", "--json"])));
+    providers = [].concat(await cli(["provider", "ls", "--json"]));
   } catch (error) {
     await show({ type: "error", title: "New agent", message: "Paseo couldn't list its providers.", detail: error.message });
     return;
@@ -110,8 +119,8 @@ async function newAgent(prompt) {
   if (response >= providers.length) return;
   try {
     const provider = providers[response].provider;
-    const { agentId } = JSON.parse(await cli(["run", "--no-wait", "--json", "--provider", provider, "--", prompt]));
-    const { serverId } = JSON.parse(await cli(["daemon", "status", "--json"]));
+    const { agentId } = await cli(["run", "--no-wait", "--json", "--provider", provider, "--", prompt]);
+    const { serverId } = await cli(["daemon", "status", "--json"]);
     if (!agentId || !serverId) throw new Error("Paseo's CLI gave no agent or server ID");
     const link = `paseo://h/${encodeURIComponent(serverId)}/agent/${encodeURIComponent(agentId)}`;
     app.emit("open-url", { preventDefault() {} }, link);

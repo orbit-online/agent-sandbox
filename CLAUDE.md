@@ -564,11 +564,12 @@ sandbox ends (`internal/uplink`):
 
 ## Testing
 
-`nix flake check` runs everything below; run it before every commit. While
-iterating, build only the checks a change reaches (`nix build .#launcher
-.#permissions-window`, whose builds run their tests, for the launcher and the
-splash): a change to anything in the sandbox's closure rebuilds
-the VM images and runs every VM part. Inside
+`nix flake check` runs everything below; CI runs it on a push. Before a commit, build the checks a change reaches
+(`nix build .#launcher .#permissions-window`, whose builds run their tests, for the launcher and the splash;
+`.#checks.x86_64-linux.paseo` for Paseo's `index.js`), not the whole run: a change to anything in the sandbox's
+closure rebuilds the VM images and runs every VM part, about an hour. Run the VM parts a change is about (`vm-paseo`
+for Paseo's launch, `vm-launch` for the network), and the whole run only for a change to how every sandbox starts or
+is confined (the core's nixpak config, the launcher, the helpers, the NixOS modules). Inside
 the Claude Desktop sandbox, run heavy jobs in a scope (`environment.memo`, `jobs-scope`), so going past the
 limit kills the job, not the app or the desktop: `systemd-run --user --scope --unit=check -p MemoryMax=24G
 -p MemorySwapMax=0 -p CPUWeight=50 -p OOMPolicy=kill -- nix flake check -L --max-jobs 4 --cores 4`, then
@@ -724,7 +725,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   (`paseo-app-root.js`: the ready line once, for a window visible once loaded or when shown; `setDesktopName` a no-op;
   a second instance's command line without the app root, a path and a link kept; new-agent links out of what main.js
   gets, asked only once a window is up, a Start for each provider ready and enabled, the one picked running a fake CLI
-  from the home with it and opening the agent, Cancel nothing, an empty or too long prompt, no provider ready and a
+  from the home with it (its JSON after main.js's log lines, as Paseo's has it) and opening the agent, Cancel nothing, an empty or too long prompt, no provider ready and a
   failing CLI an error (without Chromium's log lines), a link after `--` or of another path left alone), the FHS
   env's init running
   `paseo-electron <app root> --no-sandbox`, the wrapper's prelude (a relative directory made absolute, the rest as it

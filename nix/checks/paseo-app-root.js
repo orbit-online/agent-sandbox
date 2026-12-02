@@ -18,7 +18,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 
 // Paseo's CLI as index.js runs it, process.argv[0]: logs its arguments, working directory and PASEO_DESKTOP_CLI, and
-// answers provider ls, run and daemon status as Paseo's does with --json; run fails while the file fail exists, after
+// answers provider ls, run and daemon status as Paseo's does with --json, after main.js's log lines; run fails while the file fail exists, after
 // a log line of Chromium's, and provider ls lists no provider ready while the file none exists
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "paseo-app-root-"));
 // The home the CLI runs in: the build's, /homeless-shelter, doesn't exist
@@ -34,6 +34,9 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(cliLog)}, JSON.stringify({ args, cwd: process.cwd(), cli: process.env.PASEO_DESKTOP_CLI }) + "\\n");
 const rest = args.slice(2);
+// main.js's log lines ahead of the CLI's output, as Paseo 0.18.0 prints them
+console.log("15:44:55.667 \u203a [desktop] app startup { version: '0.18.0', platform: 'linux' }");
+console.log("15:44:55.669 \u203a [linux-sandbox] { enabled: false, reason: 'Chromium default' }");
 const providers = [
   { provider: "claude", label: "Claude", status: "available", enabled: "Enabled" },
   { provider: "opencode", label: "OpenCode", status: "unavailable", enabled: "Enabled" },
