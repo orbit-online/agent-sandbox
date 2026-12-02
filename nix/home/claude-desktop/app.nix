@@ -87,6 +87,18 @@ in
       build.pathPackages = [ claudeCode ];
       # Chromium's, so it never asks for a keyring the sandbox doesn't reach
       build.appArgs = [ "--password-store=basic" ];
+      # The new-agent link, agent://new?q=PROMPT, as the app takes it: a new Claude Code session with the prompt in its
+      # box, which the user sends
+      build.wrapperPrelude = ''
+        args=()
+        for a; do
+          case $a in
+            agent://new\?* | agent://new/\?*) a="claude://code/new?''${a#*\?}" ;;
+          esac
+          args+=("$a")
+        done
+        set -- "''${args[@]}"
+      '';
       build.fhsBwrapArgs = [ "--ro-bind ${patchedAsar} ${asar}" ];
       build.app = sl.fhsAppOf config config.package;
       # As upstream's com.anthropic.Claude.desktop has them
@@ -101,7 +113,12 @@ in
           StartupNotify = "true";
           Version = "1.5";
         };
-        mimeTypes = [ "x-scheme-handler/claude" ];
+        # agent:// is the new-agent link, which Paseo's default launcher handles too: the desktop's default for
+        # x-scheme-handler/agent (xdg.mimeApps.defaultApplications) picks the app
+        mimeTypes = [
+          "x-scheme-handler/claude"
+          "x-scheme-handler/agent"
+        ];
         actions = {
           NewChat = {
             name = "New chat";

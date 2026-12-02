@@ -5,11 +5,14 @@
 //   write as it is at startup, whatever the app does to the console later. The launcher waits for it to end its splash
 // - app.setDesktopName made a no-op: main.js sets "Paseo.desktop" on Linux whatever package.json says, which would
 //   give every launcher's windows the app ID Paseo
-// - a new-agent link, paseo://new?q=PROMPT, which Paseo has none of (its only link opens an agent that exists, and
-//   main.js runs any other argument as its CLI): taken out of the command line, the first instance's and a second
+// - a new-agent link, agent://new?q=PROMPT, the scheme every app's default launcher handles and the desktop's default
+//   for it picks between, which Paseo has none of (its only link opens an agent that exists, and main.js runs any
+//   other argument as its CLI): taken out of the command line, the first instance's and a second
 //   one's, before main.js sees it, then once a window is up the user asked in a dialog that shows the whole prompt,
-//   as a web page may hand the system any link. Start creates the agent through Paseo's own CLI on the running daemon
-//   (`run --no-wait`, in the home) and opens it with Paseo's agent link, which main.js routes from open-url
+//   as a web page may hand the system any link, with a Start button for each provider the daemon has enabled and
+//   ready (the CLI has no default provider, and the app's, the last one picked, lives in its renderer's storage).
+//   Start creates the agent with that provider through Paseo's own CLI on the running daemon (`run --no-wait`, in
+//   the home) and opens it with Paseo's agent link, which main.js routes from open-url
 "use strict";
 const { app, dialog, BrowserWindow } = require("electron");
 const childProcess = require("node:child_process");
@@ -24,7 +27,7 @@ function newAgentPrompt(arg) {
   } catch {
     return null;
   }
-  if (url.protocol !== "paseo:" || url.hostname !== "new" || !["", "/"].includes(url.pathname)) return null;
+  if (url.protocol !== "agent:" || url.hostname !== "new" || !["", "/"].includes(url.pathname)) return null;
   return url.searchParams.get("q") ?? "";
 }
 // argv without the new-agent links (up to a --, after which an argument is the CLI's), and their prompts
@@ -52,7 +55,13 @@ function cli(args) {
       [__dirname, "--no-sandbox", ...args],
       { cwd: os.homedir(), env: { ...process.env, PASEO_DESKTOP_CLI: "1" }, maxBuffer: 1 << 20 },
       (error, stdout, stderr) => {
-        if (error) reject(new Error(`paseo ${args[0]} failed: ${String(stderr).trim() || error.message}`));
+        // Chromium's own log lines (the system bus it can't reach in the sandbox) aren't the CLI's error
+        const own = String(stderr)
+          .split("\n")
+          .filter((line) => !/^\[\d+:\d+\/[\d.]+:[A-Z]+:/.test(line))
+          .join("\n")
+          .trim();
+        if (error) reject(new Error(`paseo ${args[0]} failed: ${own || error.message}`));
         else resolve(stdout);
       },
     );
@@ -72,18 +81,36 @@ async function newAgent(prompt) {
     });
     return;
   }
+  let providers;
+  try {
+    providers = [].concat(JSON.parse(await cli(["provider", "ls", "--json"])));
+  } catch (error) {
+    await show({ type: "error", title: "New agent", message: "Paseo couldn't list its providers.", detail: error.message });
+    return;
+  }
+  providers = providers.filter((p) => p && typeof p.provider === "string" && p.status === "available" && p.enabled === "Enabled");
+  if (!providers.length) {
+    await show({
+      type: "error",
+      title: "New agent",
+      message: "Paseo has no provider ready to start an agent with.",
+      detail: "Enable a provider in Paseo's settings, then open the link again.",
+    });
+    return;
+  }
   const { response } = await show({
     type: "question",
     title: "New agent",
     message: "Start a Paseo agent with this prompt?",
     detail: prompt,
-    buttons: ["Start", "Cancel"],
+    buttons: [...providers.map((p) => `Start with ${p.label || p.provider}`), "Cancel"],
     defaultId: 0,
-    cancelId: 1,
+    cancelId: providers.length,
   });
-  if (response !== 0) return;
+  if (response >= providers.length) return;
   try {
-    const { agentId } = JSON.parse(await cli(["run", "--no-wait", "--json", "--", prompt]));
+    const provider = providers[response].provider;
+    const { agentId } = JSON.parse(await cli(["run", "--no-wait", "--json", "--provider", provider, "--", prompt]));
     const { serverId } = JSON.parse(await cli(["daemon", "status", "--json"]));
     if (!agentId || !serverId) throw new Error("Paseo's CLI gave no agent or server ID");
     const link = `paseo://h/${encodeURIComponent(serverId)}/agent/${encodeURIComponent(agentId)}`;

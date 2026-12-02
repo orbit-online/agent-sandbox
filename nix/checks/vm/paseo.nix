@@ -265,6 +265,9 @@ in
       workstation.succeed(f"grep -qx StartupWMClass=${workConf.appId} {apps}/${workConf.appId}.desktop")
       handlers = workstation.succeed(f"grep -l '^MimeType=.*x-scheme-handler/paseo;' {apps}/*.desktop").split()
       assert handlers == [f"{apps}/sh.paseo.Paseo.desktop"], handlers
+      # The new-agent link: both apps' default launchers, the desktop's default picking between them
+      handlers = workstation.succeed(f"grep -l '^MimeType=.*x-scheme-handler/agent;' {apps}/*.desktop").split()
+      assert sorted(handlers) == [f"{apps}/com.anthropic.Claude.desktop", f"{apps}/sh.paseo.Paseo.desktop"], handlers
       workstation.succeed("systemctl --user -M alice@ is-active ${workConf.unit}")
       slice = workstation.succeed("systemctl --user -M alice@ show -P Slice ${workConf.unit}").strip()
       assert slice == r"${workConf.slice}", slice

@@ -16,7 +16,7 @@ let
   pkg = config.package;
   # Besides Electron's own (--no-sandbox, --class=, --remote-debugging-port=), the app takes only an absolute path to a
   # directory that exists in the sandbox (the project to open, desktop/src/open-project-routing.ts) and an agent link,
-  # paseo://h/<server>/agent/<agent>, and index.js takes the new-agent link paseo://new?q=PROMPT out before Paseo sees
+  # paseo://h/<server>/agent/<agent>, and index.js takes the new-agent link agent://new?q=PROMPT out before Paseo sees
   # it: anything else, a relative path, a file, another paseo:// URL, makes Paseo run as its CLI
   # (desktop/src/daemon/cli/passthrough.ts). So build.appArgs stays empty, Chromium's switches go through
   # PASEO_ELECTRON_FLAGS, and the wrapper makes a relative directory absolute (wrapperPrelude)
@@ -95,8 +95,13 @@ in
         Icon = "paseo-desktop";
         Version = "1.5";
       };
-      # Upstream registers none (Paseo takes links as arguments, desktop/src/main.ts): the default launcher's
-      mimeTypes = [ "x-scheme-handler/paseo" ];
+      # Upstream registers none (Paseo takes links as arguments, desktop/src/main.ts): the default launcher's. agent://
+      # is the new-agent link (index.js), which Claude Desktop's default launcher handles too: the desktop's default for
+      # x-scheme-handler/agent (xdg.mimeApps.defaultApplications) picks the app
+      mimeTypes = [
+        "x-scheme-handler/paseo"
+        "x-scheme-handler/agent"
+      ];
       icons = "${pkg}/share/icons";
     };
     splash.agentLogo = lib.mkDefault "${pkg}/share/icons/hicolor/512x512/apps/paseo-desktop.png";

@@ -110,20 +110,22 @@ and Paseo.
   `homeModules.claude-desktop` imports, making `agent-sandbox.claude-desktop`), `app.nix` (its `package`, the asar
   `patch-asar.sh` patches (the ready line, the tray icon, the notification backend, `channels.js` hooked into the app
   for `mcpChannels`, `app.relaunch` exiting with `lib.nix`'s `relaunchStatus` at the quit event, starting nothing), the FHS override through the core's `fhsEnvArgs`, the default launcher's `~/.claude` and
-  `~/.config/Claude` binds, `claude_desktop_config.json` merged at each launch, `claude.sh` on PATH, the splash's
+  `~/.config/Claude` binds, `claude_desktop_config.json` merged at each launch, `claude.sh` on PATH, the default launcher handling `claude://` and
+  the new-agent link `agent://new?q=PROMPT`, which its `wrapperPrelude` makes `claude://code/new?q=PROMPT`, the splash's
   agent logo), `mcp.nix` (the app's local MCP servers: `filesystem`, `claude-code`, the features' and Home Manager's
   `programs.mcp.servers`), and its memo store, `environment.memo`, beside the core's.
 - `nix/home/paseo/`: Paseo (`packages.paseo-desktop`), the other app: `default.nix` (its descriptor, which
   `homeModules.paseo` imports, making `agent-sandbox.paseo`; app ID `sh.paseo.Paseo`, the broker's agent "Paseo"),
   `app.nix` (its `package`, the app root it runs from, `package.json` with the package's version and the launcher's
   app ID as `desktopName`, and `index.js`: the ready line, `app.setDesktopName` stubbed, the app root taken out of a
-  second instance's command line, the new-agent link `paseo://new?q=PROMPT` taken out of the first instance's and a
-  second one's (up to a `--`) and, once a window is up, asked in a dialog showing the prompt, Start creating the agent
-  through Paseo's CLI on this app root (`run --no-wait --json`, `daemon status --json` for the server) and opening it
+  second instance's command line, the new-agent link `agent://new?q=PROMPT` taken out of the first instance's and a
+  second one's (up to a `--`) and, once a window is up, asked in a dialog showing the prompt, a Start for each provider
+  enabled and ready (`provider ls --json`; the CLI has no default provider), creating the agent with it
+  through Paseo's CLI on this app root (`run --no-wait --json --provider`, `daemon status --json` for the server) and opening it
   through `open-url` with Paseo's agent link, then Paseo's `main.js`; the app in the core's FHS env as `paseo-electron <app root>
   --no-sandbox`, nothing of Paseo's in that env; no `appArgs`, asserted, as Paseo takes only an absolute directory and
   a `paseo://h/<server>/agent/<agent>` link and runs as its CLI on any other argument; its `wrapperPrelude` making a
-  relative directory absolute; the `.desktop` keys with `x-scheme-handler/paseo` on the default launcher; the splash's
+  relative directory absolute; the `.desktop` keys with `x-scheme-handler/paseo` and `x-scheme-handler/agent` on the default launcher; the splash's
   agent logo), `agents.nix` (what the agents Paseo runs get: `/etc/claude-code/CLAUDE.md`, Claude Code's managed
   memory file, importing the doc at `environmentPath`, `/etc/claude/environment.md`, unless
   `claudeCode.environmentImport` is off; `/etc/codex/config.toml`, Codex's
@@ -707,8 +709,9 @@ modules and a user alice (the `home-manager` input exists only for it).
   Permissions action, no `claude://` handler; both launchers' actions running the launcher by name, no store path). For both launchers, their app
   ID in the launcher config and `/.flatpak-info`, which names their only `.desktop`
   file, its `StartupWMClass` and the `desktopName` their asar gets; the
-  default launcher's `.desktop` file keeps the `claude://` handler and
-  upstream's actions, and lacks the Permissions action. For `work`, the
+  default launcher's `.desktop` file keeps the `claude://` handler, adds `agent://`'s, and keeps
+  upstream's actions, and lacks the Permissions action; the wrapper's prelude turning `agent://new?q=` into
+  `claude://code/new?q=` and leaving the rest. For `work`, the
   Permissions window's `--app-id` in its broker's config.
 - `stand-in`: the stand-in app built next to Claude Desktop, both with memo, from the stub app in another shape (its
   program `standin`, two `.desktop` files without `Actions=`): its launchers' packages hold their wrapper alone and a
@@ -720,13 +723,14 @@ modules and a user alice (the `home-manager` input exists only for it).
   `package.json` (the package's version, each launcher's `desktopName`), its `index.js` in node against a fake Electron
   (`paseo-app-root.js`: the ready line once, for a window visible once loaded or when shown; `setDesktopName` a no-op;
   a second instance's command line without the app root, a path and a link kept; new-agent links out of what main.js
-  gets, asked only once a window is up, Start running a fake CLI from the home and opening the agent, Cancel nothing,
-  an empty or too long prompt and a failing CLI an error, a link after `--` or of another path left alone), the FHS
+  gets, asked only once a window is up, a Start for each provider ready and enabled, the one picked running a fake CLI
+  from the home with it and opening the agent, Cancel nothing, an empty or too long prompt, no provider ready and a
+  failing CLI an error (without Chromium's log lines), a link after `--` or of another path left alone), the FHS
   env's init running
   `paseo-electron <app root> --no-sandbox`, the wrapper's prelude (a relative directory made absolute, the rest as it
   came), the doc bound at `/etc/claude/environment.md` and imported by `/etc/claude-code/CLAUDE.md`, Codex's system
   config bound at `/etc/codex/config.toml` (its servers with Codex's keys, the doc whole), both launchers' wrappers and
-  `.desktop` files (`paseo://` and the icons on the default one alone), the state script's paths and nothing of
+  `.desktop` files (`paseo://`, `agent://` and the icons on the default one alone), the state script's paths and nothing of
   Codex's in it, `config-defaults.json` against the literal of `DEFAULT_PERSISTED_CONFIG` in the input's source,
   `paseo-home.sh` (the home step, as built for alice with her home in the build's directory: Paseo's defaults and
   dictation off on a fresh home, the files private, the record, a second run changing nothing, the user's settings
@@ -1295,7 +1299,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   `~/.claude.json` names it, the re-entries (`paseo /srv/project`, `paseo .` in `/srv/project/sub` reaching the app
   as that absolute path, and a `paseo://` link, each handed to the first instance without the app root and without a
   ready line, `paseo --shell` in the app's namespaces), and the launcher `work` (its app ID, pid, namespaces,
-  `/.flatpak-info`, `.desktop` file, unit and slice, no `paseo://` handler but the default launcher's, no server for
+  `/.flatpak-info`, `.desktop` file, unit and slice, no `paseo://` handler but the default launcher's, `agent://`'s on both apps' default launchers alone, no server for
   the agents and Codex's config with the doc alone).
 
 CI runs on pushes to `main` and on pull requests, split by what changed

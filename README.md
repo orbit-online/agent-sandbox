@@ -139,6 +139,19 @@ addresses, primary and pins (`/run/sandbox-uplink/<uid>-<sandbox>`), and the
 share `$XDG_RUNTIME_DIR/agent-sandbox/`. A sandbox name has at most 47
 characters, so a launcher name of Claude Desktop's at most 32, of Paseo's 41.
 
+### New-agent link
+
+`agent://new?q=PROMPT` starts an agent with the prompt in whichever app the
+desktop has as the default for `x-scheme-handler/agent`. Each app's default
+launcher registers it: Claude Desktop's wrapper turns it into
+`claude://code/new?q=PROMPT`, a new Claude Code session with the prompt in its
+box, and Paseo asks before it starts the agent (below). Pick the app in Home
+Manager:
+
+```nix
+xdg.mimeApps.defaultApplications."x-scheme-handler/agent" = "sh.paseo.Paseo.desktop"; # or com.anthropic.Claude.desktop
+```
+
 ### Paseo
 
 ```nix
@@ -157,9 +170,10 @@ launch reaches the running app; Paseo takes an absolute directory there (the
 project to open; `paseo .` works, the wrapper makes a relative one absolute,
 and it must be bound at the same path) an agent link
 `paseo://h/<server>/agent/<agent>` (the default launcher handles the scheme),
-and a new-agent link, `paseo://new?q=PROMPT`, which the module adds: Paseo asks
-in a dialog that shows the prompt, and on Start creates the agent through its
-CLI and opens it. Any other argument, a file or another `paseo://` URL, makes
+and the new-agent link, `agent://new?q=PROMPT` (below): Paseo asks in a dialog
+that shows the prompt, with a Start button for each provider enabled and
+ready, and on Start creates the agent with that provider through its CLI and
+opens it. Any other argument, a file or another `paseo://` URL, makes
 Paseo run as its CLI. Every launcher, the default one too, keeps Paseo's state (`~/.paseo`,
 `~/.config/Paseo`) and the agents' (`~/.claude`, `~/.claude.json`,
 `~/.codex`) in its own home; bind them to share. No agent CLI is on `path`

@@ -3322,6 +3322,7 @@ in
           inherit work;
           customClosure = pkgs.closureInfo { rootPaths = [ customDoc ]; };
           inherit asarPatch;
+          prelude = system.config.home-manager.users.alice.agent-sandbox.claude-desktop.build.wrapperPrelude;
         }
         ''
           paths=$closure/store-paths
@@ -3650,7 +3651,13 @@ in
           for line in 'Name=Claude' 'Exec=claude-desktop %U' 'Name=New chat' 'Name=New shell'; do
             grep -qxF -- "$line" "$d" || { echo "$d lacks: $line" >&2; exit 1; }
           done
-          grep -q '^MimeType=x-scheme-handler/claude' "$d" || { echo "$d lacks the claude:// handler" >&2; exit 1; }
+          grep -qx 'MimeType=x-scheme-handler/claude;x-scheme-handler/agent;' "$d" ||
+            { echo "$d lacks the claude:// or agent:// handler" >&2; exit 1; }
+          # The wrapper's prelude: the new-agent link as a new Claude Code session, everything else as it came
+          got=$(bash -c "$prelude"'
+          printf "%s\n" "$@"' _ 'agent://new?q=a%20b&x=1' 'agent://new/?q=c' 'agent://other?q=d' claude://claude.ai/new --shell)
+          [[ $got == $'claude://code/new?q=a%20b&x=1\nclaude://code/new?q=c\nagent://other?q=d\nclaude://claude.ai/new\n--shell' ]] ||
+            { echo "the prelude gave: $got" >&2; exit 1; }
           ! grep -q '^Name=Permissions$' "$d" || { echo "the default launcher has the Permissions action" >&2; exit 1; }
           # Its actions run the launcher by name, as its Exec does: a cached .desktop file keeps running the current one
           grep -qx 'Exec=/nix/store/[^ ]*/bin/xdg-terminal-exec claude-desktop --shell' "$d" ||
@@ -3814,7 +3821,7 @@ in
           # The .desktop files and the wrappers
           [[ $(ls $default/bin) == paseo && $(ls $workPkg/bin) == paseo-work ]] || fail "bin: $(ls $default/bin) $(ls $workPkg/bin)"
           d=$default/share/applications/sh.paseo.Paseo.desktop
-          for line in Name=Paseo 'Exec=paseo %U' StartupWMClass=sh.paseo.Paseo 'MimeType=x-scheme-handler/paseo;' Icon=paseo-desktop \
+          for line in Name=Paseo 'Exec=paseo %U' StartupWMClass=sh.paseo.Paseo 'MimeType=x-scheme-handler/paseo;x-scheme-handler/agent;' Icon=paseo-desktop \
             'Actions=Shell;Permissions;' Categories=Development; do
             grep -qxF -- "$line" $d || fail "$d lacks: $line"
           done
