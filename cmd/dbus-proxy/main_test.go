@@ -38,7 +38,9 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// A dbus-daemon of the test's own. It lets anyone send unrequested replies, so the proxy is what refuses them
+// A dbus-daemon of the test's own. It lets anyone send unrequested replies, so the proxy is what refuses them. Calls
+// don't time out: the bus's NoReply errors would take calls off the proxy's pending count, so on a slow machine
+// TestPendingReplyCaps never reached the cap
 const busConfig = `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig>
@@ -55,6 +57,7 @@ const busConfig = `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Con
     <allow receive_requested_reply="false" receive_type="error"/>
   </policy>
   <limit name="max_replies_per_connection">50000</limit>
+  <limit name="reply_timeout">3600000</limit>
   <limit name="max_message_unix_fds">253</limit>
   <limit name="max_incoming_unix_fds">100000</limit>
   <limit name="max_outgoing_unix_fds">100000</limit>
