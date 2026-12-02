@@ -1,5 +1,7 @@
-# The NixOS VM test, the slowest by far: on anything that can change what runs in it. One job builds its parts two at
-# a time: they share the VM system's build and the store's downloads, which a matrix job each would repeat
+# The NixOS VM test, the slowest by far: on anything that can change what runs in it. One job builds the sandbox's
+# parts two at a time: they share the VM system's build and the store's downloads, which a matrix job each would
+# repeat. vm-uplink, which shares neither, has a job of its own: each of three runners that went down ("The hosted
+# runner lost communication with the server") was booting its four VMs beside a build of the other parts
 name: Test VM
 
 on:
@@ -53,9 +55,26 @@ jobs:
           extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
       # What earlier runs built themselves, cache.nixos.org has the rest
       - uses: ./.github/actions/nix-cache-restore
-      # vm: vm-launch, vm-store, vm-work, vm-live, vm-loop (20 launches), vm-switch, vm-paseo and vm-uplink; vm-loop-full the loop at 100
-      # Two at a time: a part boots two to four VMs of 1 to 2 GiB each, and four parts at once (install-nix-action's
-      # max-jobs = auto) took the 16 GiB runner down with "The runner has received a shutdown signal"
-      - run: nix build -L --max-jobs 2 .#checks.x86_64-linux.vm .#legacyPackages.x86_64-linux.vm-loop-full
+      # vm's parts but vm-uplink (its own job below): vm-launch, vm-store, vm-work, vm-live, vm-loop (20 launches),
+      # vm-switch and vm-paseo; vm-loop-full the loop at 100. Two at a time: a part boots two or three VMs of 1 to
+      # 2 GiB each, and four parts at once (install-nix-action's max-jobs = auto) took the 16 GiB runner down
+      - run: >-
+          nix build -L --max-jobs 2
+          .#checks.x86_64-linux.{vm-launch,vm-store,vm-work,vm-live,vm-loop,vm-switch,vm-paseo}
+          .#legacyPackages.x86_64-linux.vm-loop-full
+      - uses: ./.github/actions/nix-cache-save
+        if: ${{ !cancelled() }}
+
+  # vm-uplink alone: the uplink programs and einat on four VMs, two of them on q35 with hot-plugged NICs
+  uplink:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+        with:
+          # The VM test needs kvm; listing it replaces the defaults, so they're repeated
+          extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
+      - uses: ./.github/actions/nix-cache-restore
+      - run: nix build -L .#checks.x86_64-linux.vm-uplink
       - uses: ./.github/actions/nix-cache-save
         if: ${{ !cancelled() }}
