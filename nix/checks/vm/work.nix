@@ -319,8 +319,10 @@
           script = mcp_script(request_call(capability, params), wait=60) + f" >/home/alice/{name}.out 2>&1"
           workstation.succeed(f"systemd-run --user -M alice@ --unit {name} --"
                               f" /etc/profiles/per-user/alice/bin/claude-desktop-work --exec sh -c {shlex.quote(script)}")
-          answer(capability, params)
-          workstation.wait_until_succeeds(f"grep -q {shlex.quote(want)} ${workStateDir}/home/{name}.out", timeout=60)
+          answered = answer(capability, params)
+          assert not answered.get("error"), f"answering {capability} {params}: {answered}"
+          # -F: want holds an IPv6 address in brackets, which grep would read as a class of its hex digits
+          workstation.wait_until_succeeds(f"grep -qF {shlex.quote(want)} ${workStateDir}/home/{name}.out", timeout=60)
 
       # The standing grants from the config, there since the daemon started: the host command, a tool of the MCP
       # server's from its start, called without asking and told its maxValidity, the host socket and a port
