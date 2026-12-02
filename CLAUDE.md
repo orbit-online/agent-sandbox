@@ -1302,7 +1302,7 @@ CI runs on pushes to `main` and on pull requests, split by what changed
 (`.github/workflows/test-*.yaml`, each with its own `paths:`): `test-go`
 builds the Go packages with their tests and `host-execs`, `test-module` the eval tests, the
 app's closure and shellcheck, `test-vm` the VM test's parts (one job,
-in parallel, the loop at 100 launches), and `test-models`
+two at a time, the loop at 100 launches), and `test-models`
 runs `models/check`. A change to docs alone runs none.
 
 Every new test gets the revert check: break the implementation, see the test
