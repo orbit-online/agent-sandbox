@@ -3794,6 +3794,7 @@ in
           app.setDesktopName("Paseo.desktop");
           app.on("second-instance", (_e, argv, cwd) => { global.secondArgv = argv; global.secondCwd = cwd; });
           global.stubMainLoaded = true;
+          global.mainArgv = process.argv.slice();
           EOF
           node $appRootTest approot
 

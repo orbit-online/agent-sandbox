@@ -117,7 +117,10 @@ and Paseo.
   `homeModules.paseo` imports, making `agent-sandbox.paseo`; app ID `sh.paseo.Paseo`, the broker's agent "Paseo"),
   `app.nix` (its `package`, the app root it runs from, `package.json` with the package's version and the launcher's
   app ID as `desktopName`, and `index.js`: the ready line, `app.setDesktopName` stubbed, the app root taken out of a
-  second instance's command line, then Paseo's `main.js`; the app in the core's FHS env as `paseo-electron <app root>
+  second instance's command line, the new-agent link `paseo://new?q=PROMPT` taken out of the first instance's and a
+  second one's (up to a `--`) and, once a window is up, asked in a dialog showing the prompt, Start creating the agent
+  through Paseo's CLI on this app root (`run --no-wait --json`, `daemon status --json` for the server) and opening it
+  through `open-url` with Paseo's agent link, then Paseo's `main.js`; the app in the core's FHS env as `paseo-electron <app root>
   --no-sandbox`, nothing of Paseo's in that env; no `appArgs`, asserted, as Paseo takes only an absolute directory and
   a `paseo://h/<server>/agent/<agent>` link and runs as its CLI on any other argument; its `wrapperPrelude` making a
   relative directory absolute; the `.desktop` keys with `x-scheme-handler/paseo` on the default launcher; the splash's
@@ -716,7 +719,10 @@ modules and a user alice (the `home-manager` input exists only for it).
 - `paseo`: Paseo built for alice next to Claude Desktop, with the broker and a launcher `work`: the app root's
   `package.json` (the package's version, each launcher's `desktopName`), its `index.js` in node against a fake Electron
   (`paseo-app-root.js`: the ready line once, for a window visible once loaded or when shown; `setDesktopName` a no-op;
-  a second instance's command line without the app root, a path and a link kept), the FHS env's init running
+  a second instance's command line without the app root, a path and a link kept; new-agent links out of what main.js
+  gets, asked only once a window is up, Start running a fake CLI from the home and opening the agent, Cancel nothing,
+  an empty or too long prompt and a failing CLI an error, a link after `--` or of another path left alone), the FHS
+  env's init running
   `paseo-electron <app root> --no-sandbox`, the wrapper's prelude (a relative directory made absolute, the rest as it
   came), the doc bound at `/etc/claude/environment.md` and imported by `/etc/claude-code/CLAUDE.md`, Codex's system
   config bound at `/etc/codex/config.toml` (its servers with Codex's keys, the doc whole), both launchers' wrappers and

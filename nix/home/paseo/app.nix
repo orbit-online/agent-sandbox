@@ -16,8 +16,9 @@ let
   pkg = config.package;
   # Besides Electron's own (--no-sandbox, --class=, --remote-debugging-port=), the app takes only an absolute path to a
   # directory that exists in the sandbox (the project to open, desktop/src/open-project-routing.ts) and an agent link,
-  # paseo://h/<server>/agent/<agent>: anything else, a relative path, a file, another paseo:// URL, makes Paseo run as its
-  # CLI (desktop/src/daemon/cli/passthrough.ts). So build.appArgs stays empty, Chromium's switches go through
+  # paseo://h/<server>/agent/<agent>, and index.js takes the new-agent link paseo://new?q=PROMPT out before Paseo sees
+  # it: anything else, a relative path, a file, another paseo:// URL, makes Paseo run as its CLI
+  # (desktop/src/daemon/cli/passthrough.ts). So build.appArgs stays empty, Chromium's switches go through
   # PASEO_ELECTRON_FLAGS, and the wrapper makes a relative directory absolute (wrapperPrelude)
   appRoot = pkgs.runCommand "paseo-app-root${ids.suffix}" { } ''
     mkdir $out
