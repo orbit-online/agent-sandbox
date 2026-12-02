@@ -22,6 +22,9 @@ runs:
         DIR: ${{ runner.temp }}/nix-cache
         RESTORED: ${{ steps.restore.outputs.cache-matched-key }}
       run: |
-        mkdir -p "$DIR"
+        # The subdirectories too: the daemon, root, makes those a file:// store lacks when it first opens it as a
+        # substituter (local-binary-cache-store.cc), and nix-cache-save's nix copy, the runner, couldn't write them.
+        # On a miss that failed every save, so every run missed again
+        mkdir -p "$DIR"/{nar,realisations,debuginfo,log}
         echo "NIX_CONFIG=extra-substituters = file://$DIR?trusted=true&priority=10" >>"$GITHUB_ENV"
         echo "NIX_CACHE_RESTORED=$RESTORED" >>"$GITHUB_ENV"
