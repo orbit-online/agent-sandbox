@@ -188,7 +188,7 @@ and Paseo.
   start the last program of another ahead of `post` or `egress`, or with those not attached yet the first one: a
   program of another at the head then is taken for einat until einat attaches again. einat attaching revises that
   guess, since it sits where it attached: right after `pre` once that is back at the head, and at the head of tcx
-  egress. Without it a first round that found Cilium alone (at the tail, before einat starts: aim-office, where
+  egress. Without it a first round that found Cilium alone (at the tail, before einat starts: a host where
   Cilium attaches at boot) kept `post` and `egress` behind Cilium, which ends the chain, so replies reached the NIC
   and never the sandbox. `vm-uplink` attaches its stand-ins with one at the head, so the unit tests of `einatProg`
   cover the hook that holds Cilium alone. While einat is away `post` and
@@ -439,8 +439,8 @@ and Paseo.
   brand logos ask for, half the symbol's height.
 - `nix/patches/`: patches to what the module builds from its inputs, each
   with a header saying why. `nixpak-launcher-reaper.patch` (meant for
-  upstream, in `git format-patch` form below the header) keeps nixpak's
-  launcher's child reaper off the children the launcher waits for itself,
+  upstream, in `git format-patch` form below the header, without the mbox
+  lines) keeps nixpak's launcher's child reaper off the children the launcher waits for itself,
   which it could reap first, so the launcher panicked with `waitid: no child
   processes`. The module applies it through `nixpakPkgs`, whose `callPackage`
   patches the package nixpak builds from its `launcher/`.

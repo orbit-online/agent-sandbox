@@ -37,7 +37,7 @@ func TestEinatLink(t *testing.T) {
 		{"known, another program at the head since", []ebpf.ProgramID{f, p, e, q, c}, q, e, p, false, e},
 		{"einat attached again at the head", []ebpf.ProgramID{e2, p, q, c}, q, e, p, false, e2},
 		{"einat gone, Cilium left", []ebpf.ProgramID{p, q, c}, q, e, p, false, 0},
-		// aim-office, 2026-11-13: Cilium alone on the hook when sandbox-uplink started, so the first round took it
+		// A host with Cilium attached at boot, 2026-11-13: Cilium alone on the hook when sandbox-uplink started, so the first round took it
 		// for einat and post went after it, behind Cilium, where it never ran: replies reached the NIC and no
 		// sandbox. einat attaching at the head revises it, on ingress right after pre and on egress at the head
 		{"first round, Cilium alone", []ebpf.ProgramID{c}, 0, 0, 0, true, c},

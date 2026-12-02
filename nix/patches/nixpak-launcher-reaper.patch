@@ -1,4 +1,4 @@
-nixpak's launcher (nixpak/nixpak a7a1f41), meant for upstream as it stands below (git format-patch).
+nixpak's launcher (nixpak/nixpak a7a1f41), meant for upstream as it stands below (git format-patch, without the mbox lines).
 
 The launcher is a child subreaper whose reaper goroutine reaps any exited child with wait4(-1, WNOHANG). It can reap
 the pasta child that StartPasta waits for with exec.Cmd.Run, which then fails with ECHILD and the launcher panics
@@ -7,9 +7,6 @@ patch leaves the children the launcher waits for itself to their exec.Cmd.Wait. 
 launcher package (nixpakPkgs in nix/home/claude-desktop/default.nix, with -p2: the package's source is launcher/), and
 the VM test's loop part checks it. Drop it once nixpak has the fix.
 
-From 0240fe88b5513574e123b6dee65e23e7bc442d64 Mon Sep 17 00:00:00 2001
-From: Anders Ingemann <aim@orbit.online>
-Date: Wed, 4 Nov 2026 15:36:21 +0100
 Subject: [PATCH] launcher: don't reap children that exec.Cmd.Wait waits for
 
 The child reaper runs wait4(-1, WNOHANG) on every SIGCHLD and reaps any

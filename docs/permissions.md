@@ -1187,7 +1187,7 @@ The first design's steps are built (Status). The rewrite's:
 
 ## Decisions
 
-Decided with Anders, 2026-11-02 and 2026-11-03:
+Decided on 2026-11-02 and 2026-11-03:
 
 1. The surface is static and authorization happens at call or connection time; enforcement lives only in the broker; on
    the host run only the broker and declared host commands; everything else runs inside over granted primitives.
@@ -1214,12 +1214,12 @@ Decided with Anders, 2026-11-02 and 2026-11-03:
     design's `service`), `mount` (its `attach`), `dbus`; the options follow (`permissions.commands`,
     `permissions.sockets`).
 
-Decided with Anders, 2026-11-12:
+Decided on 2026-11-12:
 
 13. The proxy filters broadcasts by rule as xdg-dbus-proxy 0.1.9 does (D-Bus), rather than keeping 0.1.7's pass-all
     that 0.1.8 fixed as CVE-2026-93676.
 
-Decided with Anders, 2026-11-26:
+Decided on 2026-11-26:
 
 14. One options structure for all a launcher can be granted (The options of a launcher), cut by time: from the start
     (`binds`, `devices`, `bus`, `network`), on request (`commands`, `sockets`, `folders`), and `grants` for which of
@@ -1352,8 +1352,8 @@ Each can be revisited.
     has a policy or a rule; the rules' syntax is the proxy's to check, at launch. nixpak's `.flatpak-info` loses its
     `[Session Bus Policy]` (the tray item's `own`), which it filled from `dbus.policies`: the VM test's portal,
     notification and tray checks pass without it.
-45. The options structure of 2026-11-26 (The options of a launcher), where Anders left the details open: the root is
-    named `permissions`, his word for it; "from the start" and "on request" are a property of each option, with no
+45. The options structure of 2026-11-26 (The options of a launcher), which left the details open: the root is
+    named `permissions`, the word the decision used; "from the start" and "on request" are a property of each option, with no
     level of their own in the tree; `permissions.network.hooks` run in the order of their names, which the list's
     order becomes (no use of it had more than one hook); the body of a feature is definitions of the launcher's own
     `permissions` options, kept as written until the feature is enabled, rather than a second copy of the option set

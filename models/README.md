@@ -688,7 +688,7 @@ Known limits, not modelled:
 
 ## Not modelled
 
-To confirm with Anders (plan Open 2):
+To confirm (plan Open 2):
 
 1. Kernel bugs: in user namespace, mount, pidfd and KVM code; the models
    take the man pages as the kernel's behaviour.
