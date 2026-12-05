@@ -38,7 +38,7 @@ let
   desktop =
     (upstream.desktop.override {
       electron = electron_44;
-      paseo = upstream.paseo.override { npmDepsHash = "sha256-SZV3WTKLb+JhxWNo/jWyx+2sipzfL93YbbqQSihd3Wo="; };
+      paseo = upstream.paseo.override { npmDepsHash = "sha256-m0ZCp6m2nqQfJt/W5F/YnnVK2NzWlI1cpDmLF2unjHA="; };
     }).overrideAttrs
       (old: {
         preBuild = (old.preBuild or "") + ''

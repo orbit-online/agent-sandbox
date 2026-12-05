@@ -295,16 +295,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1795768981,
-        "narHash": "sha256-40fx9z1QYaMHlRgQcg1W9/2oNl3uiL4gn7WdP3AJPfs=",
+        "lastModified": 1796480268,
+        "narHash": "sha256-3Ep7S/r+JzB9VZveR+wGPBNTTdaEsKMzfzGOKC1lG7w=",
         "owner": "getpaseo",
         "repo": "paseo",
-        "rev": "5369967b4ddbfb1f5c04a7a36b1b223fb32c4a1c",
+        "rev": "47f784aaa0b0fdb2fb3572d6c86b2c0727f2dbf9",
         "type": "github"
       },
       "original": {
         "owner": "getpaseo",
-        "ref": "v0.18.0",
+        "ref": "v0.19.2",
         "repo": "paseo",
         "type": "github"
       }

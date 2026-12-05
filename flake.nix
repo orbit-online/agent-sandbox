@@ -17,7 +17,7 @@
     # The Paseo desktop app. On this nixpkgs: its own pin (nixos-unstable of 2026-03-08) brings Electron 38 and a
     # second copy of everything the sandbox shares with Claude Desktop
     paseo = {
-      url = "github:getpaseo/paseo/v0.18.0";
+      url = "github:getpaseo/paseo/v0.19.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # NAT for the sandbox network (nix/packages/einat)
