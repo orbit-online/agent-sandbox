@@ -174,7 +174,8 @@ let
       }
     );
   # Paseo with a launcher work and the broker on, two plugins on the default launcher (one off when it lands) and one
-  # on work
+  # on work, and initial settings on the default launcher: one over a default of Paseo's, a list replacing another, and
+  # keys Paseo's defaults lack
   paseoSystem = withPaseo {
     permissions.broker.enable = true;
     plugins.greet = paseoPlugin "greet";
@@ -183,6 +184,15 @@ let
       enabled = false;
     };
     launchers.work.plugins.greet = "${paseoPlugin "work-greet"}";
+    initialSettings = {
+      daemon.relay = {
+        enabled = true;
+        endpoint = "relay.example.org:443";
+        useTls = true;
+      };
+      daemon.cors.allowedOrigins = [ "https://paseo.example.org" ];
+      app.baseUrl = "https://paseo.example.org";
+    };
   };
   paseo = paseoSystem.config.home-manager.users.alice.agent-sandbox.paseo;
   # The cap on a sandbox's name, <app>[-<launcher>], as the broker's sockets set it, and so on a launcher name of
@@ -1477,6 +1487,53 @@ let
           record = "/home/alice/.local/share/paseo-work/home/.local/state/agent-sandbox/paseo-plugins.json";
         };
       };
+    # The initial settings each launcher gets: the file of them in the sandbox's closure and the state script's
+    # variables; work, which sets none, an empty object
+    testPaseoInitialSettings =
+      let
+        initial = l: l.build.stateVars.PASEO_INITIAL;
+        roots = l: map toString l.build.storeRoots;
+      in
+      {
+        expr = {
+          default = builtins.fromJSON (builtins.readFile (initial paseo));
+          work = builtins.fromJSON (builtins.readFile (initial paseo.launchers.work));
+          inClosure = lib.elem (initial paseo) (roots paseo);
+          workInClosure = lib.elem (initial paseo.launchers.work) (roots paseo.launchers.work);
+        };
+        expected = {
+          default = {
+            daemon.relay = {
+              enabled = true;
+              endpoint = "relay.example.org:443";
+              useTls = true;
+            };
+            daemon.cors.allowedOrigins = [ "https://paseo.example.org" ];
+            app.baseUrl = "https://paseo.example.org";
+          };
+          work = { };
+          inClosure = true;
+          workInClosure = true;
+        };
+      };
+    # Initial settings that would put the daemon's password in the store, or plugins past their option, on the default
+    # launcher and another
+    testPaseoInitialSettingsAssertions = {
+      expr = map (a: a.message) (
+        failedAssertions (withPaseo {
+          initialSettings.daemon.auth.password = "$2b$10$hash";
+          initialSettings.daemon.listen = "127.0.0.1:6767";
+          launchers.work.initialSettings.plugins.review = {
+            source = "directory";
+            path = "/srv/review";
+          };
+        })
+      );
+      expected = [
+        "agent-sandbox.paseo: initialSettings must not set daemon.auth: it would put the daemon's password in the Nix store. Set it with `paseo daemon set-password`"
+        "agent-sandbox.paseo: launchers.work.initialSettings must not set plugins, which the option plugins sets"
+      ];
+    };
     # A plugin ID Paseo's config refuses, on the default launcher and another
     testPaseoPluginAssertions = {
       expr = map (a: a.message) (
@@ -3780,6 +3837,7 @@ in
           DEFAULTS = ../home/paseo/config-defaults.json;
           SERVERS = vars.MCP_SERVERS;
           PLUGINS = vars.PLUGINS;
+          INITIAL = vars.PASEO_INITIAL;
           codexConfig = paseo.files."/etc/codex/config.toml".source;
           prelude = paseo.build.wrapperPrelude;
           buildState = inBuild.build.state;

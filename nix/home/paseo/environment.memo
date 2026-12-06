@@ -61,7 +61,9 @@ filter=topic=paseo environment.app=paseo
 @heading=## Paseo
 -- paseo-launch/instructions --
 Each launch writes into Paseo's `config.json` dictation off where unset (it
-would download a 631 MB speech model), and gives the agents the sandbox's
+would download a 631 MB speech model) and the launcher's `initialSettings`
+into keys the file lacks (a value set there stays: change it with
+`"$PASEO_CLI" daemon config set`), and gives the agents the sandbox's
 MCP servers and its environment doc. Claude Code: the doc through
 `/etc/claude-code/CLAUDE.md` unless the launcher's
 `claudeCode.environmentImport` is off, the servers in `~/.claude.json`'s

@@ -136,8 +136,11 @@ and Paseo.
   servers, an entry that still is what the module wrote (recorded in the home) the module's, any other the user's,
   which wins a name; left alone when bound as a file; config.json's `plugins` likewise from `plugins.nix`, by the
   path the module wrote, the entry's `enabled` the user's once it landed, `pluginsEnabled` true where unset while the
-  launcher has a plugin), `plugins.nix` (`plugins.<id>`: Paseo plugins from the store as directory entries, the only
-  kind Paseo's config holds, the ID as Paseo's config takes it, asserted), and `environment.memo`. No launcher binds anything of the host's
+  launcher has a plugin; the consumer's `initialSettings` over Paseo's defaults on a fresh home and, in a file that
+  exists, only into keys it lacks), `plugins.nix` (`plugins.<id>`: Paseo plugins from the store as directory entries,
+  the only kind Paseo's config holds, the ID as Paseo's config takes it, asserted), `settings.nix` (`initialSettings`:
+  settings of config.json that fill only what the file doesn't set, so Paseo's own changes stay the user's; no
+  `daemon.auth`, which would put the password in the store, and no `plugins`, asserted), and `environment.memo`. No launcher binds anything of the host's
   home, the default one neither.
 - `nix/nixos/sandbox.nix`: the NixOS module, `nixosModules.agent-sandbox`, the host side of every app's sandboxes:
   it reads each Home Manager user's `agent-sandbox.sandboxes` and runs two journald namespaces per sandbox. Installs the
@@ -619,7 +622,9 @@ modules and a user alice (the `home-manager` input exists only for it).
   sandbox's home, no host bind, a read-write bound source of `~/.paseo` in `homeDirs` and a read-only one not,
   `~/.claude.json` bound as a file left alone; `testPaseoPlugins`: each launcher's plugins at their store paths, a
   package or a store path alike, the switch as it lands, their file among the store roots, the record in the home;
-  `testPaseoPluginAssertions`: IDs Paseo refuses, on the default launcher and work; `testPaseoMcp`: the agents' servers, the managed memory file and
+  `testPaseoPluginAssertions`: IDs Paseo refuses, on the default launcher and work; `testPaseoInitialSettings`: each
+  launcher's initial settings as their file has them, among its store roots, work's empty;
+  `testPaseoInitialSettingsAssertions`: `daemon.auth` and `plugins` refused, on the default launcher and work; `testPaseoMcp`: the agents' servers, the managed memory file and
   Codex's system config; `testPaseoAssertions`: a remote MCP
   server or one named `paseo`, app arguments, `APPIMAGE` and `PASEO_DESKTOP_WINDOW_CONTROLS` refused), the per-launcher netns assertion, the tray feature on two launchers at once,
   a launcher's MCP roots without `~/.claude`, and `programs.mcp.servers` in
@@ -733,8 +738,9 @@ modules and a user alice (the `home-manager` input exists only for it).
   config bound at `/etc/codex/config.toml` (its servers with Codex's keys, the doc whole), both launchers' wrappers and
   `.desktop` files (`paseo://`, `agent://` and the icons on the default one alone), the state script's paths and nothing of
   Codex's in it, `config-defaults.json` against the literal of `DEFAULT_PERSISTED_CONFIG` in the input's source,
-  `paseo-home.sh` (the home step, as built for alice with her home in the build's directory: Paseo's defaults and
-  dictation off on a fresh home, the files private, the record, a second run changing nothing, the user's settings
+  `paseo-home.sh` (the home step, as built for alice with her home in the build's directory: Paseo's defaults with the
+  initial settings over them and dictation off on a fresh home, the user's values winning the initial settings in a
+  file that exists and those it lacks filled in, a list kept whole, the files private, the record, a second run changing nothing, the user's settings
   and servers kept, a server of the last launch removed, a user's server by a module server's name winning and
   unrecorded, truncated files left as they were with warnings; the plugins and `pluginsEnabled` on a fresh home, one
   off as it lands, the user's switches, `pluginsEnabled` false and own plugin kept, a plugin of the last launch

@@ -1,5 +1,6 @@
 # Paseo, an app on the sandbox's core (nix/home/sandbox): its descriptor, which the core turns into agent-sandbox.paseo,
-# and what is Paseo's alone, in app.nix (the app) and agents.nix (what the agents it runs get)
+# and what is Paseo's alone, in app.nix (the app), agents.nix (what the agents it runs get), plugins.nix and settings.nix
+# (what config.json gets of the consumer's)
 { inputs }:
 import ../sandbox { inherit inputs; } {
   name = "paseo";
@@ -16,6 +17,7 @@ import ../sandbox { inherit inputs; } {
     ./app.nix
     ./agents.nix
     ./plugins.nix
+    ./settings.nix
   ];
   # Home Manager's MCP servers, which every launcher's agents get (agents.nix): local ones, as Codex gets their
   # command, args and env alone, and not named paseo, the server Paseo hands every agent itself
