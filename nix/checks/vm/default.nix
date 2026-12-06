@@ -130,11 +130,15 @@ let
       # An mDNS responder on the LAN: printer.local, A and AAAA
       services.avahi = {
         enable = true;
-        hostName = "printer";
-        allowInterfaces = [ "eth1" ];
-        publish = {
-          enable = true;
-          addresses = true;
+        settings = {
+          server = {
+            host-name = "printer";
+            allow-interfaces = [ "eth1" ];
+          };
+          publish = {
+            disable-publishing = false;
+            publish-addresses = true;
+          };
         };
       };
       services.dnsmasq = {

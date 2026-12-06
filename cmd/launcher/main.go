@@ -55,7 +55,7 @@ Options:
   --vars-file=<file>   The same in a file, which supervise deletes once read
   --mode=<mode>        subid or parent
   --bwrap=<exe>        bwrap itself
-  --newuidmap=<exe>    newuidmap (on the host the setuid wrapper, inside the
+  --newuidmap=<exe>    newuidmap (on the host the security wrapper, inside the
   --newgidmap=<exe>    subid-broker's shims), newgidmap the same
   --subid-broker=<exe>        subid-broker, for mode subid
   --permissions-broker=<exe>  The permissions broker, which shares

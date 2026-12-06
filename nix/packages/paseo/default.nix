@@ -1,5 +1,5 @@
 # Paseo's desktop app from its flake input, built on this flake's nixpkgs: Electron 44, which upstream builds against
-# (this nixpkgs' default is 43), and the hash of the npm deps as this nixpkgs' fetchNpmDeps makes them, which differs
+# (this nixpkgs' default is 45), and the hash of the npm deps as this nixpkgs' fetchNpmDeps makes them, which differs
 # from upstream's nix/npm-deps.hash. Bump the hash with the input.
 # Upstream's build skips install scripts (npmRebuildFlags), so the root postinstall never applies the patches in
 # patches/ and the renderer fails with React error #130 at its first render (getpaseo/paseo#7673). Applying them before
