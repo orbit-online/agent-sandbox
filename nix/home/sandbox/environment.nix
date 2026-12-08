@@ -78,7 +78,7 @@ let
 
     ${path}${config.environmentText}
   '';
-  # The launcher's memo store, bound in its sandbox alone: it types, documents and injects the environment and the app,
+  # The launcher's memo store, bound in its sandbox alone: it types, documents and injects the container and the app,
   # which the core's and the app's memos filter on, so none of them loads on the host. The other stores leave both
   # names to it: memo takes an injected attribute, and documents a name, from the stores that type it
   memo = name: filter: text: ''
@@ -95,28 +95,28 @@ let
       name=agent-sandbox/launcher
       description=The binds, features and PATH of the launcher of the sandbox you run in.
       -- store/types --
-      environment=string
+      environment.container=string
       environment.app=string
       topic=string
       component=string
       -- store/docs --
-      environment # The environment the agent runs in
-      environment=bwrap # The agent sandbox, a bubblewrap sandbox on NixOS
+      environment.container # The container or sandbox the agent runs in
+      environment.container=agent-sandbox # The agent sandbox, a bubblewrap sandbox on NixOS
       environment.app # The app whose sandbox the agent runs in
       environment.app=${sl.app.name} # ${sl.app.description}
       -- store/values/static --
-      environment=bwrap
+      environment.container=agent-sandbox
       environment.app=${sl.app.name}
     ''
-    + memo "launcher-binds" "topic=sandbox component=binds environment=bwrap" binds
+    + memo "launcher-binds" "topic=sandbox component=binds environment.container=agent-sandbox" binds
     + lib.optionalString (features != "") (
-      memo "launcher-features" "topic=sandbox component=binds environment=bwrap" (
+      memo "launcher-features" "topic=sandbox component=binds environment.container=agent-sandbox" (
         "Turned on in the configuration of the launcher; what each adds is among its binds.\n\n" + features
       )
     )
-    + memo "launcher-path" "topic=sandbox component=tools environment=bwrap" ("The launcher's PATH: " + path)
+    + memo "launcher-path" "topic=sandbox component=tools environment.container=agent-sandbox" ("The launcher's PATH: " + path)
     + lib.optionalString (config.environmentText != "") (
-      memo "launcher-notes" "session.phase=start environment=bwrap" config.environmentText
+      memo "launcher-notes" "session.phase=start environment.container=agent-sandbox" config.environmentText
     )
   );
 in
@@ -135,7 +135,7 @@ in
         Give the sandbox Home Manager's memo (`programs.agent-memos`): its package on PATH and its config. The
         sandbox's stores go in that config right after the embedded stores: the core's and the app's, which hold
         what the agent knows of the sandbox, and the launcher's, bound in its sandbox alone, which adds its binds,
-        features and PATH and injects `environment` and `environment.app`. The others' memos filter on those, so on
+        features and PATH and injects `environment.container` and `environment.app`. The others' memos filter on those, so on
         the host, where the launcher's store isn't, none of them loads. `environmentFile` is then only the memos
         every session gets, for agents that read a file.
       '';

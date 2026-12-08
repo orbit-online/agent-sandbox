@@ -48,7 +48,7 @@ awk -v out="$out" -v app="$APP" -v appid="$APP_ID" '
     if (f ~ /(^| )session\.phase=start( |$)/) start = 1
     if (first == "") {
       first = f
-      gsub(/ ?environment(\.app)?=[^ ]+/, "", first)
+      gsub(/ ?environment\.(app|container)=[^ ]+/, "", first)
     }
     next
   }

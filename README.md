@@ -255,8 +255,8 @@ these: the module adds the core's and the app's to
 `programs.agent-memos.settings.stores` by their store paths, right after the
 embedded stores, and `/etc/agent-sandbox/*.memo`, where each launcher binds a
 store of its own with its binds, features and PATH. That store injects
-`environment=bwrap` and `environment.app`, which the others' memos filter on,
-so they load inside the sandbox alone. The memos every session needs carry
+`environment.container=agent-sandbox` and `environment.app`, which the others'
+memos filter on, so they load inside the sandbox alone. The memos every session needs carry
 `session.phase=start`, for memo's lookup at the start of a session;
 `/etc/claude/environment.md` imports their render, `core-environment.md`, for
 agents that read a file. The rest load by `topic=sandbox` and the `component` or `aspect`

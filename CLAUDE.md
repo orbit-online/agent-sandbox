@@ -93,7 +93,7 @@ and Paseo.
   imports: every memo, or with `memo.enable` only the `session.phase=start` ones with a pointer to the rest. With
   `memo.enable` the module adds the core's and the app's stores to `programs.agent-memos.settings.stores` by their
   store paths, and `/etc/agent-sandbox/*.memo`, where `environment.nix` binds the launcher's own store (its binds,
-  features, PATH and `environmentText`). Only that store injects (`environment=bwrap`, `environment.app`), and every
+  features, PATH and `environmentText`). Only that store injects (`environment.container=agent-sandbox`, `environment.app`), and every
   memo of the others filters on one of them, so none loads on the host, whose memo config lists the same stores. A
   memo's `@heading` annotation is its section in the renders; `<app>` and `<appId>` in a memo are filled in there. Then the module's scripts (`*.sh`; `store-gc.sh` and
   `scratchpad-prune.sh` go on the sandbox's PATH, run by its `systemd --user`'s timers). The modules load them with `lib.nix`'s `script` helper: Nix values
@@ -547,7 +547,7 @@ sandbox ends (`internal/uplink`):
   app's sandbox, `<app>` and `<appId>` for what differs) beside the app's, and
   stays generic: consumers replace its render with `environmentFile`. A memo every
   session needs carries `session.phase=start`; every other one `topic=sandbox` and the
-  `component` (a part: network, journal) or `aspect` (a concern: build, jobs) it's about, or the app's topic, each with `environment=bwrap` or
+  `component` (a part: network, journal) or `aspect` (a concern: build, jobs) it's about, or the app's topic, each with `environment.container=agent-sandbox` or
   `environment.app=<app>`. Memos follow memo's conventions (`activity=authoring topic=memos`).
   Change it in
   the same commit as the behaviour it describes, and tell the user when a
