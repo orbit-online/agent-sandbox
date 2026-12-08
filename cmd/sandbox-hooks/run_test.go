@@ -51,12 +51,18 @@ func tools(t *testing.T, names ...string) map[string]string {
 	return tool
 }
 
+// short runs f with *limit lowered to d. Only the calls that wait for a limit get one this short: on a busy builder it
+// cuts off any hook
+func short(limit *time.Duration, d time.Duration, f func()) {
+	saved := *limit
+	*limit = d
+	defer func() { *limit = saved }()
+	f()
+}
+
 // A hook gets its arguments, the files on fd 3 on, an empty environment, / and stdin from /dev/null, its stdout on
 // stderr; every hook runs, and one failing or running past the timeout makes errHooks
 func TestRunHooks(t *testing.T) {
-	timeout := hookTimeout
-	hookTimeout, hookOutputDelay = time.Second, 200*time.Millisecond
-	t.Cleanup(func() { hookTimeout, hookOutputDelay = timeout, time.Second })
 	t.Setenv("LEAK", "1")
 	dir := t.TempDir()
 	out := dir + "/out"
@@ -67,8 +73,9 @@ func TestRunHooks(t *testing.T) {
 echo to-stdout
 `, 0o755)
 	write(t, dir+"/fail", "#!/bin/sh\necho 'RTNETLINK answers: File exists' >&2\nexit 1\n", 0o755)
+	write(t, dir+"/refuse", "#!/bin/sh\nexit 2\n", 0o755)
 	// Leaves a process holding its output, which doesn't hold it up or make it fail
-	write(t, dir+"/daemon", "#!/bin/sh\n"+tool["sleep"]+" 5 &\n", 0o755)
+	write(t, dir+"/daemon", "#!/bin/sh\n"+tool["sleep"]+" 30 &\n", 0o755)
 	write(t, dir+"/slow", "#!/bin/sh\n"+tool["sleep"]+" 30\n", 0o755)
 	netns, err := os.Open("/proc/self/ns/net")
 	if err != nil {
@@ -97,21 +104,31 @@ echo to-stdout
 		}
 	}
 	os.Remove(out)
-	if err := runHook(hook{Path: dir + "/slow"}, "stop", 1000, "", nil, hookout.NewTail(io.Discard)); err == nil || !strings.Contains(err.Error(), "Killed after") {
-		t.Errorf("slow hook: err = %v, want killed", err)
-	}
 	began := time.Now()
-	if err := runHook(hook{Path: dir + "/daemon"}, "stop", 1000, "", nil, hookout.NewTail(io.Discard)); err != nil ||
-		time.Since(began) > 3*time.Second {
+	short(&hookOutputDelay, 200*time.Millisecond, func() {
+		err = runHook(hook{Path: dir + "/daemon"}, "stop", 1000, "", nil, hookout.NewTail(io.Discard))
+	})
+	if err != nil || time.Since(began) > 10*time.Second {
 		t.Errorf("hook leaving a process: err = %v after %s", err, time.Since(began))
 	}
-	began = time.Now()
 	var report, journal string
+	began = time.Now()
+	short(&hookTimeout, time.Second, func() {
+		err = captured(t, &report, &journal, func() error {
+			return runHooks([]hook{{Path: dir + "/slow"}}, "stop", 1000, "", nil)
+		})
+	})
+	if !errors.Is(err, errHooks) || report != "slow: Killed after 1s\n" {
+		t.Errorf("slow hook: err = %v, report %q, want killed", err, report)
+	}
+	if d := time.Since(began); d > 10*time.Second {
+		t.Errorf("slow hook ran %s, past its timeout", d)
+	}
 	err = captured(t, &report, &journal, func() error {
-		return runHooks([]hook{{Path: dir + "/fail"}, {Path: dir + "/slow"}, {Path: dir + "/ok"}}, "stop", 1000, "", nil)
+		return runHooks([]hook{{Path: dir + "/fail"}, {Path: dir + "/refuse"}, {Path: dir + "/ok"}}, "stop", 1000, "", nil)
 	})
 	// The failed hooks on stdout, named, why and the last of their output; their output whole on stderr
-	if want := "fail: exit status 1\nRTNETLINK answers: File exists\n\nslow: Killed after 1s\n"; report != want {
+	if want := "fail: exit status 1\nRTNETLINK answers: File exists\n\nrefuse: exit status 2\n"; report != want {
 		t.Errorf("report %q, want %q", report, want)
 	}
 	if !strings.Contains(journal, "RTNETLINK answers: File exists") {
@@ -119,9 +136,6 @@ echo to-stdout
 	}
 	if !errors.Is(err, errHooks) {
 		t.Errorf("failing hooks: err = %v, want errHooks", err)
-	}
-	if d := time.Since(began); d > 5*time.Second {
-		t.Errorf("slow hook ran %s, past its timeout", d)
 	}
 	if got, _ := os.ReadFile(out); !strings.Contains(string(got), "args=stop 1000 \n") {
 		t.Errorf("hook after the failing ones didn't run: %q", got)
