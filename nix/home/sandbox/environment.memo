@@ -13,19 +13,19 @@ activity=string
 -- store/docs --
 topic=sandbox # The sandbox you run in: what it lets through, what it keeps, how it runs things
 component # A part of a system
-component=home # The sandbox's home and state dir: what survives a restart, what each launch rewrites
-component=binds # The host paths bound into the sandbox, and the features that add some
-component=permissions # Access the user grants while the sandbox runs: folders, host sockets, host commands, ports
-component=tools # PATH, the shell, and tools the sandbox lacks
-component=systemd # The sandbox's systemd --user, its units and timers
-component=journal # The journald namespaces of the sandbox and of its host side
-component=dbus # The session bus, its filtering proxy, notifications and opening links
-component=network # Connections out of the sandbox, ports for the host, DNS and mDNS
-component=namespaces # The sandbox's PID, user, UTS and IPC namespaces, and its subordinate ids
-component=cgroups # The sandbox's cgroup and its controllers
-component=nix # The sandbox's own Nix store
-aspect=build # How the sandbox is built: its Home Manager module and repo, where a change to it goes
-aspect=jobs # Heavy jobs in the sandbox: builds, test suites and long runs, each in a scope of its own
+component=home # The home directory of a user: their files, dotfiles, and per-user config and state
+component=binds # Bind mounts: a file or directory mounted at a second path, read-write or read-only
+component=permissions # Who or what may do what: access rules and rights, and how access is asked for, granted, checked and ended
+component=tools # Command-line programs: which are installed, PATH, the shell, and getting one that is missing
+component=systemd # systemd, the init system and service manager: its system and user managers, units, timers and scopes
+component=journal # The systemd journal: what journald stores and journalctl reads
+component=dbus # D-Bus: the system and session buses, the services on them, and what may call what
+component=network # Networking: interfaces, addresses, routes, firewalls, connections and name resolution
+component=namespaces # Linux namespaces: the separate views of processes, users, mounts, networks and hostnames they give, and id mappings
+component=cgroups # Linux control groups: the cgroup tree, its controllers, resource limits and accounting
+component=nix # Nix, the package manager: its stores, building, installing and garbage collection
+aspect=build # Building software from its source and config: build systems, the steps and their output
+aspect=jobs # Long or heavy runs of work (builds, test suites, batch runs): starting them, keeping them within limits, seeing them through
 activity=self-diagnostic # Checking that the agent's setup works as its config says
 -- sandbox-intro/pragmas --
 filter=session.phase=start environment.container=agent-sandbox
