@@ -9,7 +9,7 @@ aspect=string
 -- store/docs --
 topic=claude-desktop # Claude Desktop: the app, its Code tab and its config
 -- claude-desktop-sandbox/pragmas --
-filter=topic=sandbox aspect=build environment.app=claude-desktop
+filter=topic=agent-sandbox aspect=build environment.app=claude-desktop
 -- claude-desktop-sandbox/annotations --
 @heading=## The Claude Desktop sandbox
 -- claude-desktop-sandbox/instructions --

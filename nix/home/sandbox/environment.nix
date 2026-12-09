@@ -108,13 +108,13 @@ let
       environment.container=agent-sandbox
       environment.app=${sl.app.name}
     ''
-    + memo "launcher-binds" "topic=sandbox component=binds environment.container=agent-sandbox" binds
+    + memo "launcher-binds" "topic=agent-sandbox component=binds environment.container=agent-sandbox" binds
     + lib.optionalString (features != "") (
-      memo "launcher-features" "topic=sandbox component=binds environment.container=agent-sandbox" (
+      memo "launcher-features" "topic=agent-sandbox component=binds environment.container=agent-sandbox" (
         "Turned on in the configuration of the launcher; what each adds is among its binds.\n\n" + features
       )
     )
-    + memo "launcher-path" "topic=sandbox component=tools environment.container=agent-sandbox" ("The launcher's PATH: " + path)
+    + memo "launcher-path" "topic=agent-sandbox component=tools environment.container=agent-sandbox" ("The launcher's PATH: " + path)
     + lib.optionalString (config.environmentText != "") (
       memo "launcher-notes" "session.phase=start environment.container=agent-sandbox" config.environmentText
     )

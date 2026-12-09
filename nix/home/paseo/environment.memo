@@ -9,7 +9,7 @@ aspect=string
 -- store/docs --
 topic=paseo # The Paseo app and its daemon: setting it up, driving it through its CLI, MCP tools or client, and how it shows things
 -- paseo-sandbox/pragmas --
-filter=topic=sandbox aspect=build environment.app=paseo
+filter=topic=agent-sandbox aspect=build environment.app=paseo
 -- paseo-sandbox/annotations --
 @heading=## The Paseo sandbox
 -- paseo-sandbox/instructions --

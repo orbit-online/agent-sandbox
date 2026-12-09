@@ -3599,7 +3599,7 @@ in
           # embedded ones
           import=$(grep -oxP '@\K/nix/store/[^/]+-claude-desktop-environment/core-environment\.md' "$doc") || { echo "work's environment.md lacks the core import" >&2; exit 1; }
           ! grep -qxF -e '## Nix' -e '## Home' "$import" || { echo "$import has the sections memo loads" >&2; exit 1; }
-          grep -qF 'Home (`topic=sandbox component=home`)' "$import" || { echo "$import lacks the pointer to memo" >&2; exit 1; }
+          grep -qF 'Home (`topic=agent-sandbox component=home`)' "$import" || { echo "$import lacks the pointer to memo" >&2; exit 1; }
           fhs=$(grep -P -- '-claude-desktop-[^/]+-bwrap$' "$workClosure/store-paths")
           memo=$(grep -oP -- '--ro-bind \K\S+(?= /home/alice/\.config/agent-memos/config\.yaml$)' "$fhs") || { echo "work's FHS env lacks memo's config" >&2; exit 1; }
           stores=$(grep '^- ' "$memo" | tr '\n' ' ')
@@ -3610,7 +3610,7 @@ in
           for s in "$store" "$appStore"; do
             grep -qxF "$(dirname "$s")" "$workClosure/store-paths" || { echo "work's closure lacks $s" >&2; exit 1; }
           done
-          for line in '-- nix-store/pragmas --' 'filter=topic=sandbox component=nix environment.container=agent-sandbox' 'topic=sandbox # The sandbox you run in: what it lets through, what it keeps, how it runs things'; do
+          for line in '-- nix-store/pragmas --' 'filter=topic=agent-sandbox component=nix environment.container=agent-sandbox' 'topic=agent-sandbox # The agent sandbox: sandboxes for AI agents on NixOS (orbit-online/agent-sandbox), what they let through, what they keep, how they run things'; do
             grep -qxF -- "$line" "$store" || { echo "$store lacks: $line" >&2; exit 1; }
           done
           # Neither injects: the launcher's store does, in its sandbox alone, so none of their memos loads on the host
@@ -3618,9 +3618,9 @@ in
           # host with two apps the other app's store comes after the launcher's
           ! grep -qxF -e '-- store/values/dynamic --' -e '-- store/values/static --' -e 'environment.container=string' -e 'environment.app=string' "$store" "$appStore" ||
             { echo "a shared store injects or types environment" >&2; exit 1; }
-          grep -qxF 'filter=topic=sandbox aspect=build environment.app=claude-desktop' "$appStore" || { echo "$appStore lacks its build memo" >&2; exit 1; }
+          grep -qxF 'filter=topic=agent-sandbox aspect=build environment.app=claude-desktop' "$appStore" || { echo "$appStore lacks its build memo" >&2; exit 1; }
           launcherStore=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/launcher\.memo$)' "$fhs") || { echo "work's FHS env lacks the launcher's store" >&2; exit 1; }
-          for line in 'environment.container=string' 'environment.app=string' 'environment.container=agent-sandbox' 'environment.app=claude-desktop' 'filter=topic=sandbox component=binds environment.container=agent-sandbox' '- `/srv/work` (rw, MCP)'; do
+          for line in 'environment.container=string' 'environment.app=string' 'environment.container=agent-sandbox' 'environment.app=claude-desktop' 'filter=topic=agent-sandbox component=binds environment.container=agent-sandbox' '- `/srv/work` (rw, MCP)'; do
             grep -qxF -- "$line" "$launcherStore" || { echo "$launcherStore lacks: $line" >&2; exit 1; }
           done
           # The core's store, which every app shares: nothing of an app's in it
