@@ -315,49 +315,13 @@ let
         node --check four-out/.vite/build/agent-sandbox-channels.js
         touch $out
       '';
-  # A stand-in for agent-memos' Home Manager module, with the options this module reads
-  memoStub =
-    { config, lib, ... }:
-    {
-      options.programs.agent-memos = {
-        enable = lib.mkEnableOption "memo";
-        package = lib.mkOption {
-          type = lib.types.package;
-          default = pkgs.hello;
-        };
-        embeds = lib.mkOption {
-          type = lib.types.listOf lib.types.str;
-          default = [
-            "core"
-            "docs"
-          ];
-        };
-        settings = lib.mkOption {
-          inherit ((pkgs.formats.yaml { })) type;
-          default = { };
-        };
-        configFile = lib.mkOption {
-          type = lib.types.path;
-          default = (pkgs.formats.yaml { }).generate "config.yaml" config.programs.agent-memos.settings;
-        };
-      };
-      config.programs.agent-memos.settings.stores = lib.mkBefore (
-        map (s: "embed:${s}") config.programs.agent-memos.embeds
-      );
-    };
-  # alice with memo and the permissions broker, given to the work launcher
-  aliceMemo =
+  # alice with the permissions broker, given to the work launcher
+  aliceWork =
     (system.extendModules {
       modules = [
         {
           home-manager.users.alice = {
-            imports = [ memoStub ];
-            programs.agent-memos = {
-              enable = true;
-              settings.stores = [ "/srv/team.memo" ];
-            };
             agent-sandbox.claude-desktop.launchers.work = {
-              memo.enable = true;
               permissions = {
                 broker.enable = true;
                 folders."/srv/notes" = { };
@@ -404,7 +368,7 @@ let
         }
       ];
     }).config.home-manager.users.alice;
-  work = lib.findFirst (p: p.name == "claude-desktop-work-sandboxed") null aliceMemo.home.packages;
+  work = lib.findFirst (p: p.name == "claude-desktop-work-sandboxed") null aliceWork.home.packages;
   # Another environmentFile, the rest as in enabled
   customDoc = sandboxedOf (
     nixos (enabled // { environmentFile = pkgs.writeText "custom-environment.md" "custom"; })
@@ -416,66 +380,15 @@ let
       expr = failedAssertions system;
       expected = [ ];
     };
-    testMemoAssertionsHold = {
-      expr = lib.filter (a: !a.assertion) aliceMemo.assertions;
+    testWorkAssertionsHold = {
+      expr = lib.filter (a: !a.assertion) aliceWork.assertions;
       expected = [ ];
     };
-    # memo's config on the host lists the sandbox's stores too, right after the embedded ones: the core's, Claude
-    # Desktop's, and the glob of the launcher's, bound in each sandbox alone
-    testMemoStores = {
-      expr = map (
-        s:
-        if lib.hasSuffix "-agent-sandbox-environment/environment.memo" s then
-          "core.memo"
-        else if lib.hasSuffix "-claude-desktop-environment/environment.memo" s then
-          "claude-desktop.memo"
-        else
-          s
-      ) aliceMemo.programs.agent-memos.settings.stores;
-      expected = [
-        "embed:core"
-        "embed:docs"
-        "core.memo"
-        "claude-desktop.memo"
-        "/etc/agent-sandbox/*.memo"
-        "/srv/team.memo"
-      ];
-    };
-    testMemoAssertion = {
+    # memo.enable is gone, with a notice of what replaces it
+    testMemoRemoved = {
       expr = map (a: a.message) (failedAssertions (nixos (enabled // { memo.enable = true; })));
       expected = [
-        "agent-sandbox.claude-desktop: memo.enable needs Home Manager's memo: import agent-memos' module and set programs.agent-memos.enable"
-      ];
-    };
-    # The work launcher gets memo's package, its config and the sandbox's stores, and the render of the memos every
-    # session gets. The default launcher none of it
-    testMemo = {
-      expr =
-        map
-          (l: {
-            files = lib.attrNames l.files;
-            hello = lib.elem pkgs.hello l.path;
-            environmentFile = baseNameOf l.environmentFile;
-          })
-          [
-            aliceMemo.agent-sandbox.claude-desktop
-            aliceMemo.agent-sandbox.claude-desktop.launchers.work
-          ];
-      expected = [
-        {
-          files = [
-            "/etc/agent-sandbox-test"
-            "/etc/agent-sandbox-test/hello"
-            "/srv/off"
-          ];
-          hello = false;
-          environmentFile = "environment.md";
-        }
-        {
-          files = [ "/home/alice/.config/agent-memos/config.yaml" ];
-          hello = true;
-          environmentFile = "core-environment.md";
-        }
+        "agent-sandbox.claude-desktop: memo.enable is removed: every sandbox has its memo stores in /etc/agent-sandbox. List /etc/agent-sandbox/*.memo in memo's config, and give the launcher memo's package in path and memo's config in files"
       ];
     };
     testWrapper = {
@@ -1555,40 +1468,6 @@ let
         "agent-sandbox: two sandboxes share a name, which their units, state dirs and the helpers' names would share too: claude-desktop-work. A launcher's name joins its app's with a -, so rename the launcher"
       ];
     };
-    # Two apps with memo: the core's store once, each app's own, and the glob of the launchers' once, so memo answers
-    # each memo once; the stand-in-check build looks into them
-    testMemoStoresTwoApps =
-      let
-        hm =
-          (withStandInCfg { } {
-            imports = [ memoStub ];
-            programs.agent-memos.enable = true;
-            agent-sandbox.claude-desktop.memo.enable = true;
-            agent-sandbox.claude-desktop.launchers.work.memo.enable = true;
-            agent-sandbox.stand-in.memo.enable = true;
-          }).config.home-manager.users.alice;
-      in
-      {
-        expr = map (
-          s:
-          if lib.hasSuffix "-agent-sandbox-environment/environment.memo" s then
-            "core"
-          else if lib.hasSuffix "-claude-desktop-environment/environment.memo" s then
-            "claude-desktop"
-          else if lib.hasSuffix "-stand-in-environment/environment.memo" s then
-            "stand-in"
-          else
-            s
-        ) hm.programs.agent-memos.settings.stores;
-        expected = [
-          "embed:core"
-          "embed:docs"
-          "core"
-          "claude-desktop"
-          "/etc/agent-sandbox/*.memo"
-          "stand-in"
-        ];
-      };
     # An app ID one sandbox of another app has, here the stand-in's as Claude Desktop's launcher work's: refused, as
     # the launcher's re-entry and the broker find a sandbox by it
     testAppIdCollision = {
@@ -1872,8 +1751,8 @@ let
               null
           )
           [
-            aliceMemo.agent-sandbox.claude-desktop
-            aliceMemo.agent-sandbox.claude-desktop.launchers.work
+            aliceWork.agent-sandbox.claude-desktop
+            aliceWork.agent-sandbox.claude-desktop.launchers.work
           ];
       expected = [
         null
@@ -3384,7 +3263,7 @@ in
         ''
           paths=$closure/store-paths
           doc=$(grep -- '-sandbox-environment\.md$' "$paths")
-          # The static part is linked, so the sandbox needs it in its store. All of it without memo, markers dropped
+          # The static part is linked, so the sandbox needs it in its store. All of it, markers dropped
           import=$(grep -oxP '@\K/nix/store/[^/]+-claude-desktop-environment/environment\.md' "$doc") || { echo "environment.md lacks the import" >&2; exit 1; }
           grep -qxF -- "''${import%/*}" "$paths" || { echo "$import is not in the closure" >&2; exit 1; }
           grep -qxF '# Your environment' "$import" && grep -qxF '## The Claude Desktop sandbox' "$import" || { echo "$import is not the module's environment.md" >&2; exit 1; }
@@ -3595,27 +3474,17 @@ in
           ! grep -qF -e /srv/project -e /home/alice/.claude "$doc" || { echo "work's environment.md has the default launcher's binds" >&2; exit 1; }
           # No feature is on for work
           ! grep -qF '## Features' "$doc" || { echo "work's environment.md lists features" >&2; exit 1; }
-          # work has memo: the part every session needs, the rest in the store, memo's config with the store after the
-          # embedded ones
-          import=$(grep -oxP '@\K/nix/store/[^/]+-claude-desktop-environment/core-environment\.md' "$doc") || { echo "work's environment.md lacks the core import" >&2; exit 1; }
-          ! grep -qxF -e '## Nix' -e '## Home' "$import" || { echo "$import has the sections memo loads" >&2; exit 1; }
-          grep -qF 'Home (`topic=agent-sandbox component=home`)' "$import" || { echo "$import lacks the pointer to memo" >&2; exit 1; }
+          # Every launcher has the stores: the core's, the app's, its own
           fhs=$(grep -P -- '-claude-desktop-[^/]+-bwrap$' "$workClosure/store-paths")
-          memo=$(grep -oP -- '--ro-bind \K\S+(?= /home/alice/\.config/agent-memos/config\.yaml$)' "$fhs") || { echo "work's FHS env lacks memo's config" >&2; exit 1; }
-          stores=$(grep '^- ' "$memo" | tr '\n' ' ')
-          [[ $stores =~ ^'- embed:core - embed:docs - '(/nix/store/[^/ ]+-agent-sandbox-environment/environment\.memo)' - '(/nix/store/[^/ ]+-claude-desktop-environment/environment\.memo)' - /etc/agent-sandbox/*.memo - /srv/team.memo '$ ]] ||
-            { echo "memo's stores in the sandbox: $stores" >&2; exit 1; }
-          store=''${BASH_REMATCH[1]}
-          appStore=''${BASH_REMATCH[2]}
+          store=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/core\.memo$)' "$fhs") || { echo "work's FHS env lacks the core's store" >&2; exit 1; }
+          appStore=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/app\.memo$)' "$fhs") || { echo "work's FHS env lacks the app's store" >&2; exit 1; }
           for s in "$store" "$appStore"; do
-            grep -qxF "$(dirname "$s")" "$workClosure/store-paths" || { echo "work's closure lacks $s" >&2; exit 1; }
+            grep -qxF "$s" "$workClosure/store-paths" || grep -qxF "$(dirname "$s")" "$workClosure/store-paths" || { echo "work's closure lacks $s" >&2; exit 1; }
           done
           for line in '-- nix-store/pragmas --' 'filter=topic=agent-sandbox component=nix environment.container=agent-sandbox' 'topic=agent-sandbox # The agent sandbox: sandboxes for AI agents on NixOS (orbit-online/agent-sandbox), what they let through, what they keep, how they run things'; do
             grep -qxF -- "$line" "$store" || { echo "$store lacks: $line" >&2; exit 1; }
           done
-          # Neither injects: the launcher's store does, in its sandbox alone, so none of their memos loads on the host
-          # Nor types what the launcher's injects: memo takes an attribute from the last store that types it, and on a
-          # host with two apps the other app's store comes after the launcher's
+          # Neither injects nor types what the launcher's injects: memo takes an attribute from the last store that types it
           ! grep -qxF -e '-- store/values/dynamic --' -e '-- store/values/static --' -e 'environment.container=string' -e 'environment.app=string' "$store" "$appStore" ||
             { echo "a shared store injects or types environment" >&2; exit 1; }
           grep -qxF 'filter=topic=agent-sandbox aspect=build environment.app=claude-desktop' "$appStore" || { echo "$appStore lacks its build memo" >&2; exit 1; }
@@ -3733,21 +3602,13 @@ in
 
     request-send-module = requestSend.check;
 
-    # The stand-in app built next to Claude Desktop, both with memo: its launchers' packages hold their wrapper alone
-    # and a .desktop file the core wrote, none of the stub's (which lack Actions=, two of them), the default one the
-    # icons; its environment doc, rendered from the stores, has the memos every session gets, its own first, and a
-    # pointer to the rest; memo's stores hold each memo once, the core's store nothing of an app's
+    # The stand-in app built next to Claude Desktop: its launchers' packages hold their wrapper alone and a .desktop
+    # file the core wrote, none of the stub's (which lack Actions=, two of them), the default one the icons; its
+    # environment doc, rendered from the stores, has every memo, its own start memo first; the stores hold each memo
+    # once, the core's store nothing of an app's
     stand-in =
       let
-        hm =
-          (withStandInCfg { } {
-            imports = [ memoStub ];
-            programs.agent-memos.enable = true;
-            agent-sandbox.claude-desktop.memo.enable = true;
-            agent-sandbox.stand-in.memo.enable = true;
-          }).config.home-manager.users.alice;
-        si = hm.agent-sandbox.stand-in;
-        store = suffix: lib.findFirst (lib.hasSuffix suffix) null hm.programs.agent-memos.settings.stores;
+        si = (withStandInCfg { } { }).config.home-manager.users.alice.agent-sandbox.stand-in;
       in
       pkgs.runCommand "stand-in-check"
         {
@@ -3755,8 +3616,8 @@ in
           work = si.launchers.work.build.package;
           doc = si.build.environment.doc;
           file = si.build.environment.file;
-          coreStore = store "-agent-sandbox-environment/environment.memo";
-          appStore = store "-stand-in-environment/environment.memo";
+          coreStore = ../home/sandbox/environment.memo;
+          appStore = "${dirOf si.build.environment.file}/environment.memo";
         }
         ''
           [[ $(ls $default/bin) == stand-in && $(ls $work/bin) == stand-in-work ]] ||
@@ -3786,8 +3647,8 @@ in
             'Never widen the sandbox (binds, D-Bus rules, sockets, env, tokens) without'; do
             grep -qxF -- "$line" "$file" || { echo "$file lacks: $line" >&2; exit 1; }
           done
-          ! grep -qxF -e '## Stand-in notes' -e '## Home' "$file" || { echo "$file has the sections memo loads" >&2; exit 1; }
-          grep -qF 'Stand-in notes (`topic=stand-in`)' "$file" || { echo "$file lacks the pointer to its own memo" >&2; exit 1; }
+          grep -qxF '## Stand-in notes' "$file" && grep -qxF '## Home' "$file" || { echo "$file lacks the sections that load by topic" >&2; exit 1; }
+          [[ $(grep -m1 '^## ' "$file") == '## The stand-in' ]] || { echo "$file doesn't open with the stand-in's start memo" >&2; exit 1; }
           ! grep -qi -e claude-desktop -e 'claude desktop' "$file" || { echo "$file names Claude Desktop" >&2; exit 1; }
           # Each section once across the stores, the core's naming no app
           (( $(cat $coreStore $appStore | grep -cxF -- '-- home-survives/pragmas --') == 1 )) || { echo "Home isn't in one store" >&2; exit 1; }

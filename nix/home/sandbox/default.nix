@@ -93,7 +93,6 @@ let
       sl
       ;
     hm = config;
-    hmOptions = options;
   };
   # The launchers, the default one first
   launchers = [ cfg ] ++ lib.attrValues cfg.launchers;
@@ -185,8 +184,6 @@ in
           }
         ) sl.names
       );
-      # The memo stores, which shared.nix puts in memo's config
-      agent-sandbox.memoStores = lib.mkIf (lib.any (l: l.memo.enable) launchers) sl.memoStores;
     })
   ];
 }

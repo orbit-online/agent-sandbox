@@ -47,7 +47,7 @@ in
   options.claudeCode.environmentImport = lib.mkOption {
     type = lib.types.bool;
     default = true;
-    description = "Import the sandbox's environment doc (`${sl.app.environmentPath}`) into Claude Code's managed memory, `/etc/claude-code/CLAUDE.md`. Off for a user whose own instructions load what the agent knows of the sandbox, from memo's stores with `memo.enable`.";
+    description = "Import the sandbox's environment doc (`${sl.app.environmentPath}`) into Claude Code's managed memory, `/etc/claude-code/CLAUDE.md`. Off for a user whose own instructions load what the agent knows of the sandbox, from the memo stores in `${sl.memoDir}`.";
   };
 
   options.mcpServers = lib.mkOption {

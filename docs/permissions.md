@@ -246,7 +246,7 @@ mean nothing for a folder asked for later, and what is given at the start among 
 place, `permissions.grants`, apart from its declaration.
 
 Outside `permissions`, as they open nothing or are fine where they are: `files`, `env`, `path`, `extraPath`, `units`,
-`nameservers`, `environmentFile`, `memo.enable`, `splash`, `mcpServers` and `mcpChannels`. `sandbox`, the extra nixpak
+`nameservers`, `environmentFile`, `splash`, `mcpServers` and `mcpChannels`. `sandbox`, the extra nixpak
 config, stays the way around all of it.
 
 ### Features

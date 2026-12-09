@@ -33,9 +33,8 @@ and Paseo.
   the app the doc, whole and in parts). An app module builds on `sl`'s helpers: `fhsAppOf` and `fhsEnvOf` (the app in
   the core's FHS env), `keepInHome`, `hostBindOf`, `boundHomeDirsOf` and `hostPathOf` (what it keeps in the home, a
   read-only bind of it the host's alone, never among the directories the state script writes). The ready line is the
-  app's to print. The core's sections of the environment doc that load by topic are one memo store every app shares,
-  `agent-sandbox-environment` (no app's name in them), an app's own sections a store of its own, and
-  `agent-sandbox.memoStores` lists each once. What lets a launcher reach outside the sandbox is set under its `permissions`
+  app's to print. The core's sections of the environment doc are a memo store every app shares (no app's name in
+  them), an app's own sections a store of its own. What lets a launcher reach outside the sandbox is set under its `permissions`
   options (`docs/permissions.md`, The options of a launcher), each an attrset where an entry may need overriding:
   from the start `binds` and `devices` (`options.nix`), `bus` (`dbus.nix`) and `network` (`network.nix`), on request
   `commands`, `sockets`, `folders` and `grants` with `broker.enable` (`permissions.nix`). The modules:
@@ -90,11 +89,11 @@ and Paseo.
   (`models/journal.als`). Then
   `environment.memo`, the core's memo store of what the agent knows of the sandbox, which `environment-render.sh`
   renders with the app's into the default `environmentFile`, which `/etc/claude/environment.md` in the sandbox
-  imports: every memo, or with `memo.enable` only the `session.phase=start` ones with a pointer to the rest. With
-  `memo.enable` the module adds the core's and the app's stores to `programs.agent-memos.settings.stores` by their
-  store paths, and `/etc/agent-sandbox/*.memo`, where `environment.nix` binds the launcher's own store (its binds,
-  features, PATH and `environmentText`). Only that store injects (`environment.container=agent-sandbox`, `environment.app`), and every
-  memo of the others filters on one of them, so none loads on the host, whose memo config lists the same stores. A
+  imports, every memo. `environment.nix` binds the stores in every sandbox, at `/etc/agent-sandbox/core.memo`,
+  `app.memo` and `launcher.memo`, the launcher's own store (its binds, features, PATH and `environmentText`); a
+  consumer's memo config lists `/etc/agent-sandbox/*.memo`, and gives the launcher memo's package and config. Only the
+  launcher's store injects (`environment.container=agent-sandbox`, `environment.app`), and every memo of the others
+  filters on one of them. A
   memo's `@heading` annotation is its section in the renders; `<app>` and `<appId>` in a memo are filled in there. Then the module's scripts (`*.sh`; `store-gc.sh` and
   `scratchpad-prune.sh` go on the sandbox's PATH, run by its `systemd --user`'s timers). The modules load them with `lib.nix`'s `script` helper: Nix values
   arrive as readonly variables ahead of the script, which names its inputs
@@ -589,10 +588,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   input passed in from the store. Run them directly with `ulimit -s 61440; nix run
   --inputs-from . nixpkgs#nix-unit -- --flake .#tests.x86_64-linux` (nix-unit keeps the shell's stack, and 8 MiB
   overflows). They
-  check that the assertions hold (with memo too), the memo assertion, the
-  sandbox's store in memo's config on the host, the
-  files, package and `environmentFile` a launcher with `memo.enable` gets
-  (and the default launcher doesn't), the NixOS wrapper appears only when a user
+  check that the assertions hold, the notice of the removed `memo.enable`, the NixOS wrapper appears only when a user
   enables the module, setgid `sandbox-uplink`, the units of the sandbox network likewise (with dhcpcd and NetworkManager off
   `sbx-*`, and `uplinks` reaching both units and the udev rule), the users-group, subid, kernel (6.6 refused) and
   graphics assertions fire (`testGraphicsAssertion`: with `gpu` on the default launcher or another, not with it off on

@@ -249,19 +249,19 @@ the Orbit logo with the app's icon beside it, smaller: `splash.logo`,
 
 What the agent knows of the sandbox is written as memo stores: the core's
 (`nix/home/sandbox/environment.memo`) and the app's. The environment doc is
-rendered from them. With [memo](https://github.com/secoya/agent-memos)'s Home
-Manager module, `memo.enable` gives the sandbox memo with your stores and
-these: the module adds the core's and the app's to
-`programs.agent-memos.settings.stores` by their store paths, right after the
-embedded stores, and `/etc/agent-sandbox/*.memo`, where each launcher binds a
-store of its own with its binds, features and PATH. That store injects
+rendered from them. Every sandbox has them at `/etc/agent-sandbox/core.memo`
+and `app.memo`, beside `launcher.memo`, its launcher's own store with its
+binds, features and PATH. That store injects
 `environment.container=agent-sandbox` and `environment.app`, which the others'
-memos filter on, so they load inside the sandbox alone. The memos every session needs carry
-`session.phase=start`, for memo's lookup at the start of a session;
-`/etc/claude/environment.md` imports their render, `core-environment.md`, for
-agents that read a file. The rest load by `topic=agent-sandbox` and the `component` or `aspect`
-they're about. Paseo's `claudeCode.environmentImport = false` keeps the doc out
-of Claude Code's managed memory once your own instructions load the memos.
+memos filter on. To give the agent
+[memo](https://github.com/secoya/agent-memos), list
+`/etc/agent-sandbox/*.memo` in memo's config, right after the embedded stores,
+and give each launcher memo's package (`path`, with `lib.mkOptionDefault`) and
+its config (`files`). The memos every session needs carry
+`session.phase=start`, for memo's lookup at the start of a session; the rest
+load by `topic=agent-sandbox` and the `component` or `aspect` they're about.
+Paseo's `claudeCode.environmentImport = false` keeps the doc out of Claude
+Code's managed memory once your own instructions load the memos.
 
 ## MCP servers
 

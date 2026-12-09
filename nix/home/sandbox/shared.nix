@@ -5,7 +5,6 @@
 {
   lib,
   config,
-  options,
   ...
 }:
 let
@@ -17,13 +16,6 @@ in
 {
   key = "agent-sandbox/nix/home/sandbox/shared.nix";
   options.agent-sandbox = {
-    memoStores = mkOption {
-      type = types.listOf types.str;
-      internal = true;
-      default = [ ];
-      apply = lib.unique;
-      description = "The memo stores of the apps whose launchers have memo.enable: the core's once, and each app's own.";
-    };
     launcherModules = mkOption {
       type = types.listOf types.deferredModule;
       default = [ ];
@@ -72,13 +64,6 @@ in
         s.index
       ]);
     };
-  };
-  # The sandboxes' stores right after memo's embedded ones (mkOrder 550, ahead of the default), by their store paths, so
-  # memo on the host answers as it does inside
-  config.programs = lib.optionalAttrs (options ? programs.agent-memos) {
-    agent-memos.settings.stores = lib.mkIf (config.agent-sandbox.memoStores != [ ]) (
-      lib.mkOrder 550 config.agent-sandbox.memoStores
-    );
   };
   config.assertions = [
     {
