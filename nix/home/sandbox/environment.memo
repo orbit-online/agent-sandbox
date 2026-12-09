@@ -5,14 +5,10 @@ ID and the launcher's name; the renders fill them in. A memo's `@heading` is its
 version=1.0
 name=agent-sandbox/core
 description=The agent sandbox you run in, whatever its app: what every session needs of it, and its parts.
--- store/types --
-topic=string
-component=string
-aspect=string
-activity=string
+-- store/imports --
+import=memo/usage
 -- store/docs --
 topic=agent-sandbox # The agent sandbox: sandboxes for AI agents on NixOS (orbit-online/agent-sandbox), what they let through, what they keep, how they run things
-component # A part of a system
 component=home # The home directory of a user: their files, dotfiles, and per-user config and state
 component=binds # Bind mounts: a file or directory mounted at a second path, read-write or read-only
 component=permissions # Who or what may do what: access rules and rights, and how access is asked for, granted, checked and ended
@@ -26,7 +22,6 @@ component=cgroups # Linux control groups: the cgroup tree, its controllers, reso
 component=nix # Nix, the package manager: its stores, building, installing and garbage collection
 aspect=build # Building software from its source and config: build systems, the steps and their output
 aspect=jobs # Long or heavy runs of work (builds, test suites, batch runs): starting them, keeping them within limits, seeing them through
-activity=self-diagnostic # Checking that the agent's setup works as its config says
 -- sandbox-intro/pragmas --
 filter=session.phase=start environment.container=agent-sandbox
 -- sandbox-intro/annotations --

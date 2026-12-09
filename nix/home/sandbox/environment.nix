@@ -94,8 +94,6 @@ let
       -- store/types --
       environment.container=string
       environment.app=string
-      topic=string
-      component=string
       -- store/docs --
       environment.container # The container or sandbox the agent runs in
       environment.container=agent-sandbox # The agent sandbox, a bubblewrap sandbox on NixOS

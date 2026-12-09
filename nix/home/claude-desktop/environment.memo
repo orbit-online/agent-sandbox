@@ -3,9 +3,6 @@ What is Claude Desktop's in the agent sandbox, beside the core's store (nix/home
 version=1.0
 name=agent-sandbox/claude-desktop
 description=The Claude Desktop sandbox you run in: who built it, and what is Claude Desktop's in it.
--- store/types --
-topic=string
-aspect=string
 -- store/docs --
 topic=claude-desktop # Claude Desktop: the app, its Code tab and its config
 -- claude-desktop-sandbox/pragmas --
