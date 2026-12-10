@@ -38,11 +38,14 @@ app.setDesktopName = (name) => {
 app.getVersion = () => pkg.version;
 app.quit = () => process.exit(0);
 app.whenReady = () => new Promise((resolve) => setImmediate(resolve));
+let locked = false;
+app.hasSingleInstanceLock = () => locked;
 app.requestSingleInstanceLock = () => {
   const command = JSON.stringify({ argv: process.argv, cwd: process.cwd() });
   if (childProcess.spawnSync(process.execPath, ["-e", handOver, sock, command], { stdio: "inherit" }).status === 0) {
     return false;
   }
+  locked = true;
   fs.rmSync(sock, { force: true });
   net
     .createServer((conn) => {

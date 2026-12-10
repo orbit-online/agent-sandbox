@@ -13,6 +13,8 @@
 //   ready (the CLI has no default provider, and the app's, the last one picked, lives in its renderer's storage).
 //   Start creates the agent with that provider through Paseo's own CLI on the running daemon (`run --no-wait`, in
 //   the home) and opens it with Paseo's agent link, which main.js routes from open-url
+// - the notify socket (README, Notices): once the app is ready, in the instance holding main.js's single-instance lock
+//   (a second instance and the CLI never take it), each notice queued into the agent it names with `send`
 "use strict";
 const { app, dialog, BrowserWindow } = require("electron");
 const childProcess = require("node:child_process");
@@ -148,6 +150,33 @@ const newAgents = (prompts) => prompts.forEach((prompt) => newAgent(prompt).catc
     win.webContents.once("did-finish-load", () => ready(win));
     win.on("show", () => ready(win));
   });
+}
+{
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const deliver = async (line) => {
+    const { session, server, content } = JSON.parse(line);
+    // The wrapper is the notice's only markup, so the content may hold none
+    if (typeof session !== "string" || !uuid.test(session) || typeof server !== "string" ||
+      !/^[A-Za-z0-9_.-]{1,64}$/.test(server) || typeof content !== "string" || content.length > 2000 || /[<>]/.test(content))
+      throw new Error("a malformed notice");
+    const prompt = `<mcp-event server="${server}">\n${content}\n</mcp-event>`;
+    await cli(["send", "--no-wait", "--json", "--behavior", "queue", "--prompt", prompt, "--", session]);
+  };
+  const path = process.env.AGENT_SANDBOX_NOTIFY;
+  if (path)
+    app.whenReady().then(() => {
+      if (!app.hasSingleInstanceLock()) return;
+      require("node:fs").rmSync(path, { force: true });
+      require("node:net")
+        .createServer((socket) =>
+          require("node:readline")
+            .createInterface({ input: socket, crlfDelay: Infinity })
+            .on("line", (line) => deliver(line).catch((e) => console.warn(`[agent-sandbox] notify: ${e.message}`))),
+        )
+        .on("error", (e) => console.warn(`[agent-sandbox] notify: ${e.message}`))
+        .listen(path)
+        .unref();
+    });
 }
 app.setDesktopName = () => {};
 // A second instance's command line, which main.js reads as a packaged app's (desktop/src/main.ts, isDefaultApp false):

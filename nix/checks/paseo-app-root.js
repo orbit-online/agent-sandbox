@@ -6,7 +6,8 @@
 // second one's, asked only once a window is up, a Start button for each provider ready and enabled, the agent started with the one picked through a
 // fake of Paseo's CLI (the executable index.js runs it as) and opened through open-url, nothing on Cancel, an error for
 // an empty or too long prompt, no provider ready and a failing CLI (without Chromium's log lines), and a link after --
-// (the CLI's argument) or of another path left alone
+// (the CLI's argument) or of another path left alone. Notices on the notify socket: each queued into its agent with
+// send, a malformed one dropped
 "use strict";
 const assert = require("node:assert/strict");
 const EventEmitter = require("node:events");
@@ -51,6 +52,7 @@ else if (rest[0] === "run" && fs.existsSync(${JSON.stringify(cliFail)})) {
 }
 else if (rest[0] === "run") console.log(JSON.stringify({ agentId: "ag-1", status: "created" }));
 else if (rest[0] === "daemon") console.log(JSON.stringify({ serverId: "srv/1", localDaemon: "running" }));
+else if (rest[0] === "send") console.log(JSON.stringify({ agentId: rest[rest.length - 1], status: "queued" }));
 else process.exit(2);
 `,
   { mode: 0o755 },
@@ -58,6 +60,10 @@ else process.exit(2);
 const cliCalls = () => (fs.existsSync(cliLog) ? fs.readFileSync(cliLog, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse) : []);
 
 const app = new EventEmitter();
+app.whenReady = () => Promise.resolve();
+app.hasSingleInstanceLock = () => true;
+const notifySocket = path.join(tmp, "notify.sock");
+process.env.AGENT_SANDBOX_NOTIFY = notifySocket;
 app.setDesktopName = (name) => {
   app.desktopName = name;
 };
@@ -199,6 +205,34 @@ app.emit("second-instance", {}, ["/x/Paseo", "paseo://new?q=x"], "/cwd");
 assert.deepEqual(global.secondArgv, ["/x/Paseo", "paseo://new?q=x"]);
 await settle();
 assert.equal(asked.length, 7, "asked for a link that isn't one");
+
+// Notices: two on one connection queued into their agents in order, each wrapped; a malformed one (markup in the
+// content, a session that isn't an agent ID, not JSON) never reaches the CLI
+const agent = (n) => `${n}0000000-0000-4000-8000-000000000000`;
+const before = cliCalls().length;
+await new Promise((resolve, reject) => {
+  const c = require("node:net").createConnection(notifySocket);
+  c.on("error", reject).on("close", resolve);
+  c.end(
+    [
+      { session: agent(1), server: "osticket-production", content: "Ticket 1 has a new message." },
+      { session: agent(2), server: "osticket-production", content: "<b>markup</b>" },
+      { session: "local_" + agent(3), server: "alarma", content: "x" },
+    ]
+      .map((n) => JSON.stringify(n))
+      .concat(["not json", JSON.stringify({ session: agent(4), server: "alarma", content: "Alert 2 fired." })])
+      .join("\n") + "\n",
+  );
+});
+await waitFor("the notices weren't sent", () => cliCalls().length >= before + 2);
+await settle();
+const send = (n, server, content) =>
+  [dir, "--no-sandbox", "send", "--no-wait", "--json", "--behavior", "queue", "--prompt",
+    `<mcp-event server="${server}">\n${content}\n</mcp-event>`, "--", agent(n)];
+assert.deepEqual(
+  cliCalls().slice(before).map((c) => c.args).sort(),
+  [send(1, "osticket-production", "Ticket 1 has a new message."), send(4, "alarma", "Alert 2 fired.")].sort(),
+);
 
 fs.rmSync(tmp, { recursive: true });
 process.stdout.write = write;
