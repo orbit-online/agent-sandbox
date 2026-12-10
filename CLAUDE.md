@@ -107,8 +107,8 @@ and Paseo.
   launcher logs, and the launch goes on.
 - `nix/home/claude-desktop/`: Claude Desktop, one app: `default.nix` (its descriptor, which
   `homeModules.claude-desktop` imports, making `agent-sandbox.claude-desktop`), `app.nix` (its `package`, the asar
-  `patch-asar.sh` patches (the ready line, the tray icon, the notification backend, `channels.js` hooked into the app
-  for `mcpChannels`, `app.relaunch` exiting with `lib.nix`'s `relaunchStatus` at the quit event, starting nothing), the FHS override through the core's `fhsEnvArgs`, the default launcher's `~/.claude` and
+  `patch-asar.sh` patches (the ready line, the tray icon, the notification backend, `notify.js` next to the session
+  manager's chunk and required from main, `app.relaunch` exiting with `lib.nix`'s `relaunchStatus` at the quit event, starting nothing), the FHS override through the core's `fhsEnvArgs`, the default launcher's `~/.claude` and
   `~/.config/Claude` binds, `claude_desktop_config.json` merged at each launch, `claude.sh` on PATH, the default launcher handling `claude://` and
   the new-agent link `agent://new?q=PROMPT`, which its `wrapperPrelude` makes `claude://code/new?q=PROMPT`, the splash's
   agent logo), `mcp.nix` (the app's local MCP servers: `filesystem`, `claude-code`, the features' and Home Manager's
@@ -679,8 +679,8 @@ modules and a user alice (the `home-manager` input exists only for it).
   the devices (`/dev/kvm` and `/dev/nvidiactl` once each, from the `kvm` and `gpu` features and `permissions.devices`), the features that are on (`gpu` and `kvm` with their descriptions and notes; none for `work`) and PATH in `sandbox-environment.md`, the patched asar's tray
   icon (by the colour scheme, also on GNOME), the notification patch (on a
   4.x-shaped asar: the native backend never picked, an app with two such places
-  refused), the channel hook (on a 4.23118-shaped asar: `channels.js` only with `mcpChannels`, hooked into the
-  sessions' MCP client with the session manager's chunk, an app with two such clients refused), nixpak's launcher the patched one (its reaper's `Start` in the binary, one launcher in each
+  refused), the notify hook (on 4.23118- and 5.1231-shaped asars: `notify.js` next to the session manager's chunk with its
+  export, required from main, an app reaching the manager from two directories refused), nixpak's launcher the patched one (its reaper's `Start` in the binary, one launcher in each
   launcher's closure), nixpak's D-Bus proxy wrapper running our `dbus-proxy` (no
   xdg-dbus-proxy in the closure) with the bus address, the socket, `--config` and `--filter` as its argv for
   both launchers, work's config the portal's rules alone and its overview the same, and nixpak's

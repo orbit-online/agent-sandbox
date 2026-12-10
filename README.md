@@ -116,7 +116,7 @@ Other options: `extraPath` (directories ahead of the PATH packages),
 (appended to it), `env`, `path`, `units` (of the sandbox's `systemd --user`), `splash` (see Launching) and
 `sandbox` (extra nixpak configuration). The descriptions are in the feature modules in
 [`nix/home/sandbox/`](nix/home/sandbox/), the general ones in
-[`options.nix`](nix/home/sandbox/options.nix), and Claude Desktop's own (`package`, `mcpChannels`) in
+[`options.nix`](nix/home/sandbox/options.nix), and Claude Desktop's own (`package`) in
 [`nix/home/claude-desktop/`](nix/home/claude-desktop/).
 
 ## Apps

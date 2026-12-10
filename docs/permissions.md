@@ -238,15 +238,14 @@ broker may grant while the sandbox runs, after asking the user.
 | `permissions.broker.enable` | | Runs the broker, without which nothing is granted on request. With a network it has the `port` capability built in (Ports) |
 
 An entry someone may need to override is an attrset entry, keyed by what it names: `mkForce` can't reach the third
-element of a list. Two lists stay. The rules inside a bus entry: to drop one, turn off the feature that holds it. And
-`mcpChannels`, which modules append to and nobody overrides.
+element of a list. One list stays, the rules inside a bus entry: to drop one, turn off the feature that holds it.
 
 `permissions.binds` and `permissions.folders` stay siblings, with no field merging them. A bind carries settings that
 mean nothing for a folder asked for later, and what is given at the start among the requestable things has its own
 place, `permissions.grants`, apart from its declaration.
 
 Outside `permissions`, as they open nothing or are fine where they are: `files`, `env`, `path`, `extraPath`, `units`,
-`nameservers`, `environmentFile`, `splash`, `mcpServers` and `mcpChannels`. `sandbox`, the extra nixpak
+`nameservers`, `environmentFile`, `splash` and `mcpServers`. `sandbox`, the extra nixpak
 config, stays the way around all of it.
 
 ### Features
@@ -1225,7 +1224,7 @@ Decided on 2026-11-26:
     (`binds`, `devices`, `bus`, `network`), on request (`commands`, `sockets`, `folders`), and `grants` for which of
     the requestable ones are given at the start. `binds` and `folders` stay siblings.
 15. No lists where an entry may need overriding. The rule lists inside a bus entry stay lists (one turns off the
-    feature that holds a rule), and so does `mcpChannels`.
+    feature that holds a rule).
 16. Features are an attrset of submodules with `enable`, in place of one bool per feature beside the other options.
 17. `env` stays where it is: calling it a permission reads the word too strictly.
 18. Bus rules stay static config. Grants of them at run time were decided against earlier (decision 43 below).

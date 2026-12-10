@@ -243,9 +243,9 @@ let
   sandboxed = sandboxedOf system;
   dbusProxy = self.packages.${pkgs.stdenv.hostPlatform.system}.dbus-proxy;
   # patch-asar.sh on stub asars: the tray icon picker with and without its GNOME case, the app's notification backend
-  # choice as 4.x has it (the app the checks build predates it) made false, and the sessions' MCP clients and the way
-  # to the session manager as 4.23118 and 5.1231 have them, with channels.js hooked into the clients; the build refusing
-  # an app with two of either place
+  # choice as 4.x has it (the app the checks build predates it) made false, and the way to the session manager as
+  # 4.23118 and 5.1231 have it, with notify.js next to its chunk and required from main, then run
+  # (claude-desktop-notify.js); the build refusing an app with two places picking the backend or two ways to the manager
   asarPatch =
     pkgs.runCommand "claude-desktop-asar-patch"
       {
@@ -257,13 +257,13 @@ let
       }
       ''
         pick='(Mx(iJr,!0)&&await nJr.probe()&&(this.backend=nJr),P.info("NotificationService initialized"))'
-        client='p=new t.vct({name:`local-agent-mode-''${e}`,version:"1.0.0"},{capabilities:C}),b&&p.setRequestHandler("roots/list",(async()=>({roots:[]})))'
         # The tray icon picker before 5.1231, with its GNOME case, and from 5.1231, without
         gnome='e||rk()==="gnome"||a.nativeTheme.shouldUseDarkColors?'
         dark='e||a.nativeTheme.shouldUseDarkColors?'
         manager='let{claudeCodeSessionManager:s}=await Promise.resolve().then((()=>require("./index.chunk-m.js"))).then((e=>e.t))'
         # From 5.1231 the chunk exports the manager itself
         direct='let{claudeCodeSessionManager:s}=await Promise.resolve().then((()=>require("./index.chunk-m.js")))'
+        other='let{claudeCodeSessionManager:s}=await Promise.resolve().then((()=>require("./index.chunk-o.js")))'
         app() {
           mkdir -p "$1/.vite/build"
           echo '{"main": "main.js"}' >"$1/package.json"
@@ -273,46 +273,44 @@ let
             >"$1/.vite/build/index.chunk-x.js"
           echo "async function c(e,t,b){$3}" >"$1/.vite/build/index.chunk-c.js"
           echo 'exports.t={claudeCodeSessionManager:{}};exports.claudeCodeSessionManager={}' >"$1/.vite/build/index.chunk-m.js"
+          cp "$1/.vite/build/index.chunk-m.js" "$1/.vite/build/index.chunk-o.js"
           touch "$1/stub.node"
           asar pack "$1" "$1.asar" --unpack '*.node'
         }
         patch() {
           rm -rf app app.asar app.asar.unpacked
-          ASAR=$PWD/$1.asar DESKTOP_NAME=x.desktop READY=ready RELAUNCH=75 CHANNELS=$2 CHANNELS_JS=${../home/claude-desktop/channels.js} \
+          ASAR=$PWD/$1.asar DESKTOP_NAME=x.desktop READY=ready RELAUNCH=75 NOTIFY_JS=${../home/claude-desktop/notify.js} \
             out=$PWD/$1-patched.asar bash -euo pipefail ${../home/claude-desktop/patch-asar.sh}
         }
-        app one "$pick" "$client;$manager" "$gnome"
-        patch one '[]'
+        app one "$pick" "$manager" "$gnome"
+        patch one
         ! grep -qaF '"gnome"' one-patched.asar || { echo "the tray icon still picks white on GNOME" >&2; exit 1; }
         grep -qaF '(!1&&Mx(iJr,!0)&&await nJr.probe()&&(this.backend=nJr),' one-patched.asar ||
           { echo "the native notification backend can still be picked" >&2; exit 1; }
-        ! grep -qaF agent-sandbox-channels one-patched.asar || { echo "channels.js hooked in without channels" >&2; exit 1; }
-        patch one '["osticket"]'
         asar extract one-patched.asar one-out
-        grep -qF '{capabilities:C}),require("./agent-sandbox-channels.js")(p,e),b&&p.setRequestHandler' \
-          one-out/.vite/build/index.chunk-c.js || { echo "channels.js isn't hooked into the MCP client" >&2; exit 1; }
-        grep -qF 'new Set(["osticket"])' one-out/.vite/build/agent-sandbox-channels.js
-        grep -qF 'require("./index.chunk-m.js").t.claudeCodeSessionManager' one-out/.vite/build/agent-sandbox-channels.js
-        node --check one-out/.vite/build/agent-sandbox-channels.js
-        node --check one-out/.vite/build/index.chunk-c.js
-        app two "$pick;$pick" "" "$gnome"
-        if patch two '[]'; then
+        grep -qF '"use strict";require("./.vite/build/agent-sandbox-notify.js");' one-out/main.js ||
+          { echo "main doesn't require notify.js" >&2; exit 1; }
+        grep -qF 'require("./index.chunk-m.js").t.claudeCodeSessionManager' one-out/.vite/build/agent-sandbox-notify.js
+        node --check one-out/.vite/build/agent-sandbox-notify.js
+        node --check one-out/main.js
+        node ${./claude-desktop-notify.js} one-out/.vite/build/agent-sandbox-notify.js
+        app two "$pick;$pick" "$manager" "$gnome"
+        if patch two; then
           echo "patch-asar.sh took an app with two places picking the notification backend" >&2
           exit 1
         fi
-        app three "$pick" "$client;$client;$manager" "$gnome"
-        if patch three '["osticket"]'; then
-          echo "patch-asar.sh took an app with two places making the sessions' MCP clients" >&2
+        app three "$pick" "$manager;$other" "$gnome"
+        if patch three; then
+          echo "patch-asar.sh took an app with two ways to the session manager" >&2
           exit 1
         fi
-        app four "$pick" "$client;$direct" "$dark"
-        patch four '[]'
+        app four "$pick" "$direct" "$dark"
+        patch four
         grep -qaF 'e||a.nativeTheme.shouldUseDarkColors?"TrayIconLinux-Dark.png"' four-patched.asar ||
           { echo "the tray icon picker of an app without a GNOME case changed" >&2; exit 1; }
-        patch four '["osticket"]'
         asar extract four-patched.asar four-out
-        grep -qF 'require("./index.chunk-m.js").claudeCodeSessionManager' four-out/.vite/build/agent-sandbox-channels.js
-        node --check four-out/.vite/build/agent-sandbox-channels.js
+        grep -qF 'require("./index.chunk-m.js").claudeCodeSessionManager' four-out/.vite/build/agent-sandbox-notify.js
+        node --check four-out/.vite/build/agent-sandbox-notify.js
         touch $out
       '';
   # alice with the permissions broker, given to the work launcher
