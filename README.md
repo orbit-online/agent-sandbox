@@ -282,8 +282,8 @@ writes one JSON object per line:
 {"session": "<id>", "server": "<name>", "content": "<text>"}
 ```
 
-`session` is the id the agent passed the server, from the variable its app's
-section of the environment doc names; `server` is the server's name in the
+`session` is the id the agent passed the server, which the server's memos
+tell it where to find in each app; `server` is the server's name in the
 MCP config; `content` is plain text of at most 2000 characters, without `<`
 or `>`. The app starts a turn in that session with the content wrapped in
 `<mcp-event server="<name>">`, and drops a line it can't deliver. Where the
