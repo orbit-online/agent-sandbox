@@ -305,6 +305,11 @@
           ).strip()
           assert got == want, f"{host}: {got!r}, want {want!r}"
 
+  with subtest("The notify socket lies in the sandbox's runtime dir"):
+      got = in_sandbox("printenv AGENT_SANDBOX_NOTIFY").strip()
+      want = in_sandbox("printenv XDG_RUNTIME_DIR").strip() + "/agent-sandbox-notify.sock"
+      assert got == want, f"{got!r}, want {want!r}"
+
   with subtest("--shell joins the app's namespaces"):
       out = sandbox_shell("readlink /proc/self/ns/net /proc/self/ns/mnt")
       assert out.split() == [app_netns, app_mntns], f"shell in {out.split()}, app in {[app_netns, app_mntns]}"

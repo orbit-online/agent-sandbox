@@ -184,6 +184,7 @@ in
         # Not the login shell from /etc/passwd
         SHELL = "/run/current-system/sw/bin/bash";
         NIXOS_OZONE_WL = "1";
+        AGENT_SANDBOX_NOTIFY.value = "\${XDG_RUNTIME_DIR}/agent-sandbox-notify.sock";
         # Chromium takes the first desktop it knows. On GNOME it hands the tray its icon as a file in the sandbox's
         # /tmp, which the shell can't read; on COSMIC as pixmaps, with the same GTK theme and proxy settings. GLib and
         # the app's own checks still find GNOME in the list. Empty when the host's is unset

@@ -272,6 +272,23 @@ when `programs.mcp.enable` is on, in every launcher. They run inside the
 sandbox, so what a server needs from the host (a socket directory, its config
 file) goes in `permissions.binds` or `files`. Only local servers (`command`) work.
 
+### Notices
+
+A server that watches something for a session (a ticket, an alert) wakes it
+through the socket in `$AGENT_SANDBOX_NOTIFY`, which the app listens on. It
+writes one JSON object per line:
+
+```json
+{"session": "<id>", "server": "<name>", "content": "<text>"}
+```
+
+`session` is the id the agent passed the server, from the variable its app's
+section of the environment doc names; `server` is the server's name in the
+MCP config; `content` is plain text of at most 2000 characters, without `<`
+or `>`. The app starts a turn in that session with the content wrapped in
+`<mcp-event server="<name>">`, and drops a line it can't deliver. Where the
+variable is unset, or nothing listens, there is no one to wake.
+
 ## Shell in the sandbox
 
 The app's launcher entry gets a "New shell" action, which runs
