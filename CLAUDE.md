@@ -546,7 +546,7 @@ sandbox ends (`internal/uplink`):
   app's sandbox, `<app>` and `<appId>` for what differs) beside the app's, and
   stays generic: consumers replace its render with `environmentFile`. A memo every
   session needs carries `session.phase=start`; every other one `topic=agent-sandbox` and the
-  `component` (a part: network, journal) or `aspect` (a concern: build, jobs) it's about, or the app's topic, each with `environment.container=agent-sandbox` or
+  `component` (a part: network, systemd) or `aspect` (a concern: build, jobs) it's about, or the app's topic, each with `environment.container=agent-sandbox` or
   `environment.app=<app>`. Memos follow memo's conventions (`activity=authoring topic=memos`).
   Change it in
   the same commit as the behaviour it describes, and tell the user when a

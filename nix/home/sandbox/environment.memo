@@ -9,16 +9,13 @@ description=The agent sandbox you run in, whatever its app: what every session n
 import=memo/usage
 -- store/docs --
 topic=agent-sandbox # The agent sandbox: sandboxes for AI agents on NixOS (orbit-online/agent-sandbox), what they let through, what they keep, how they run things
-component=home # The home directory of a user: their files, dotfiles, and per-user config and state
-component=binds # Bind mounts: a file or directory mounted at a second path, read-write or read-only
+component=filesystem # Filesystems and the file tree: mounts and bind mounts, the directories of a system and of a user, who owns a file, and what lasts
 component=permissions # Who or what may do what: access rules and rights, and how access is asked for, granted, checked and ended
 component=tools # Command-line programs: which are installed, PATH, the shell, and getting one that is missing
-component=systemd # systemd, the init system and service manager: its system and user managers, units, timers and scopes
-component=journal # The systemd journal: what journald stores and journalctl reads
+component=systemd # systemd, the init system and service manager: its system and user managers, units, timers and scopes, the journal, and the cgroups it runs them in
 component=dbus # D-Bus: the system and session buses, the services on them, and what may call what
 component=network # Networking: interfaces, addresses, routes, firewalls, connections and name resolution
 component=namespaces # Linux namespaces: the separate views of processes, users, mounts, networks and hostnames they give, and id mappings
-component=cgroups # Linux control groups: the cgroup tree, its controllers, resource limits and accounting
 component=nix # Nix, the package manager: its stores, building, installing and garbage collection
 aspect=build # Building software from its source and config: build systems, the steps and their output
 aspect=jobs # Long or heavy runs of work (builds, test suites, batch runs): starting them, keeping them within limits, seeing them through
@@ -40,7 +37,7 @@ what and why, propose the change and wait.
 filter=session.phase=start environment.container=agent-sandbox
 -- sandbox-binds/instructions --
 Of the host, only what the launcher binds in exists here, and the Nix
-store: memo:get:topic=agent-sandbox component=binds lists the binds. If you need
+store: memo:get:topic=agent-sandbox component=filesystem lists the binds. If you need
 something that isn't bound, propose the bind in the user's config and wait
 for their go. There is no SSH agent and no `~/.ssh`.
 Before putting a file where the user is to open it, check the bind list:
@@ -75,7 +72,7 @@ config). Units of your own go in `~/.config/systemd/user`. On a host that
 mounts cgroup2 without `nsdelegate` there's no manager and none of this
 runs.
 -- services-journal/pragmas --
-filter=topic=agent-sandbox component=journal environment.container=agent-sandbox
+filter=topic=agent-sandbox component=systemd environment.container=agent-sandbox
 -- services-journal/annotations --
 @heading=## Services and logs
 -- services-journal/instructions --
@@ -92,6 +89,14 @@ which):
 
 On the host they're `journalctl --namespace=<app>[-<name>]` and
 `--namespace=<app>[-<name>]_sandbox`.
+-- services-cgroups/pragmas --
+filter=topic=agent-sandbox component=systemd environment.container=agent-sandbox
+-- services-cgroups/annotations --
+@heading=## Services and logs
+-- services-cgroups/instructions --
+Your cgroup's controllers are in `/sys/fs/cgroup/cgroup.controllers`:
+pids, memory and cpu, and cpuset where the host's NixOS module has
+`agent-sandbox.delegateCpuset` (k3s and kubelet need it).
 -- dbus-refusals/pragmas --
 filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox
 -- dbus-refusals/annotations --
@@ -105,7 +110,7 @@ bus call about a name the rules hide carries the name (`name=`): an app
 that asks `NameHasOwner` first gets false (`answer=false`) and never calls
 the service.
 -- home-launchers/pragmas --
-filter=topic=agent-sandbox component=home environment.container=agent-sandbox
+filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
 -- home-launchers/annotations --
 @heading=## Home
 -- home-launchers/instructions --
@@ -114,7 +119,7 @@ launcher with a state dir of its own on the host: `~/.local/share/<app>`
 for the default one, `~/.local/share/<app>-<name>` for a named one. The
 binds show which one this is.
 -- home-survives/pragmas --
-filter=topic=agent-sandbox component=home environment.container=agent-sandbox
+filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
 -- home-survives/annotations --
 @heading=## Home
 -- home-survives/instructions --
@@ -124,7 +129,7 @@ a private tmpfs, gone on restart, except Claude Code's temp dir
 `/tmp/claude-<uid>`. That one, with the session scratchpads in it, is bound
 from `tmp-scratchpad/` in the state dir and survives.
 -- home-rewrites/pragmas --
-filter=topic=agent-sandbox component=home environment.container=agent-sandbox
+filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
 -- home-rewrites/annotations --
 @heading=## Home
 -- home-rewrites/instructions --
@@ -134,7 +139,7 @@ and what the app's memos name, replacing links there, and the GTK theme in
 does that, and its work on your store, in a bwrap that sees nothing of the
 host but those directories, so links in them never reach the host's files.
 -- binds-live/pragmas --
-filter=topic=agent-sandbox component=binds environment.container=agent-sandbox
+filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
 -- binds-live/annotations --
 @heading=## What you can see
 -- binds-live/instructions --
@@ -313,14 +318,6 @@ filter=topic=agent-sandbox component=tools environment.container=agent-sandbox
 A tool is missing: work around it for now (`nix run`, `nix shell`), and in
 the same go add it to the module's `path` in the user's config and tell the
 user to rebuild.
--- cgroups-controllers/pragmas --
-filter=topic=agent-sandbox component=cgroups environment.container=agent-sandbox
--- cgroups-controllers/annotations --
-@heading=## Tools
--- cgroups-controllers/instructions --
-Your cgroup's controllers are in `/sys/fs/cgroup/cgroup.controllers`:
-pids, memory and cpu, and cpuset where the host's NixOS module has
-`agent-sandbox.delegateCpuset` (k3s and kubelet need it).
 -- jobs-scope/pragmas --
 filter=topic=agent-sandbox aspect=jobs environment.container=agent-sandbox
 -- jobs-scope/annotations --
@@ -332,7 +329,7 @@ and `systemctl --user stop NAME.scope`. `nix flake check` and other big
 builds also with `--max-jobs 4 --cores 4`.
 -- jobs-scope-limits/pragmas --
 filter=topic=agent-sandbox aspect=jobs environment.container=agent-sandbox
-filter=topic=agent-sandbox component=cgroups environment.container=agent-sandbox
+filter=topic=agent-sandbox component=systemd environment.container=agent-sandbox
 -- jobs-scope-limits/instructions --
 Past the scope's limit the kernel kills the job, not the app or the user's
 desktop, and half the app's CPU weight keeps the app responsive (1 to 10000
@@ -387,7 +384,7 @@ filter=activity=self-diagnostic environment.container=agent-sandbox
 -- check-sandbox/instructions --
 The sandbox:
 
-- Each bind memo:get:topic=agent-sandbox component=binds lists is a mount in
+- Each bind memo:get:topic=agent-sandbox component=filesystem lists is a mount in
   `/proc/self/mountinfo`, read-write or read-only as listed. One marked as
   present only if the host has it may be missing.
 - The binaries of each package on the launcher's PATH resolve on PATH.

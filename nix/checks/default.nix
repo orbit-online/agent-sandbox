@@ -3487,7 +3487,7 @@ in
             { echo "a shared store injects or types environment" >&2; exit 1; }
           grep -qxF 'filter=topic=agent-sandbox aspect=build environment.app=claude-desktop' "$appStore" || { echo "$appStore lacks its build memo" >&2; exit 1; }
           launcherStore=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/launcher\.memo$)' "$fhs") || { echo "work's FHS env lacks the launcher's store" >&2; exit 1; }
-          for line in 'environment.container=string' 'environment.app=string' 'environment.container=agent-sandbox' 'environment.app=claude-desktop' 'filter=topic=agent-sandbox component=binds environment.container=agent-sandbox' '- `/srv/work` (rw, MCP)'; do
+          for line in 'environment.container=string' 'environment.app=string' 'environment.container=agent-sandbox' 'environment.app=claude-desktop' 'filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox' '- `/srv/work` (rw, MCP)'; do
             grep -qxF -- "$line" "$launcherStore" || { echo "$launcherStore lacks: $line" >&2; exit 1; }
           done
           # The core's store, which every app shares: nothing of an app's in it

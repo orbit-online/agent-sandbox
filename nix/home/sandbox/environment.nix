@@ -103,9 +103,9 @@ let
       environment.container=agent-sandbox
       environment.app=${sl.app.name}
     ''
-    + memo "launcher-binds" "topic=agent-sandbox component=binds environment.container=agent-sandbox" binds
+    + memo "launcher-binds" "topic=agent-sandbox component=filesystem environment.container=agent-sandbox" binds
     + lib.optionalString (features != "") (
-      memo "launcher-features" "topic=agent-sandbox component=binds environment.container=agent-sandbox" (
+      memo "launcher-features" "topic=agent-sandbox component=filesystem environment.container=agent-sandbox" (
         "Turned on in the configuration of the launcher; what each adds is among its binds.\n\n" + features
       )
     )
