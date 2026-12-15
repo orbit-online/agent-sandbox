@@ -254,7 +254,7 @@ and `app.memo`, beside `launcher.memo`, its launcher's own store with its
 binds, features and PATH. That store injects
 `environment.container=agent-sandbox` and `environment.app`, which the others'
 memos filter on. To give the agent
-[memo](https://github.com/secoya/agent-memos), list
+[memo](https://github.com/orbit-online/agent-memos), list
 `/etc/agent-sandbox/*.memo` in memo's config, right after the embedded stores,
 and give each launcher memo's package (`path`, with `lib.mkOptionDefault`) and
 its config (`files`). The memos every session needs carry
