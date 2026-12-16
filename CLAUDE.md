@@ -677,7 +677,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   `writeShellApplication` scripts check themselves while building) and checks
   its closure: the import of `environment.md` (in the closure, every
   memo rendered) and of another `environmentFile`, the binds (with their `src`), the scratchpad,
-  the devices (`/dev/kvm` and `/dev/nvidiactl` once each, from the `kvm` and `gpu` features and `permissions.devices`), the features that are on (`gpu` and `kvm` with their descriptions and notes; none for `work`) and PATH in `sandbox-environment.md`, the patched asar's tray
+  the devices (`/dev/kvm` and `/dev/nvidiactl` once each, from the `kvm` and `gpu` features and `permissions.devices`), the features that are on (`gpu`, `kvm` and `open-uri` with their descriptions and notes; `open-uri` alone for `work`) and PATH in `sandbox-environment.md`, the patched asar's tray
   icon (by the colour scheme, also on GNOME), the notification patch (on a
   4.x-shaped asar: the native backend never picked, an app with two such places
   refused), the notify hook (on 4.23118- and 5.1231-shaped asars: `notify.js` next to the session manager's chunk with its
@@ -707,7 +707,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   the start render, its pointer to memo, memo's config in the FHS env with the core's
   and the app's stores and the launcher glob right after the embedded ones, both stores in the closure and neither
   injecting, the launcher's store bound at `/etc/agent-sandbox/launcher.memo` with its binds and what it injects), its permissions broker (the
-  read-only `/run/permissions` bind, the config with its folders, host sockets, standing grants (a folder and a grant that are off left out), `netnsNetkit` and the window's overview (no features, binds, devices, D-Bus rules, the network, the implicit lines), the launcher config's; no
+  read-only `/run/permissions` bind, the config with its folders, host sockets, standing grants (a folder and a grant that are off left out), `netnsNetkit` and the window's overview (`open-uri` its only feature, binds, devices, D-Bus rules, the network, the implicit lines), the launcher config's; no
   `/run/dbus` or D-Bus capabilities for either launcher), and its `.desktop` file (name, Exec, the
   Permissions action, no `claude://` handler; both launchers' actions running the launcher by name, no store path). For both launchers, their app
   ID in the launcher config and `/.flatpak-info`, which names their only `.desktop`
