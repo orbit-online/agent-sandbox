@@ -62,8 +62,10 @@ sig Client extends Party {
   var asked: Party -> Serial,
   // Who the proxy saw owning which name (judge/names.go)
   var known: Party -> Name,
-  // Ghost: the calls let through awaiting a reply, all of them
-  var awaiting: Serial -> Dest
+  // Ghosts: the calls let through awaiting a reply, all of them, and
+  // the methods of its calls that reached a party
+  var awaiting: Serial -> Dest,
+  var reached: Method -> Party
 }
 var sig Registered, Closed in Client {}
 // Clients with an eavesdropping match rule on the bus
@@ -102,6 +104,7 @@ fun allowed[c: Client, d: Dest]: set Method { names[c, d].(Rules.calls) }
 pred keepClient[cs: set Client] {
   all x: cs {
     x.pend' = x.pend and x.asked' = x.asked and x.known' = x.known and x.awaiting' = x.awaiting
+    x.reached' = x.reached
   }
 }
 pred keepFlags { Registered' = Registered and Closed' = Closed and Eaves' = Eaves }
@@ -120,7 +123,7 @@ pred hello[c: Client] {
   c not in Registered + Closed
   Registered' = Registered + c
   c.known' = c.known + { p: Party, n: mentions | n.owner = p }
-  c.pend' = c.pend and c.asked' = c.asked and c.awaiting' = c.awaiting
+  c.pend' = c.pend and c.asked' = c.asked and c.awaiting' = c.awaiting and c.reached' = c.reached
   Closed' = Closed and Eaves' = Eaves
   keepClient[Client - c] and keepGhosts and keepBus
 }
@@ -153,19 +156,20 @@ pred call[g: set Guard, c: Client, s: Serial, d: Dest, m: Method] {
     Misanswered' = Misanswered and Fooled' = Fooled
     SerialReuse in g and some c.pend[s] implies {
       ends[c]
-      c.pend' = c.pend and c.awaiting' = c.awaiting
+      c.pend' = c.pend and c.awaiting' = c.awaiting and c.reached' = c.reached
       Overreached' = Overreached and Overheard' = Overheard
       keepClient[Client - c]
     } else {
       Closed' = Closed and owner' = owner
       c.pend' = c.pend ++ s -> (ok implies d else Bus)
       c.awaiting' = c.awaiting + s -> (ok implies d else Bus)
+      c.reached' = c.reached + { x: m, p: t & Party | ok }
       Overreached' = Overreached + { x: c | ok and d != Bus and m not in allowed[c, d] }
       Overheard' = Overheard + { x: Eaves - c - t | ok and d != Bus }
       // A client called gets it through its own proxy, which awaits its reply
       ok and d != Bus and t in Client - c - Closed implies {
         t.asked' = t.asked + c -> s
-        t.pend' = t.pend and t.known' = t.known and t.awaiting' = t.awaiting
+        t.pend' = t.pend and t.known' = t.known and t.awaiting' = t.awaiting and t.reached' = t.reached
         keepClient[Client - c - t]
       } else keepClient[Client - c]
     }
@@ -185,7 +189,7 @@ pred eavesdrop[g: set Guard, c: Client] {
 pred peerCall[p: Peer, c: Client, s: Serial] {
   c in Registered - Closed
   c.asked' = c.asked + p -> s
-  c.pend' = c.pend and c.known' = c.known and c.awaiting' = c.awaiting
+  c.pend' = c.pend and c.known' = c.known and c.awaiting' = c.awaiting and c.reached' = c.reached
   keepClient[Client - c] and keepFlags and keepGhosts and keepBus
 }
 
@@ -195,7 +199,7 @@ pred clientReply[g: set Guard, c: Client, p: Peer, s: Serial] {
   PeerAwaited in g implies p -> s in c.asked
   c.asked' = c.asked - p -> s
   Fooled' = Fooled + { x: p | p -> s not in c.asked }
-  c.pend' = c.pend and c.known' = c.known and c.awaiting' = c.awaiting
+  c.pend' = c.pend and c.known' = c.known and c.awaiting' = c.awaiting and c.reached' = c.reached
   Overreached' = Overreached and Misanswered' = Misanswered and Overheard' = Overheard
   keepClient[Client - c] and keepFlags and keepBus
 }
@@ -209,7 +213,7 @@ pred reply[g: set Guard, x: Peer + Bus, c: Client, s: Serial] {
   c.pend' = c.pend - s -> Dest
   c.awaiting' = c.awaiting - s -> Dest
   Misanswered' = Misanswered + { y: c | no c.awaiting[s] or Bus in c.awaiting[s] and x != Bus }
-  c.asked' = c.asked and c.known' = c.known
+  c.asked' = c.asked and c.known' = c.known and c.reached' = c.reached
   Overreached' = Overreached and Overheard' = Overheard and Fooled' = Fooled
   keepClient[Client - c] and keepFlags and keepBus
 }
@@ -225,7 +229,7 @@ pred owned[n: Name, p: lone Party] {
   let ws = { w: Registered - Closed | n in mentions } {
     all w: ws {
       w.known' = w.known + p -> n
-      w.pend' = w.pend and w.asked' = w.asked and w.awaiting' = w.awaiting
+      w.pend' = w.pend and w.asked' = w.asked and w.awaiting' = w.awaiting and w.reached' = w.reached
     }
     keepClient[Client - ws]
   }
@@ -239,6 +243,7 @@ pred init {
   no Overreached + Misanswered + Overheard + Fooled
   no pend + awaiting
   no asked + known
+  no reached
 }
 
 pred system[g: set Guard] {

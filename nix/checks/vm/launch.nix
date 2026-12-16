@@ -1025,7 +1025,7 @@
       got, fields = hook_status("/tmp/hook-stop-1000-claude-desktop")
       assert "args=stop 1000 claude-desktop" in got and fields["CapEff"] == ["0000000000000000"], got
 
-  with subtest("a launcher without a network: lo alone, no routes, no netkit pair, no DNS"):
+  with subtest("a launcher without a network or the open-uri feature: lo alone, no routes, no netkit pair, no DNS, no link opened on the host"):
       launch("claude-desktop-offline", "/home/alice/.local/share/claude-desktop-offline/home")
       def offline_cmd(cmd):
           return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-offline --exec {cmd}")
@@ -1049,4 +1049,19 @@
       workstation.fail(offline_cmd("test -s /etc/resolv.conf"))
       journal = workstation.succeed("journalctl --namespace=claude-desktop-offline --no-pager")
       assert "step=sandbox" in journal and "No DNS" not in journal, journal
+      # With the open-uri feature off the proxy refuses the portal's OpenURI, by xdg-open, which says so, and by the
+      # call itself; the portal's other rules stay
+      status, out = workstation.execute(offline_cmd("xdg-open https://example.test/from-offline") + " 2>&1")
+      assert status != 0 and "AccessDenied" in out and "open-uri feature" in out, f"xdg-open without open-uri: {status} {out}"
+      def offline_portal(method, *args):
+          q = " ".join(shlex.quote(a) for a in args)
+          return workstation.execute(offline_cmd(
+              f"{gdbus} call --session --dest org.freedesktop.portal.Desktop"
+              f" --object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.{method} {q}"
+          ) + " 2>&1")
+      status, out = offline_portal("OpenURI.OpenURI", "", "https://example.test/from-offline", "@a{sv} {}")
+      assert status != 0 and "AccessDenied" in out, f"OpenURI without open-uri: {status} {out}"
+      workstation.fail("grep -q from-offline /run/user/1000/fake-portal-uris")
+      status, out = offline_portal("Settings.ReadOne", "org.freedesktop.appearance", "color-scheme")
+      assert status == 0, f"Settings.ReadOne without open-uri: {status} {out}"
 ''

@@ -1,7 +1,7 @@
 # Features (docs/permissions.md, Features): named bundles of `permissions` entries behind a switch, each with a
 # description and a note. The module's own are declared here, with their bodies where they have one in `permissions`
-# options: the tray's is dbus.nix's, request-send is request-send.nix's. Those that are on show in the Permissions
-# window's overview (permissions-broker.nix) and in the sandbox's environment doc (environment.nix)
+# options: open-uri and the tray are dbus.nix's, request-send is request-send.nix's. Those that are on show in the
+# Permissions window's overview (permissions-broker.nix) and in the sandbox's environment doc (environment.nix)
 {
   lib,
   config,
@@ -37,9 +37,14 @@ in
     description = ''
       Features: each bundles entries of `permissions` behind `enable`, with a `description` and a `note` that the
       Permissions window and the sandbox's environment doc (`/etc/claude/environment.md` for Claude Desktop) show
-      while it is on. The module's own, all off: `kvm`, `audio`, `gpu`, `cuda`, `tray`, `keep-awake` and
-      `request-send`. Add your own by name, with a body in `permissions`, written in the launcher's `permissions`
-      options.
+      while it is on. The module's own: `open-uri`, on unless turned off, and, all off, `kvm`, `audio`, `gpu`, `cuda`,
+      `tray`, `keep-awake` and `request-send`. Add your own by name, with a body in `permissions`, written in the
+      launcher's `permissions` options.
+
+      `open-uri` lets the sandbox call OpenURI of the portal on the session bus, which `xdg-open` and the app's links
+      go through: the host opens the URI, in its browser for a link. Anything in the sandbox picks that URI, so it is
+      a way to send data out that stays with `permissions.network.enable` off. Turned off, `xdg-open` fails and says
+      why.
 
       `gpu` widens the sandbox a lot. It binds `/dev/dri`, primary and render nodes, and where they exist NVIDIA's
       `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-modeset`: the ioctl interfaces of the host's GPU drivers,

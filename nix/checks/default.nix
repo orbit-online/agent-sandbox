@@ -2732,10 +2732,11 @@ let
         '': port, port-again are the same grant, port {"port":3000,"protocol":"tcp"}, which the broker takes only once''
       ];
     };
-    # The module's features, all off unless turned on, and what each adds while it is on: kvm its device, audio the
-    # two sockets and /etc/alsa, gpu nixpak's gpu, the drivers among the store roots, NVIDIA's nodes and /etc/egl,
-    # cuda /dev/nvidia-uvm, the tray its bus entries, keep-awake its two calls; and what the Permissions window and
-    # environment.md list of them. An entry a feature adds is turned off like any other
+    # The module's features, all off unless turned on but open-uri, which is on unless turned off, and what each adds
+    # while it is on: open-uri the portal's OpenURI, the only rule of the proxy's config that names it, kvm its device,
+    # audio the two sockets and /etc/alsa, gpu nixpak's gpu, the drivers among the store roots, NVIDIA's nodes and
+    # /etc/egl, cuda /dev/nvidia-uvm, the tray its bus entries, keep-awake its two calls; and what the Permissions
+    # window and environment.md list of them. An entry a feature adds is turned off like any other
     testFeatures =
       let
         of =
@@ -2753,7 +2754,11 @@ let
             drivers = lib.any (p: lib.hasSuffix "-graphics-drivers" "${p}") c.build.storeRoots;
             sockets = lib.attrNames (lib.filterAttrs (_: v: v == true) nixpak.bubblewrap.sockets);
             bus = lib.attrNames c.permissions.bus;
+            openUri = lib.filter (lib.hasInfix "OpenURI") (
+              lib.concatMap (r: r.call or [ ] ++ r.broadcast or [ ]) (lib.attrValues c.build.dbusRules)
+            );
           };
+        openUri = [ "org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop" ];
         every = lib.genAttrs [ "audio" "cuda" "gpu" "keep-awake" "kvm" "tray" ] (_: {
           enable = true;
         });
@@ -2763,6 +2768,10 @@ let
           names = lib.attrNames (nixos { enable = true; })
           .config.home-manager.users.alice.agent-sandbox.claude-desktop.features;
           off = of { enable = true; };
+          openUriOff = of {
+            enable = true;
+            features.open-uri.enable = false;
+          };
           on = of {
             enable = true;
             features = every;
@@ -2786,10 +2795,22 @@ let
             "gpu"
             "keep-awake"
             "kvm"
+            "open-uri"
             "request-send"
             "tray"
           ];
           off = {
+            on = [ "open-uri" ];
+            devices = [ ];
+            alsa = false;
+            egl = false;
+            gpu = false;
+            drivers = false;
+            sockets = [ "wayland" ];
+            bus = [ "org.freedesktop.portal.Desktop" ];
+            inherit openUri;
+          };
+          openUriOff = {
             on = [ ];
             devices = [ ];
             alsa = false;
@@ -2798,6 +2819,7 @@ let
             drivers = false;
             sockets = [ "wayland" ];
             bus = [ "org.freedesktop.portal.Desktop" ];
+            openUri = [ ];
           };
           on = {
             on = [
@@ -2806,6 +2828,7 @@ let
               "gpu"
               "keep-awake"
               "kvm"
+              "open-uri"
               "tray"
             ];
             devices = [
@@ -2830,6 +2853,7 @@ let
               "org.freedesktop.portal.Desktop"
               "org.kde.StatusNotifierWatcher"
             ];
+            inherit openUri;
           };
           overridden = {
             on = [
@@ -2838,6 +2862,7 @@ let
               "gpu"
               "keep-awake"
               "kvm"
+              "open-uri"
               "tray"
             ];
             devices = [
@@ -2860,6 +2885,7 @@ let
               "org.freedesktop.portal.Desktop"
               "org.kde.StatusNotifierWatcher"
             ];
+            inherit openUri;
           };
           keepAwake = {
             policy = null;
@@ -2924,8 +2950,13 @@ let
             };
             work = pick c.launchers.work;
           };
+        openUri = {
+          name = "open-uri";
+          description = "Links open in the browser of the host, through OpenURI of the portal on the session bus";
+          note = "A process in the sandbox picks the URI and the host fetches it: a way to send data out, with the network off too.";
+        };
         none = {
-          features = [ ];
+          features = [ openUri ];
           notes = false;
           fuse = false;
           bus = false;
@@ -2961,6 +2992,7 @@ let
                   description = "The notes folder";
                   note = "Read-only.";
                 }
+                openUri
               ];
               notes = true;
               fuse = true;
@@ -2978,6 +3010,7 @@ let
               features = [
                 gpu
                 kvm
+                openUri
               ];
               projectRw = true;
             };
@@ -3282,6 +3315,7 @@ in
             '- `/dev/nvidia0` (dev, if present)' \
             '- `gpu`: /dev/dri and the host'"'"'s graphics drivers, and NVIDIA'"'"'s device nodes where they exist. Exposes the ioctl interfaces of the host'"'"'s GPU drivers: a driver bug is a way out of the sandbox.' \
             '- `kvm`: /dev/kvm, for VMs and NixOS tests in the sandbox. Exposes the KVM interface of the host kernel: a KVM bug is a way out of the sandbox.' \
+            '- `open-uri`: Links open in the browser of the host, through OpenURI of the portal on the session bus. A process in the sandbox picks the URI and the host fetches it: a way to send data out, with the network off too.' \
             '`/srv/bin`, then the packages'; do
             grep -qxF -- "$line" "$doc" || { echo "environment.md lacks: $line" >&2; exit 1; }
           done
@@ -3470,8 +3504,9 @@ in
             grep -qxF -- "$line" "$doc" || { echo "work's environment.md lacks: $line" >&2; exit 1; }
           done
           ! grep -qF -e /srv/project -e /home/alice/.claude "$doc" || { echo "work's environment.md has the default launcher's binds" >&2; exit 1; }
-          # No feature is on for work
-          ! grep -qF '## Features' "$doc" || { echo "work's environment.md lists features" >&2; exit 1; }
+          # No feature is on for work but the one that is on unless turned off
+          [[ $(awk '/^## / { on = $0 == "## Features"; next } on && /^- /' "$doc" | grep -oP '^- `\K[^`]+') == open-uri ]] ||
+            { echo "work's environment.md lists other features than open-uri" >&2; exit 1; }
           # Every launcher has the stores: the core's, the app's, its own
           fhs=$(grep -P -- '-claude-desktop-[^/]+-bwrap$' "$workClosure/store-paths")
           store=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/core\.memo$)' "$fhs") || { echo "work's FHS env lacks the core's store" >&2; exit 1; }
@@ -3527,7 +3562,7 @@ in
               consent: "Take screenshots", arguments: {}, result: "image/png", timeout: "PT1M", run: ["/srv/shot"]}}}]
             and (.overview.network | startswith("Its own network namespace"))
             and any(.overview.binds[]; .path == "/home/alice" and .src == "/home/alice/.local/share/claude-desktop-work/home" and .rw)
-            and .overview.devices == [] and .overview.features == []
+            and .overview.devices == [] and (.overview.features | map(.name)) == ["open-uri"]
             and (.overview.dbus["org.freedesktop.portal.Desktop"] | (.call | length) == 5 and .broadcast == ["org.freedesktop.portal.Settings.SettingChanged@/org/freedesktop/portal/desktop"]
               and .versions == {"org.freedesktop.portal.FileChooser@/org/freedesktop/portal/desktop": 1} and (has("policy") | not))
             and any(.overview.implicit[]; . == "Sockets: Wayland")

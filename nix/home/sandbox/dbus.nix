@@ -1,5 +1,5 @@
 # What the app reaches on the session bus, through the Go D-Bus proxy that nixpak runs in xdg-dbus-proxy's place
-# (core.nix, nixpakPkgs), and the tray feature
+# (core.nix, nixpakPkgs), and the features open-uri and tray
 {
   lib,
   pkgs,
@@ -89,7 +89,7 @@ in
           };
         }
       );
-      defaultText = lib.literalMD "the portal's OpenURI, Settings and Notification, and its FileChooser's version as 1; the features that are on add theirs, `tray` the tray's registration and the tray item's name";
+      defaultText = lib.literalMD "the portal's Settings and Notification, and its FileChooser's version as 1; the features that are on add theirs, `open-uri` the portal's OpenURI, `tray` the tray's registration and the tray item's name";
       description = ''
         What the app reaches on the session bus through the D-Bus proxy (`dbus-proxy --help`), by well-known name,
         exact: a policy, call and broadcast rules, versions, or more of them. Any rule or version also makes the name
@@ -121,7 +121,6 @@ in
     permissions.bus = {
       "org.freedesktop.portal.Desktop" = {
         call = [
-          "org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop"
           "org.freedesktop.portal.Settings.*@/org/freedesktop/portal/desktop"
           # libnotify with NOTIFY_FORCE_PORTAL; its GDBusProxy loads the interface's version with GetAll
           "org.freedesktop.portal.Notification.*@/org/freedesktop/portal/desktop"
@@ -137,6 +136,16 @@ in
         # Chromium follows the color scheme and accent color by it (ui/linux/portal_settings_linux.cc)
         broadcast = [ "org.freedesktop.portal.Settings.SettingChanged@/org/freedesktop/portal/desktop" ];
       };
+    };
+    # On unless turned off, unlike the module's other features: the app's links and sign-in open through it
+    # (xdg-open.sh)
+    features.open-uri = {
+      enable = lib.mkDefault true;
+      description = "Links open in the browser of the host, through OpenURI of the portal on the session bus";
+      note = "A process in the sandbox picks the URI and the host fetches it: a way to send data out, with the network off too.";
+      permissions.bus."org.freedesktop.portal.Desktop".call = [
+        "org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop"
+      ];
     };
     features.tray = {
       description = "A tray icon, which the app registers on the session bus";

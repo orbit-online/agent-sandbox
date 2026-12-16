@@ -42,10 +42,11 @@ and Paseo.
   launcher starts with, the confined state script), `fhs.nix` (what the core adds to the app's FHS env: `/etc`,
   `/run/current-system/sw`, the store again at `/nix-root` as a chroot store's root, without the tmpfs buildFHSEnv puts on
   `etc/` of its glibc), `environment.nix` (the environment doc at the app's `environmentPath`, and memo), `network.nix`,
-  `store.nix`, `theme.nix`, `dbus.nix` (and the tray feature), `permissions.nix` with `permissions-broker.nix` and `permissions-checks.nix`,
+  `store.nix`, `theme.nix`, `dbus.nix` (and the features `open-uri` and `tray`), `permissions.nix` with `permissions-broker.nix` and `permissions-checks.nix`,
   `features.nix` (`features.<name>`: an `enable`, a `description` and a `note`, and a body of `permissions`
-  definitions merged in while it is on; the module's `kvm`, `audio`, `gpu`, `cuda`, `tray`, `keep-awake` and
-  `request-send`, all off; `gpu` switches nixpak's `gpu` in `core.nix` (`/dev/dri`, the host's graphics drivers
+  definitions merged in while it is on; the module's `open-uri` (the portal's OpenURI among the bus rules, the one
+  that is on unless turned off: with it off the proxy refuses the call and `xdg-open` says so), and `kvm`, `audio`,
+  `gpu`, `cuda`, `tray`, `keep-awake` and `request-send`, all off; `gpu` switches nixpak's `gpu` in `core.nix` (`/dev/dri`, the host's graphics drivers
   bundled at `/run/opengl-driver`, among the store roots only then) and binds NVIDIA's nodes if present, `fhs.nix` takes
   the host's `/etc/egl` (nixpkgs' nvidia module links `egl_external_platform.d` there into `/run/opengl-driver`, so
   it resolves to the bundled drivers; NVIDIA's EGL looks for its Wayland, GBM and X11 platforms there alone), and the
@@ -663,7 +664,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   segment, a relative path) or through `/proc` or `/var/run` (`testBindSpellings`), the same on `permissions.devices`
   (`testStateDevices`), and on binds and devices whose source lies beneath a read-write bind's, the sandbox's home or
   its scratchpad (`testNestedBinds`: bwrap follows a link the sandbox put at a source; fine beneath a read-only bind,
-  at the same source, beneath a disabled or another launcher's bind), a device that is off checked in neither; the features (`testFeatures`: the module's seven, all off, and what `kvm`,
+  at the same source, beneath a disabled or another launcher's bind), a device that is off checked in neither; the features (`testFeatures`: the module's eight, all off but `open-uri`, which holds the portal's OpenURI rule and takes it along when turned off, and what `kvm`,
   `audio`, `gpu` (nixpak's `gpu`, the drivers among the store roots, NVIDIA's nodes, `/etc/egl` bound), `cuda` (`/dev/nvidia-uvm`), `tray` and `keep-awake` each add
   while on, an entry a feature adds turned off like any other;
   `testOwnFeatures`: a consumer's feature with an entry of every kind merged into the launcher it is on alone, a
@@ -1257,7 +1258,9 @@ modules and a user alice (the `home-manager` input exists only for it).
   stopped, so `ExecStopPost=` of the unit did it); then the launcher `offline` with `permissions.network.enable` off: inside `lo`
   alone and up, no IPv4 route nor default route, the router and the internet stand-in unreachable, an empty resolv.conf;
   on the host no `sbx-*` primary, no pins and no `ExecStopPost=` of netns-netkit (one of `sandbox-hooks stop`), the
-  start hooks run all the same, no DNS warning in its journal namespace.
+  start hooks run all the same, no DNS warning in its journal namespace; and with its `open-uri` feature off, the
+  portal's OpenURI refused, to `xdg-open` (which names the feature) and to a call of it, no URI reaching the fake
+  portal, whose Settings still answer.
   bob's commands go through `runuser`,
   not `setpriv`, which keeps root's capabilities through the exec. Debug it
   with `nix run .#checks.x86_64-linux.vm-<part>.driverInteractive`.

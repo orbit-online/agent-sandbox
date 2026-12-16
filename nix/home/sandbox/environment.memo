@@ -187,13 +187,17 @@ filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox
 -- dbus-proxy/instructions --
 Session D-Bus goes through a filtering proxy on the host (the module's
 `dbus-proxy`, started by nixpak in place of xdg-dbus-proxy), which lets
-through calls only: OpenURI, Settings and Notification on the portal, and
-with the tray the StatusNotifierWatcher's registration. Of their
-broadcasts, only the portal's `SettingChanged` gets in. Notifications go
-through the portal (`NOTIFY_FORCE_PORTAL=1` for libnotify, `notify-send`);
-the notification server itself (`org.freedesktop.Notifications`) and
-anything else the desktop's processes export are out of reach. Links open
-in the host browser via OpenURI. The proxy answers the portal's
+through calls only: Settings and Notification on the portal, its OpenURI
+with the feature `open-uri`, and with the tray the StatusNotifierWatcher's
+registration. Of their broadcasts, only the portal's `SettingChanged` gets
+in. Notifications go through the portal (`NOTIFY_FORCE_PORTAL=1` for
+libnotify, `notify-send`); the notification server itself
+(`org.freedesktop.Notifications`) and anything else the desktop's processes
+export are out of reach. Links open in the host browser via OpenURI
+(`xdg-open`) while the launcher has `open-uri` among its features, as it
+does unless the user turned it off. Without it the proxy refuses the call,
+`xdg-open` fails saying so, and nothing in the sandbox opens a link on the
+host. The proxy answers the portal's
 FileChooser version itself (1), so the app's file dialogs are its own GTK
 chooser, which sees the sandbox's files only. There is no system bus.
 Processes running as a subuid can't connect to the session bus.

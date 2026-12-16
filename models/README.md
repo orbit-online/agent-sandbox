@@ -64,9 +64,10 @@ in the init namespaces unless noted.
    xdg-dbus-proxy, in a plain bwrap, its rules from the JSON config of
    the module; filters the session bus
    for the sandbox, by call rules only (no `talk`, which reaches every
-   object the name's owner exports): OpenURI, Settings and Notification
+   object the name's owner exports): Settings and Notification
    on the portal (the app's notifications go through it: libnotify with
-   `NOTIFY_FORCE_PORTAL`, the app's own backend patched out), with the
+   `NOTIFY_FORCE_PORTAL`, the app's own backend patched out), its OpenURI
+   with the feature `open-uri` (on unless the launcher turns it off, D5), with the
    tray `RegisterStatusNotifierItem` and `Properties.Get` on
    `/StatusNotifierWatcher` and one StatusNotifierItem name to own. Not
    `org.freedesktop.Notifications`. A call to an owner's unique name
@@ -520,6 +521,18 @@ reply, asked or forged.
   clients were closed. Live rule sets aren't built
   (`docs/permissions.md`, D-Bus).
 - D4. No eavesdropping: no client gets a call addressed to another.
+- D5. A method no rule lists reaches no one: while no name's rules list a
+  method, no client's call of it reaches a party, by a name or by a unique
+  name, whoever owns which name over time. It is D1 stated for one method,
+  for the switch on the portal's OpenURI: the feature `open-uri`
+  (`nix/home/sandbox/dbus.nix`) holds the only rule of the module that
+  lists it, so with the feature off the sandbox has no call by which the
+  host opens, and fetches, a URI it picks (`testFeatures` checks that the
+  proxy's config then names OpenURI nowhere; `vm-launch` that the call is
+  refused). Its limit, a check that fails on purpose (`D5oneNameOnly`):
+  the method has to be gone from the rules of every name its target owns,
+  so a rule of the consumer's own that lists OpenURI, or lets every call
+  through, under a name the portal's process holds opens it again.
 
 ### Network (`network.als`)
 
@@ -697,6 +710,18 @@ To confirm (plan Open 2):
 3. A compromised host user, host Claude Code included: it owns U1 and
    everything below it by the owner rule.
 
+A launcher with `permissions.network.enable` off: every sandbox of
+`network.als` has a netkit pair, so N1-N14 say nothing of one without.
+That its netns holds `lo` alone, with no route and no pair on the host, is
+the VM test's (`nix/checks/vm/launch.nix`, "a launcher without a network
+or the open-uri feature"). No model states that such a launcher with
+`open-uri` off too (D5) has no way left to make the host fetch something:
+the ways that remain are outside the models or the user's to give, a host
+command or host socket granted through the broker (`request-send` sends
+HTTP requests on the host), what the portal and the notification server
+do with a notification (2 above), and bus rules of the consumer's own
+(D5's limit).
+
 Also left out: host commands' and host sockets' own code (trusted host
 code the config declares; a host command's description reaches Claude
 as text), what a host socket's server does with the bytes spliced to it, the network beyond the host's uplinks
@@ -724,7 +749,7 @@ check: that's the user's own mount and ceiling configuration.
 | `launch-pid.als` | journal-systemd | L11: the app's pid with a systemd --user manager in P2 |
 | `journal.als` | journal-systemd | S15: the journald namespaces' entries, the helpers' against the sandbox's |
 | `network.als` | netkit | N1-N14: the network on netkit, each with a run for its premise and a revert check per guard enforcing it |
-| `proxy.als` | | the D-Bus proxy's system; `proxy-checks.als` checks D1, D2 and D4 (D3 retired), each with a run for its premise and a revert check per guard enforcing it |
+| `proxy.als` | | the D-Bus proxy's system; `proxy-checks.als` checks D1, D2, D4 and D5 (D3 retired), each with a run for its premise and a revert check per guard enforcing it |
 
 The proxy's Go tests run `proxy.als`'s actions as a `rapid` state machine
 against the proxy between a real `dbus-daemon` and clients speaking the

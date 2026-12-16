@@ -271,10 +271,11 @@ them. So every check on those options holds for what a feature adds, with the me
 entry, and an entry a feature adds is overridden or turned off like any other
 (`permissions.devices."/dev/kvm".enable = false` beside `features.kvm.enable`). The enabled features show with
 description and note in the overview of the window (`features` there, Overview) and under Features in the sandbox's
-`/etc/claude/environment.md`. Consumers add their own by name beside the module's, which are all off:
+`/etc/claude/environment.md`. Consumers add their own by name beside the module's, which are all off but `open-uri`:
 
 | Feature | Body | Note |
 |---|---|---|
+| `open-uri` (on unless turned off) | The portal's `OpenURI` among the calls of `permissions.bus."org.freedesktop.portal.Desktop"`, which `xdg-open` and the app's links go through | The exfiltration caveat, below |
 | `kvm` | `permissions.devices."/dev/kvm"` | Exposes the KVM interface of the host kernel: a KVM bug is a way out of the sandbox |
 | `audio` | The PipeWire and PulseAudio sockets, and `/etc/alsa`. The sockets sit in `$XDG_RUNTIME_DIR`, which no bind names, so the module binds them itself and the body is empty | Unmediated: microphone, camera and screen-cast streams included |
 | `gpu` | NVIDIA's `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-modeset` in `permissions.devices`, bound if present; the module adds nixpak's `gpu` itself: `/dev/dri`, the PCI devices in `/sys` and the host's graphics drivers at `/run/opengl-driver`, and fhs.nix the host's `/etc/egl` (NVIDIA's EGL external platforms, linked into `/run/opengl-driver`) | Exposes the ioctl interfaces of the host's GPU drivers: a driver bug is a way out of the sandbox |
@@ -282,6 +283,12 @@ description and note in the overview of the window (`features` there, Overview) 
 | `tray` | Two `permissions.bus` entries: the name of the tray item, to own, and the registration with the watcher | Closing the window then hides the app instead of quitting it |
 | `keep-awake` | `permissions.bus."org.freedesktop.PowerManagement"`: `Inhibit` and `UnInhibit` of its Inhibit interface, which the app calls to keep the machine awake while a session works | The cookie caveat, below |
 | `request-send` | The capabilities `request-send` and `request-send-write` in `permissions.commands`, for the origins in its own option, `features.request-send.origins` | Needs the broker |
+
+The exfiltration caveat of `open-uri`: a process in the sandbox picks the URI and the host opens it, a link in its
+browser, which fetches it. That sends out whatever the URI holds, and it stays with `permissions.network.enable` off,
+so a launcher without a network that is to stay closed turns it off too (`features.open-uri.enable = false`). The
+proxy then refuses the call, and the sandbox's `xdg-open` fails and says which feature lets it through. The rest of
+the portal's rules (Settings, Notification) are the launcher's own and stay.
 
 The cookie caveat of `keep-awake`: `UnInhibit` takes a cookie, and PowerDevil (Plasma 6.6) releases any cookie for any
 caller, from one counter shared by all. So a process in the sandbox can drop the holds of other apps (a video player

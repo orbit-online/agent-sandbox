@@ -1,5 +1,5 @@
 /*
- * The D-Bus proxy's properties (README.md, D1, D2 and D4) over the system in
+ * The D-Bus proxy's properties (README.md, D1, D2, D4 and D5) over the system in
  * proxy.als. Each claim has a `run` for its premise, so a check can't
  * hold vacuously, and a revert check per guard that enforces it: the
  * same claim without the guard, which must fail (`expect 1`).
@@ -83,3 +83,41 @@ run D4premise {
   eventually some c: Registered - Closed, s: Serial, n: Name, m: Method |
     some Registered - Closed - c and n.owner in Peer and call[Guard, c, s, n, m] and m in allowed[c, n]
 } for 3 but 2 Client, 1 Peer, 2 Name, 1 Method, 2 Serial, 1..6 steps expect 1
+
+// D5. A method no rule lists reaches no one: with no name's rules
+// listing m, no client's call of m reaches a party, by a name or by a
+// unique name, whoever owns which name over time (Verdict). m stands for
+// the portal's OpenURI with the feature open-uri off
+// (nix/home/sandbox/dbus.nix: the feature's body holds the only rule that
+// lists it), the call by which the host opens, and fetches, a URI the
+// sandbox picks.
+assert D5unlisted {
+  all m: Method | system[Guard] and no Rules.calls.m implies always no Client.reached[m]
+}
+check D5unlisted for 3 but 2 Client, 1 Peer, 2 Name, 2 Method, 2 Serial, 1..6 steps expect 0
+
+// D5, revert: without Verdict the call passes.
+assert D5revertVerdict {
+  all m: Method | system[Guard - Verdict] and no Rules.calls.m implies always no Client.reached[m]
+}
+check D5revertVerdict for 3 but 2 Client, 1 Peer, 2 Name, 2 Method, 2 Serial, 1..6 steps expect 1
+
+// D5's limit: it takes every name's rules. A method gone from the rules
+// of one name still reaches that name's owner while the rules of another
+// name it owns list it, by its unique name or by the other name (the
+// proxy holds a unique name to the rules of every name it owned). So the
+// switch closes OpenURI only while no rule of the launcher's own lists it
+// under a name the portal's process holds.
+assert D5oneNameOnly {
+  all n: Name, m: Method |
+    system[Guard] and m not in n.(Rules.calls) implies always no n.owner & Client.reached[m]
+}
+check D5oneNameOnly for 3 but 2 Client, 1 Peer, 2 Name, 2 Method, 2 Serial, 1..6 steps expect 1
+
+// D5's premise: a method the rules list reaches its name's owner, beside
+// one they don't list.
+run D5premise {
+  system[Guard]
+  some m: Method | no Rules.calls.m
+  eventually some m: Method, n: Name | n -> m in Rules.calls and some n.owner & Client.reached[m]
+} for 3 but 2 Client, 1 Peer, 2 Name, 2 Method, 2 Serial, 1..6 steps expect 1

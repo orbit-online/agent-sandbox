@@ -68,7 +68,7 @@ let
     ${lib.optionalString (features != "") ''
       ## Features
 
-      Turned on in the configuration of the launcher. What each adds is among the binds above and the rest of this file.
+      On for this launcher. What each adds is among the binds above and the rest of this file.
 
       ${features}
     ''}## PATH
@@ -106,7 +106,7 @@ let
     + memo "launcher-binds" "topic=agent-sandbox component=filesystem environment.container=agent-sandbox" binds
     + lib.optionalString (features != "") (
       memo "launcher-features" "topic=agent-sandbox component=filesystem environment.container=agent-sandbox" (
-        "Turned on in the configuration of the launcher; what each adds is among its binds.\n\n" + features
+        "On for this launcher; what each adds is among its binds and in the other memos of the sandbox.\n\n" + features
       )
     )
     + memo "launcher-path" "topic=agent-sandbox component=tools environment.container=agent-sandbox" ("The launcher's PATH: " + path)
