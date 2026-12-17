@@ -727,12 +727,12 @@ that such a launcher, with `open-uri` and `notifications` off as they then
 are unless set (D5), has no way left to make the host fetch something.
 The ways that remain are outside the models or are the user's to give: a
 host command or host socket granted through the broker (`request-send`
-sends HTTP requests on the host), and bus rules of the consumer's own
-(the limit of D5). The tray is no call by the sandbox that a rule could
-refuse. The desktop calls the tray item and the app replies, which D2
-lets through as the reply to a call that awaits one, and the models say
-nothing about what a reply contains. So the module refuses
-`features.tray` on such a launcher instead (`testTrayAssertion`).
+sends HTTP requests on the host), bus rules of the consumer's own (the
+limit of D5), and the tray. The tray is no call by the sandbox that a
+rule could refuse. The desktop calls the tray item and the app replies,
+which D2 lets through as the reply to a call that awaits one, and the
+models say nothing about what a reply contains. It stays off unless the
+launcher turns it on.
 
 Also left out: host commands' and host sockets' own code (trusted host
 code the config declares; a host command's description reaches Claude

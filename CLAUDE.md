@@ -46,7 +46,7 @@ and Paseo.
   `features.nix` (`features.<name>`: an `enable`, a `description` and a `note`, and a body of `permissions`
   definitions merged in while it is on; the module's `notifications` and `open-uri` (they add the portal's Notification and OpenURI to the bus rules, and
   their `enable` follows `permissions.network.enable` unless set; while one is off the proxy refuses its calls, and `xdg-open` says so), and `kvm`, `audio`,
-  `gpu`, `cuda`, `tray` (an assertion refuses it with `permissions.network.enable` off), `keep-awake` and `request-send`, all off; `gpu` switches nixpak's `gpu` in `core.nix` (`/dev/dri`, the host's graphics drivers
+  `gpu`, `cuda`, `tray`, `keep-awake` and `request-send`, all off; `gpu` switches nixpak's `gpu` in `core.nix` (`/dev/dri`, the host's graphics drivers
   bundled at `/run/opengl-driver`, among the store roots only then) and binds NVIDIA's nodes if present, `fhs.nix` takes
   the host's `/etc/egl` (nixpkgs' nvidia module links `egl_external_platform.d` there into `/run/opengl-driver`, so
   it resolves to the bundled drivers; NVIDIA's EGL looks for its Wayland, GBM and X11 platforms there alone), and the
@@ -664,7 +664,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   segment, a relative path) or through `/proc` or `/var/run` (`testBindSpellings`), the same on `permissions.devices`
   (`testStateDevices`), and on binds and devices whose source lies beneath a read-write bind's, the sandbox's home or
   its scratchpad (`testNestedBinds`: bwrap follows a link the sandbox put at a source; fine beneath a read-only bind,
-  at the same source, beneath a disabled or another launcher's bind), a device that is off checked in neither; the features (`testFeatures`: the module's nine, all off except `notifications` and `open-uri`, which hold the portal's Notification and OpenURI rules and remove them when off; those two are on with the network and off without it unless set, and a setting wins either way; `testTrayAssertion`: the tray refused without a network, on the default launcher and on another; and what `kvm`,
+  at the same source, beneath a disabled or another launcher's bind), a device that is off checked in neither; the features (`testFeatures`: the module's nine, all off except `notifications` and `open-uri`, which hold the portal's Notification and OpenURI rules and remove them when off; those two are on with the network and off without it unless set, and a setting wins either way; the tray turns on without a network too; and what `kvm`,
   `audio`, `gpu` (nixpak's `gpu`, the drivers among the store roots, NVIDIA's nodes, `/etc/egl` bound), `cuda` (`/dev/nvidia-uvm`), `tray` and `keep-awake` each add
   while on, an entry a feature adds turned off like any other;
   `testOwnFeatures`: a consumer's feature with an entry of every kind merged into the launcher it is on alone, a

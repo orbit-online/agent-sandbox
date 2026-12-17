@@ -53,8 +53,9 @@ in
       notification server may fetch what it refers to. So this feature is a way to send data out too, and it has the
       same default. While it is off, posting a notification is refused.
 
-      `tray` needs `permissions.network.enable`. The desktop shows what the tray item of the app hands it, and no rule
-      of the D-Bus proxy filters that. On a launcher without a network, the tray would be another way to send data out.
+      `tray` is a way to send data out as well: the desktop shows what the tray item of the app hands it, and no rule
+      of the D-Bus proxy filters that. Turning `open-uri`, `notifications` or `tray` on with `permissions.network.enable`
+      off leaves that way out open on a launcher that otherwise has no network.
 
       `gpu` widens the sandbox a lot. It binds `/dev/dri`, primary and render nodes, and where they exist NVIDIA's
       `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-modeset`: the ioctl interfaces of the host's GPU drivers,

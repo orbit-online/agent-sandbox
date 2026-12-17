@@ -158,7 +158,7 @@ in
     };
     features.tray = {
       description = "A tray icon, which the app registers on the session bus";
-      note = "Closing the window then hides the app instead of quitting it.";
+      note = "Closing the window then hides the app instead of quitting it. The desktop reads what the tray item shows straight from the app, past the D-Bus proxy, so it is a way to send data out, even with the network off.";
       permissions.bus = {
         # Chromium names it StatusNotifierItem-<pid>-<n>
         "org.freedesktop.StatusNotifierItem-${toString ids.appPid}-1".policy = "own";
@@ -173,10 +173,6 @@ in
     # doesn't take
     build.nixpak = [ { dbus.args = dbusArgs; } ];
     build.assertions = [
-      {
-        assertion = !config.features.tray.enable || config.permissions.network.enable;
-        message = "${ids.opt}features.tray: needs permissions.network.enable. The desktop reads what the tray item shows straight from the app, unfiltered by the D-Bus proxy, so a process in the sandbox could send data out through it. Turn the network on or the tray off";
-      }
       {
         assertion =
           nixpakDbus.policies == { }

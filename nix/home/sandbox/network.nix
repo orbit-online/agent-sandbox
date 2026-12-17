@@ -83,7 +83,7 @@ in
       Join the netns of the sandbox to the network (netkit pair, DNS, `port` grants of the permissions broker). Off,
       the sandbox keeps a netns of its own with `lo` alone, for local models say: it reaches servers of the host only
       through host sockets of the permissions broker. Unless set, `permissions.network.mdns`,
-      `features.notifications.enable` and `features.open-uri.enable` follow it. `features.tray` needs it on.
+      `features.notifications.enable` and `features.open-uri.enable` follow it.
     '';
   };
 

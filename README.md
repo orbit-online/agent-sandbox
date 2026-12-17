@@ -86,7 +86,7 @@ Permissions window and the sandbox's `/etc/claude/environment.md` show while it 
 notification portal). Any process in the sandbox can choose the URI or the content of a notification, so each feature
 is a way to send data out, also from a launcher without a network. The others are off by default: `kvm` (`/dev/kvm`, for VMs and NixOS tests inside), `audio` (the
 PipeWire and PulseAudio sockets: microphone, camera and screen-cast streams included), `gpu` and `cuda` (below), `tray` (a tray
-icon; closing the window then hides the app; needs the network), `keep-awake` (the app keeping the machine awake while a session works; on
+icon, also a way to send data out; closing the window then hides the app), `keep-awake` (the app keeping the machine awake while a session works; on
 Plasma a process in the sandbox can then release the holds of other apps too) and `request-send` (below).
 
 `gpu` gives the app the GPU: `/dev/dri`, the host's graphics drivers from `hardware.graphics` (which must be on) at

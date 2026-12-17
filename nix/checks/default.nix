@@ -2736,8 +2736,8 @@ let
     # permissions.network.enable unless set. What each adds while it is on: notifications the portal's Notification and
     # open-uri its OpenURI, each the only rule in the proxy config that names its interface; kvm its device, audio the
     # two sockets and /etc/alsa, gpu nixpak's gpu, the drivers among the store roots, NVIDIA's nodes and /etc/egl, cuda
-    # /dev/nvidia-uvm, the tray its bus entries, keep-awake its two calls. Also what the Permissions window and
-    # environment.md list of them. An entry a feature adds is turned off like any other
+    # /dev/nvidia-uvm, the tray its bus entries (without a network too), keep-awake its two calls. Also what the
+    # Permissions window and environment.md list of them. An entry a feature adds is turned off like any other
     testFeatures =
       let
         of =
@@ -2822,6 +2822,20 @@ let
             permissions.network.enable = false;
             features.notifications.enable = true;
           };
+          offlineTray = of {
+            permissions.network.enable = false;
+            features.tray.enable = true;
+          };
+          offlineTrayFailed = map (a: a.message) (
+            failedAssertions (
+              nixos (
+                lib.recursiveUpdate enabled {
+                  permissions.network.enable = false;
+                  features.tray.enable = true;
+                }
+              )
+            )
+          );
           on = of { features = every; };
           overridden = of {
             features = every;
@@ -2870,6 +2884,15 @@ let
             on = [ "notifications" ];
             inherit notification;
           };
+          offlineTray = none // {
+            on = [ "tray" ];
+            bus = [
+              "org.freedesktop.StatusNotifierItem-100-1"
+              "org.freedesktop.portal.Desktop"
+              "org.kde.StatusNotifierWatcher"
+            ];
+          };
+          offlineTrayFailed = [ ];
           on = all // {
             devices = [
               "/dev/kvm"
@@ -2895,36 +2918,6 @@ let
             broadcast = [ ];
             versions = { };
           };
-        };
-      };
-    # The tray needs a network, on the default launcher and on another; with the tray off, a launcher needs none
-    testTrayAssertion =
-      let
-        failed = cfg: map (a: a.message) (failedAssertions (nixos (lib.recursiveUpdate enabled cfg)));
-        message =
-          launcher:
-          "agent-sandbox.claude-desktop: ${launcher}features.tray: needs permissions.network.enable. The desktop reads what the tray item shows straight from the app, unfiltered by the D-Bus proxy, so a process in the sandbox could send data out through it. Turn the network on or the tray off";
-      in
-      {
-        expr = {
-          offline = failed {
-            features.tray.enable = true;
-            permissions.network.enable = false;
-          };
-          work = failed {
-            launchers.work = {
-              features.tray.enable = true;
-              permissions.network.enable = false;
-            };
-          };
-          withNetwork = failed { features.tray.enable = true; };
-          off = failed { permissions.network.enable = false; };
-        };
-        expected = {
-          offline = [ (message "") ];
-          work = [ (message "launchers.work.") ];
-          withNetwork = [ ];
-          off = [ ];
         };
       };
     # A feature of the consumer's: its body is definitions of the launcher's permissions options, merged in while it

@@ -282,7 +282,7 @@ except `notifications` and `open-uri`, which are on with the network:
 | `audio` | The PipeWire and PulseAudio sockets, and `/etc/alsa`. The sockets sit in `$XDG_RUNTIME_DIR`, which no bind names, so the module binds them itself and the body is empty | Unmediated: microphone, camera and screen-cast streams included |
 | `gpu` | NVIDIA's `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-modeset` in `permissions.devices`, bound if present; the module adds nixpak's `gpu` itself: `/dev/dri`, the PCI devices in `/sys` and the host's graphics drivers at `/run/opengl-driver`, and fhs.nix the host's `/etc/egl` (NVIDIA's EGL external platforms, linked into `/run/opengl-driver`) | Exposes the ioctl interfaces of the host's GPU drivers: a driver bug is a way out of the sandbox |
 | `cuda` | NVIDIA's `/dev/nvidia-uvm` in `permissions.devices`, bound if present, which CUDA opens at `cuInit`; needs `gpu`, which brings the drivers and the other nodes | Exposes the ioctl interface of NVIDIA's unified memory driver: a driver bug is a way out of the sandbox |
-| `tray` | Two `permissions.bus` entries: the name of the tray item, to own, and the registration with the watcher | Closing the window then hides the app instead of quitting it. Needs `permissions.network.enable` (the exfiltration caveat, below) |
+| `tray` | Two `permissions.bus` entries: the name of the tray item, to own, and the registration with the watcher | Closing the window then hides the app instead of quitting it. The exfiltration caveat, below |
 | `keep-awake` | `permissions.bus."org.freedesktop.PowerManagement"`: `Inhibit` and `UnInhibit` of its Inhibit interface, which the app calls to keep the machine awake while a session works | The cookie caveat, below |
 | `request-send` | The capabilities `request-send` and `request-send-write` in `permissions.commands`, for the origins in its own option, `features.request-send.origins` | Needs the broker |
 
@@ -300,9 +300,9 @@ allowed: they are among the launcher's own rules, next to Settings, and they rea
 posting anything.
 
 The tray has the same caveat through a different path. The desktop asks the tray item of the app what to show, and
-the app answers directly, with no proxy rule in between. The only way to close that path is to drop the tray, so the
-module refuses `features.tray` on a launcher with `permissions.network.enable` off. It does so with an assertion,
-since the tray is off unless turned on.
+the app answers directly, with no proxy rule in between. The only way to close that path is to leave the tray off, as
+it is unless set. Turning it on with `permissions.network.enable` off leaves that way out open, as turning on
+`open-uri` or `notifications` does.
 
 The cookie caveat of `keep-awake`: `UnInhibit` takes a cookie, and PowerDevil (Plasma 6.6) releases any cookie for any
 caller, from one counter shared by all. So a process in the sandbox can drop the holds of other apps (a video player
