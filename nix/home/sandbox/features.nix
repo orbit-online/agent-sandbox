@@ -37,14 +37,14 @@ in
     description = ''
       Features: each bundles entries of `permissions` behind `enable`, with a `description` and a `note` that the
       Permissions window and the sandbox's environment doc (`/etc/claude/environment.md` for Claude Desktop) show
-      while it is on. The module's own: `open-uri`, on unless turned off, and, all off, `kvm`, `audio`, `gpu`, `cuda`,
-      `tray`, `keep-awake` and `request-send`. Add your own by name, with a body in `permissions`, written in the
-      launcher's `permissions` options.
+      while it is on. The module's own: `open-uri`, whose `enable` follows `permissions.network.enable` unless set,
+      and, all off, `kvm`, `audio`, `gpu`, `cuda`, `tray`, `keep-awake` and `request-send`. Add your own by name, with
+      a body in `permissions`, written in the launcher's `permissions` options.
 
       `open-uri` lets the sandbox call OpenURI of the portal on the session bus, which `xdg-open` and the app's links
       go through: the host opens the URI, in its browser for a link. Anything in the sandbox picks that URI, so it is
-      a way to send data out that stays with `permissions.network.enable` off. Turned off, `xdg-open` fails and says
-      why.
+      a way to send data out, which would stay with `permissions.network.enable` off. Hence the default: on with the
+      network, off without, and either way when set. While it is off, `xdg-open` fails and says why.
 
       `gpu` widens the sandbox a lot. It binds `/dev/dri`, primary and render nodes, and where they exist NVIDIA's
       `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-modeset`: the ioctl interfaces of the host's GPU drivers,

@@ -67,7 +67,7 @@ in the init namespaces unless noted.
    object the name's owner exports): Settings and Notification
    on the portal (the app's notifications go through it: libnotify with
    `NOTIFY_FORCE_PORTAL`, the app's own backend patched out), its OpenURI
-   with the feature `open-uri` (on unless the launcher turns it off, D5), with the
+   with the feature `open-uri` (on with the network unless the launcher sets it, D5), with the
    tray `RegisterStatusNotifierItem` and `Properties.Get` on
    `/StatusNotifierWatcher` and one StatusNotifierItem name to own. Not
    `org.freedesktop.Notifications`. A call to an owner's unique name
@@ -714,13 +714,13 @@ A launcher with `permissions.network.enable` off: every sandbox of
 `network.als` has a netkit pair, so N1-N14 say nothing of one without.
 That its netns holds `lo` alone, with no route and no pair on the host, is
 the VM test's (`nix/checks/vm/launch.nix`, "a launcher without a network
-or the open-uri feature"). No model states that such a launcher with
-`open-uri` off too (D5) has no way left to make the host fetch something:
-the ways that remain are outside the models or the user's to give, a host
-command or host socket granted through the broker (`request-send` sends
-HTTP requests on the host), what the portal and the notification server
-do with a notification (2 above), and bus rules of the consumer's own
-(D5's limit).
+or the open-uri feature"). No model states that such a launcher, with
+`open-uri` off as it then is unless set (D5), has no way left to make the
+host fetch something: the ways that remain are outside the models or the
+user's to give, a host command or host socket granted through the broker
+(`request-send` sends HTTP requests on the host), what the portal and the
+notification server do with a notification (2 above), and bus rules of
+the consumer's own (D5's limit).
 
 Also left out: host commands' and host sockets' own code (trusted host
 code the config declares; a host command's description reaches Claude

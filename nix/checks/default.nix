@@ -2732,8 +2732,9 @@ let
         '': port, port-again are the same grant, port {"port":3000,"protocol":"tcp"}, which the broker takes only once''
       ];
     };
-    # The module's features, all off unless turned on but open-uri, which is on unless turned off, and what each adds
-    # while it is on: open-uri the portal's OpenURI, the only rule of the proxy's config that names it, kvm its device,
+    # The module's features, all off unless turned on but open-uri, which follows permissions.network.enable unless
+    # set (on with the network, off without, either way when set), and what each adds while it is on: open-uri the
+    # portal's OpenURI, the only rule of the proxy's config that names it, kvm its device,
     # audio the two sockets and /etc/alsa, gpu nixpak's gpu, the drivers among the store roots, NVIDIA's nodes and
     # /etc/egl, cuda /dev/nvidia-uvm, the tray its bus entries, keep-awake its two calls; and what the Permissions
     # window and environment.md list of them. An entry a feature adds is turned off like any other
@@ -2771,6 +2772,15 @@ let
           openUriOff = of {
             enable = true;
             features.open-uri.enable = false;
+          };
+          offline = of {
+            enable = true;
+            permissions.network.enable = false;
+          };
+          offlineOpenUri = of {
+            enable = true;
+            permissions.network.enable = false;
+            features.open-uri.enable = true;
           };
           on = of {
             enable = true;
@@ -2820,6 +2830,28 @@ let
             sockets = [ "wayland" ];
             bus = [ "org.freedesktop.portal.Desktop" ];
             openUri = [ ];
+          };
+          offline = {
+            on = [ ];
+            devices = [ ];
+            alsa = false;
+            egl = false;
+            gpu = false;
+            drivers = false;
+            sockets = [ "wayland" ];
+            bus = [ "org.freedesktop.portal.Desktop" ];
+            openUri = [ ];
+          };
+          offlineOpenUri = {
+            on = [ "open-uri" ];
+            devices = [ ];
+            alsa = false;
+            egl = false;
+            gpu = false;
+            drivers = false;
+            sockets = [ "wayland" ];
+            bus = [ "org.freedesktop.portal.Desktop" ];
+            inherit openUri;
           };
           on = {
             on = [
@@ -3504,7 +3536,7 @@ in
             grep -qxF -- "$line" "$doc" || { echo "work's environment.md lacks: $line" >&2; exit 1; }
           done
           ! grep -qF -e /srv/project -e /home/alice/.claude "$doc" || { echo "work's environment.md has the default launcher's binds" >&2; exit 1; }
-          # No feature is on for work but the one that is on unless turned off
+          # No feature is on for work but the one that is on with the network
           [[ $(awk '/^## / { on = $0 == "## Features"; next } on && /^- /' "$doc" | grep -oP '^- `\K[^`]+') == open-uri ]] ||
             { echo "work's environment.md lists other features than open-uri" >&2; exit 1; }
           # Every launcher has the stores: the core's, the app's, its own

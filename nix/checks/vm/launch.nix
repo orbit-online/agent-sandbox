@@ -1049,8 +1049,8 @@
       workstation.fail(offline_cmd("test -s /etc/resolv.conf"))
       journal = workstation.succeed("journalctl --namespace=claude-desktop-offline --no-pager")
       assert "step=sandbox" in journal and "No DNS" not in journal, journal
-      # With the open-uri feature off the proxy refuses the portal's OpenURI, by xdg-open, which says so, and by the
-      # call itself; the portal's other rules stay
+      # Without a network the open-uri feature is off unless set, and the proxy refuses the portal's OpenURI, by
+      # xdg-open, which says so, and by the call itself; the portal's other rules stay
       status, out = workstation.execute(offline_cmd("xdg-open https://example.test/from-offline") + " 2>&1")
       assert status != 0 and "AccessDenied" in out and "open-uri feature" in out, f"xdg-open without open-uri: {status} {out}"
       def offline_portal(method, *args):

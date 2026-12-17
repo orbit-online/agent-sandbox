@@ -137,10 +137,10 @@ in
         broadcast = [ "org.freedesktop.portal.Settings.SettingChanged@/org/freedesktop/portal/desktop" ];
       };
     };
-    # On unless turned off, unlike the module's other features: the app's links and sign-in open through it
-    # (xdg-open.sh)
+    # On with the network, unlike the module's other features: the app's links and sign-in open through it
+    # (xdg-open.sh). Off without one, where it would be a way out that stays
     features.open-uri = {
-      enable = lib.mkDefault true;
+      enable = lib.mkDefault config.permissions.network.enable;
       description = "Links open in the browser of the host, through OpenURI of the portal on the session bus";
       note = "A process in the sandbox picks the URI and the host fetches it: a way to send data out, with the network off too.";
       permissions.bus."org.freedesktop.portal.Desktop".call = [
