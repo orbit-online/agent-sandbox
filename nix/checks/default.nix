@@ -2732,13 +2732,12 @@ let
         '': port, port-again are the same grant, port {"port":3000,"protocol":"tcp"}, which the broker takes only once''
       ];
     };
-    # The module's features, all off unless turned on but notifications and open-uri, which follow
-    # permissions.network.enable unless set (on with the network, off without, either way when set), and what each adds
-    # while it is on: notifications the portal's Notification and open-uri its OpenURI, each the only rule of the
-    # proxy's config that names its interface, kvm its device, audio the two sockets and /etc/alsa, gpu nixpak's gpu,
-    # the drivers among the store roots, NVIDIA's nodes and /etc/egl, cuda /dev/nvidia-uvm, the tray its bus entries,
-    # keep-awake its two calls; and what the Permissions window and environment.md list of them. An entry a feature
-    # adds is turned off like any other
+    # The module's features: all off unless turned on, except notifications and open-uri, which follow
+    # permissions.network.enable unless set. What each adds while it is on: notifications the portal's Notification and
+    # open-uri its OpenURI, each the only rule in the proxy config that names its interface; kvm its device, audio the
+    # two sockets and /etc/alsa, gpu nixpak's gpu, the drivers among the store roots, NVIDIA's nodes and /etc/egl, cuda
+    # /dev/nvidia-uvm, the tray its bus entries, keep-awake its two calls. Also what the Permissions window and
+    # environment.md list of them. An entry a feature adds is turned off like any other
     testFeatures =
       let
         of =
@@ -2898,13 +2897,13 @@ let
           };
         };
       };
-    # The tray only with a network, on the default launcher and on another; off, it needs none
+    # The tray needs a network, on the default launcher and on another; with the tray off, a launcher needs none
     testTrayAssertion =
       let
         failed = cfg: map (a: a.message) (failedAssertions (nixos (lib.recursiveUpdate enabled cfg)));
         message =
           launcher:
-          "agent-sandbox.claude-desktop: ${launcher}features.tray: not with permissions.network.enable off: the desktop shows what the tray item of the app gives it, past the D-Bus proxy's rules, a way to send data out that a launcher without a network is not to have";
+          "agent-sandbox.claude-desktop: ${launcher}features.tray: needs permissions.network.enable. The desktop reads what the tray item shows straight from the app, unfiltered by the D-Bus proxy, so a process in the sandbox could send data out through it. Turn the network on or the tray off";
       in
       {
         expr = {
@@ -2982,13 +2981,13 @@ let
           };
         notifications = {
           name = "notifications";
-          description = "Notifications on the desktop of the host, through Notification of the portal on the session bus";
-          note = "A process in the sandbox picks what a notification holds, and the notification server of the host may fetch what that names: a way to send data out, with the network off too.";
+          description = "Notifications on the host desktop, through the notification portal on the session bus";
+          note = "A process in the sandbox chooses what a notification contains, and the host notification server may fetch what it refers to. That is a way to send data out, even with the network off.";
         };
         openUri = {
           name = "open-uri";
-          description = "Links open in the browser of the host, through OpenURI of the portal on the session bus";
-          note = "A process in the sandbox picks the URI and the host fetches it: a way to send data out, with the network off too.";
+          description = "Links open in the host browser, through the OpenURI portal on the session bus";
+          note = "A process in the sandbox chooses the URI, and the host fetches it. That is a way to send data out, even with the network off.";
         };
         none = {
           features = [
@@ -3355,8 +3354,8 @@ in
             '- `/dev/nvidia0` (dev, if present)' \
             '- `gpu`: /dev/dri and the host'"'"'s graphics drivers, and NVIDIA'"'"'s device nodes where they exist. Exposes the ioctl interfaces of the host'"'"'s GPU drivers: a driver bug is a way out of the sandbox.' \
             '- `kvm`: /dev/kvm, for VMs and NixOS tests in the sandbox. Exposes the KVM interface of the host kernel: a KVM bug is a way out of the sandbox.' \
-            '- `notifications`: Notifications on the desktop of the host, through Notification of the portal on the session bus. A process in the sandbox picks what a notification holds, and the notification server of the host may fetch what that names: a way to send data out, with the network off too.' \
-            '- `open-uri`: Links open in the browser of the host, through OpenURI of the portal on the session bus. A process in the sandbox picks the URI and the host fetches it: a way to send data out, with the network off too.' \
+            '- `notifications`: Notifications on the host desktop, through the notification portal on the session bus. A process in the sandbox chooses what a notification contains, and the host notification server may fetch what it refers to. That is a way to send data out, even with the network off.' \
+            '- `open-uri`: Links open in the host browser, through the OpenURI portal on the session bus. A process in the sandbox chooses the URI, and the host fetches it. That is a way to send data out, even with the network off.' \
             '`/srv/bin`, then the packages'; do
             grep -qxF -- "$line" "$doc" || { echo "environment.md lacks: $line" >&2; exit 1; }
           done
@@ -3545,7 +3544,7 @@ in
             grep -qxF -- "$line" "$doc" || { echo "work's environment.md lacks: $line" >&2; exit 1; }
           done
           ! grep -qF -e /srv/project -e /home/alice/.claude "$doc" || { echo "work's environment.md has the default launcher's binds" >&2; exit 1; }
-          # No feature is on for work but the two that are on with the network
+          # On work, only the two features that are on with the network
           [[ $(awk '/^## / { on = $0 == "## Features"; next } on && /^- /' "$doc" | grep -oP '^- `\K[^`]+' | paste -sd' ') == "notifications open-uri" ]] ||
             { echo "work's environment.md lists other features than notifications and open-uri" >&2; exit 1; }
           # Every launcher has the stores: the core's, the app's, its own

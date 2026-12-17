@@ -64,12 +64,12 @@ in the init namespaces unless noted.
    xdg-dbus-proxy, in a plain bwrap, its rules from the JSON config of
    the module; filters the session bus
    for the sandbox, by call rules only (no `talk`, which reaches every
-   object the name's owner exports): Settings on the portal, its
-   Notification with the feature `notifications` (the app's notifications
-   go through it: libnotify with `NOTIFY_FORCE_PORTAL`, the app's own
-   backend patched out) and its OpenURI with the feature `open-uri` (both
-   on with the network unless the launcher sets them, D5), with the
-   tray `RegisterStatusNotifierItem` and `Properties.Get` on
+   object the name's owner exports): Settings on the portal;
+   Notification on the portal with the `notifications` feature (the app's
+   notifications go through it: libnotify with `NOTIFY_FORCE_PORTAL`, the
+   app's own backend patched out); OpenURI on the portal with the
+   `open-uri` feature (both features are on with the network unless the
+   launcher sets them, D5); with the tray `RegisterStatusNotifierItem` and `Properties.Get` on
    `/StatusNotifierWatcher` and one StatusNotifierItem name to own. Not
    `org.freedesktop.Notifications`. A call to an owner's unique name
    is checked against the rules of every name it holds. Its rules are
@@ -522,24 +522,25 @@ reply, asked or forged.
   clients were closed. Live rule sets aren't built
   (`docs/permissions.md`, D-Bus).
 - D4. No eavesdropping: no client gets a call addressed to another.
-- D5. A method no rule lists reaches no one: while no name's rules list a
-  method, no client's call of it reaches a party, by a name or by a unique
-  name, whoever owns which name over time. It is D1 stated for one method,
-  for the switches on the portal's OpenURI and Notification: the features
-  `open-uri` and `notifications` (`nix/home/sandbox/dbus.nix`) each hold
-  the only rule of the module that lists theirs, so with `open-uri` off the
-  sandbox has no call by which the host opens, and fetches, a URI it
-  picks, and with `notifications` off none that hands the notification
-  server of the host content to show (`testFeatures` checks that the
-  proxy's config then names neither interface anywhere; `vm-launch` that
-  the calls are refused). The model needs nothing more for the second
-  switch: a rule for every member of an interface is a rule for each
-  method, and D5 holds for any method. `Properties.Get` and `GetAll` on
-  the portal's object are methods of their own, listed either way. Its
-  limit, a check that fails on purpose (`D5oneNameOnly`): the method has
-  to be gone from the rules of every name its target owns, so a rule of
-  the consumer's own that lists it, or lets every call through, under a
-  name the portal's process holds opens it again.
+- D5. A method no rule lists reaches no one. While the rules of no name
+  list a method, no call of it by any client reaches a party, by a
+  well-known or a unique name, however name ownership changes over time.
+  This is D1 for a single method, and it covers the switches on the
+  portal's OpenURI and Notification. The features `open-uri` and
+  `notifications` (`nix/home/sandbox/dbus.nix`) each hold the only rule of
+  the module that lists their method. So with `open-uri` off, the sandbox
+  has no call that makes the host open, and fetch, a URI of its choosing.
+  With `notifications` off, it has no call that hands the host
+  notification server content to show. `testFeatures` checks that the
+  proxy config then names neither interface anywhere, and `vm-launch`
+  that the calls are refused. The second switch needs nothing more in the
+  model: a rule for every member of an interface is a rule for each of
+  its methods, and D5 holds for any method. `Properties.Get` and `GetAll`
+  on the portal object are separate methods, listed either way. D5 has a
+  limit, shown by a check that fails on purpose (`D5oneNameOnly`): the
+  method has to be gone from the rules of every name its target owns. A
+  rule of the consumer's own that lists it, or lets every call through,
+  under a name the portal process holds, opens it again.
 
 ### Network (`network.als`)
 
@@ -717,21 +718,21 @@ To confirm (plan Open 2):
 3. A compromised host user, host Claude Code included: it owns U1 and
    everything below it by the owner rule.
 
-A launcher with `permissions.network.enable` off: every sandbox of
-`network.als` has a netkit pair, so N1-N14 say nothing of one without.
-That its netns holds `lo` alone, with no route and no pair on the host, is
-the VM test's (`nix/checks/vm/launch.nix`, "a launcher without a network,
-the open-uri or the notifications feature"). No model states that such a launcher, with
-`open-uri` and `notifications` off as they then are unless set (D5), has
-no way left to make the host fetch something: the ways that remain are
-outside the models or the user's to give, a host command or host socket
-granted through the broker (`request-send` sends HTTP requests on the
-host), and bus rules of the consumer's own (D5's limit). The tray is no
-call of the sandbox's that a rule could refuse: the desktop calls the
-tray item and the app replies, which D2 lets through as the reply to a
-call that awaits one, and the models say nothing of what a reply holds.
-The module refuses `features.tray` on such a launcher instead
-(`testTrayAssertion`).
+A launcher with `permissions.network.enable` off: every sandbox in
+`network.als` has a netkit pair, so N1-N14 say nothing about one without.
+The VM test checks that its netns holds `lo` alone, with no route and no
+pair on the host (`nix/checks/vm/launch.nix`, "a launcher without a
+network or the open-uri and notifications features"). No model states
+that such a launcher, with `open-uri` and `notifications` off as they then
+are unless set (D5), has no way left to make the host fetch something.
+The ways that remain are outside the models or are the user's to give: a
+host command or host socket granted through the broker (`request-send`
+sends HTTP requests on the host), and bus rules of the consumer's own
+(the limit of D5). The tray is no call by the sandbox that a rule could
+refuse. The desktop calls the tray item and the app replies, which D2
+lets through as the reply to a call that awaits one, and the models say
+nothing about what a reply contains. So the module refuses
+`features.tray` on such a launcher instead (`testTrayAssertion`).
 
 Also left out: host commands' and host sockets' own code (trusted host
 code the config declares; a host command's description reaches Claude

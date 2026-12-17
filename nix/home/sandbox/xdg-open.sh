@@ -7,6 +7,6 @@ status=0
   --method org.freedesktop.portal.OpenURI.OpenURI "" "$1" "@a{sv} {}" 2>&1 >&3); } 3>&1 || status=$?
 [[ -z $err ]] || printf '%s\n' "$err" >&2
 if [[ $err == *org.freedesktop.DBus.Error.AccessDenied* ]]; then
-  echo "xdg-open: the D-Bus proxy of the sandbox refused OpenURI of the portal, which the open-uri feature of the launcher lets through: nothing opens on the host" >&2
+  echo "xdg-open: the D-Bus proxy of the sandbox refused the OpenURI call to the portal, so nothing opened on the host. The open-uri feature of the launcher allows the call." >&2
 fi
 exit "$status"

@@ -84,13 +84,13 @@ run D4premise {
     some Registered - Closed - c and n.owner in Peer and call[Guard, c, s, n, m] and m in allowed[c, n]
 } for 3 but 2 Client, 1 Peer, 2 Name, 1 Method, 2 Serial, 1..6 steps expect 1
 
-// D5. A method no rule lists reaches no one: with no name's rules
-// listing m, no client's call of m reaches a party, by a name or by a
-// unique name, whoever owns which name over time (Verdict). m stands for
-// the portal's OpenURI with the feature open-uri off
-// (nix/home/sandbox/dbus.nix: the feature's body holds the only rule that
-// lists it), the call by which the host opens, and fetches, a URI the
-// sandbox picks.
+// D5. A method no rule lists reaches no one: while the rules of no name
+// list m, no call of m by any client reaches a party, by a well-known or
+// a unique name, however name ownership changes (Verdict). m stands for
+// the portal's OpenURI with the open-uri feature off: the body of that
+// feature holds the only rule that lists it (nix/home/sandbox/dbus.nix).
+// It is the call that makes the host open, and fetch, a URI the sandbox
+// chooses.
 assert D5unlisted {
   all m: Method | system[Guard] and no Rules.calls.m implies always no Client.reached[m]
 }
@@ -102,20 +102,21 @@ assert D5revertVerdict {
 }
 check D5revertVerdict for 3 but 2 Client, 1 Peer, 2 Name, 2 Method, 2 Serial, 1..6 steps expect 1
 
-// D5's limit: it takes every name's rules. A method gone from the rules
-// of one name still reaches that name's owner while the rules of another
-// name it owns list it, by its unique name or by the other name (the
-// proxy holds a unique name to the rules of every name it owned). So the
-// switch closes OpenURI only while no rule of the launcher's own lists it
-// under a name the portal's process holds.
+// The limit of D5: the method has to be gone from the rules of every
+// name. A method missing from the rules of one name still reaches the
+// owner of that name while the rules of another name it owns list it, by
+// its unique name or by the other name (the proxy holds a unique name to
+// the rules of every name it owned). So the switch closes OpenURI only
+// while no rule of the launcher's own lists it under a name the portal
+// process holds.
 assert D5oneNameOnly {
   all n: Name, m: Method |
     system[Guard] and m not in n.(Rules.calls) implies always no n.owner & Client.reached[m]
 }
 check D5oneNameOnly for 3 but 2 Client, 1 Peer, 2 Name, 2 Method, 2 Serial, 1..6 steps expect 1
 
-// D5's premise: a method the rules list reaches its name's owner, beside
-// one they don't list.
+// The premise of D5: a method the rules list reaches the owner of its
+// name, while another method goes unlisted.
 run D5premise {
   system[Guard]
   some m: Method | no Rules.calls.m

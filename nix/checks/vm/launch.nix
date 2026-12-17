@@ -1025,7 +1025,7 @@
       got, fields = hook_status("/tmp/hook-stop-1000-claude-desktop")
       assert "args=stop 1000 claude-desktop" in got and fields["CapEff"] == ["0000000000000000"], got
 
-  with subtest("a launcher without a network, the open-uri or the notifications feature: lo alone, no routes, no netkit pair, no DNS, no link opened or notification posted on the host"):
+  with subtest("a launcher without a network or the open-uri and notifications features: lo alone, no routes, no netkit pair, no DNS, no link opened or notification posted on the host"):
       launch("claude-desktop-offline", "/home/alice/.local/share/claude-desktop-offline/home")
       def offline_cmd(cmd):
           return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-offline --exec {cmd}")
@@ -1049,9 +1049,9 @@
       workstation.fail(offline_cmd("test -s /etc/resolv.conf"))
       journal = workstation.succeed("journalctl --namespace=claude-desktop-offline --no-pager")
       assert "step=sandbox" in journal and "No DNS" not in journal, journal
-      # Without a network the open-uri and notifications features are off unless set, and the proxy refuses the
-      # portal's OpenURI, by xdg-open, which says so, and by the call itself, and its AddNotification; the portal's
-      # other rules stay
+      # Without a network, the open-uri and notifications features are off unless set. The proxy then refuses the
+      # portal's OpenURI, through xdg-open (which says so) and as a direct call, and its AddNotification. The other
+      # rules of the portal stay
       status, out = workstation.execute(offline_cmd("xdg-open https://example.test/from-offline") + " 2>&1")
       assert status != 0 and "AccessDenied" in out and "open-uri feature" in out, f"xdg-open without open-uri: {status} {out}"
       def offline_portal(method, *args):

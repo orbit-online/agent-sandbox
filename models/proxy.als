@@ -62,8 +62,8 @@ sig Client extends Party {
   var asked: Party -> Serial,
   // Who the proxy saw owning which name (judge/names.go)
   var known: Party -> Name,
-  // Ghosts: the calls let through awaiting a reply, all of them, and
-  // the methods of its calls that reached a party
+  // Ghosts: the calls let through awaiting a reply, all of them; and for
+  // each method it called, the parties the call reached
   var awaiting: Serial -> Dest,
   var reached: Method -> Party
 }

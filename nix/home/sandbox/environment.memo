@@ -187,19 +187,20 @@ filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox
 -- dbus-proxy/instructions --
 Session D-Bus goes through a filtering proxy on the host (the module's
 `dbus-proxy`, started by nixpak in place of xdg-dbus-proxy), which lets
-through calls only: Settings on the portal, its Notification with the
-feature `notifications`, its OpenURI with the feature `open-uri`, and with
-the tray the StatusNotifierWatcher's registration. Of their broadcasts,
-only the portal's `SettingChanged` gets in. A launcher has `notifications`
-and `open-uri` among its features with a network and not without one,
-unless the user set them. Notifications go through the portal
-(`NOTIFY_FORCE_PORTAL=1` for libnotify, `notify-send`) while `notifications`
-is on; without it the proxy refuses them. The notification server itself
-(`org.freedesktop.Notifications`) and anything else the desktop's processes
-export are out of reach either way. Links open in the host browser via
-OpenURI (`xdg-open`) while `open-uri` is on. Without it the proxy refuses
-the call, `xdg-open` fails saying so, and nothing in the sandbox opens a
-link on the host. The proxy answers the portal's
+through calls only: Settings on the portal, Notification on the portal
+with the `notifications` feature, OpenURI on the portal with the
+`open-uri` feature, and the StatusNotifierWatcher registration with the
+tray. Of their broadcasts, only the portal's `SettingChanged` gets in.
+The `notifications` and `open-uri` features are on by default for a
+launcher with a network and off for one without; the user can set them
+otherwise. While `notifications` is on, notifications go through the
+portal (`NOTIFY_FORCE_PORTAL=1` for libnotify, `notify-send`); while it
+is off, the proxy refuses them. Either way, the notification server
+itself (`org.freedesktop.Notifications`) and anything else the desktop's
+processes export are out of reach. While `open-uri` is on, links open in
+the host browser via OpenURI (`xdg-open`). While it is off, the proxy
+refuses the call, `xdg-open` fails with a message saying so, and nothing
+in the sandbox can open a link on the host. The proxy answers the portal's
 FileChooser version itself (1), so the app's file dialogs are its own GTK
 chooser, which sees the sandbox's files only. There is no system bus.
 Processes running as a subuid can't connect to the session bus.

@@ -89,7 +89,7 @@ in
           };
         }
       );
-      defaultText = lib.literalMD "the portal's Settings, and its FileChooser's version as 1; the features that are on add theirs, `notifications` the portal's Notification, `open-uri` its OpenURI, `tray` the tray's registration and the tray item's name";
+      defaultText = lib.literalMD "the portal's Settings and its FileChooser version (1). Each feature that is on adds its own: `notifications` the portal's Notification, `open-uri` its OpenURI, `tray` the tray registration and the name of the tray item";
       description = ''
         What the app reaches on the session bus through the D-Bus proxy (`dbus-proxy --help`), by well-known name,
         exact: a policy, call and broadcast rules, versions, or more of them. Any rule or version also makes the name
@@ -122,7 +122,7 @@ in
       "org.freedesktop.portal.Desktop" = {
         call = [
           "org.freedesktop.portal.Settings.*@/org/freedesktop/portal/desktop"
-          # libnotify with NOTIFY_FORCE_PORTAL (the notifications feature): its GDBusProxy loads the interface's
+          # The notifications feature: with NOTIFY_FORCE_PORTAL, the GDBusProxy of libnotify loads the interface
           # version with GetAll
           "org.freedesktop.DBus.Properties.GetAll@/org/freedesktop/portal/desktop"
           # Chromium >= 153 reads Settings' color-scheme only once Get of FileChooser's version succeeds; without it,
@@ -137,21 +137,21 @@ in
         broadcast = [ "org.freedesktop.portal.Settings.SettingChanged@/org/freedesktop/portal/desktop" ];
       };
     };
-    # notifications and open-uri are on with the network, unlike the module's other features: the app notifies
-    # through the one and opens its links and sign-in through the other (xdg-open.sh). Off without a network, where
-    # each would be a way out that stays
+    # Unlike the other features of the module, notifications and open-uri are on by default with the network: the app
+    # posts its notifications through the first, and opens links and its sign-in through the second (xdg-open.sh).
+    # Without a network they default to off, because each would still be a way to send data out
     features.notifications = {
       enable = lib.mkDefault config.permissions.network.enable;
-      description = "Notifications on the desktop of the host, through Notification of the portal on the session bus";
-      note = "A process in the sandbox picks what a notification holds, and the notification server of the host may fetch what that names: a way to send data out, with the network off too.";
+      description = "Notifications on the host desktop, through the notification portal on the session bus";
+      note = "A process in the sandbox chooses what a notification contains, and the host notification server may fetch what it refers to. That is a way to send data out, even with the network off.";
       permissions.bus."org.freedesktop.portal.Desktop".call = [
         "org.freedesktop.portal.Notification.*@/org/freedesktop/portal/desktop"
       ];
     };
     features.open-uri = {
       enable = lib.mkDefault config.permissions.network.enable;
-      description = "Links open in the browser of the host, through OpenURI of the portal on the session bus";
-      note = "A process in the sandbox picks the URI and the host fetches it: a way to send data out, with the network off too.";
+      description = "Links open in the host browser, through the OpenURI portal on the session bus";
+      note = "A process in the sandbox chooses the URI, and the host fetches it. That is a way to send data out, even with the network off.";
       permissions.bus."org.freedesktop.portal.Desktop".call = [
         "org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop"
       ];
@@ -174,9 +174,8 @@ in
     build.nixpak = [ { dbus.args = dbusArgs; } ];
     build.assertions = [
       {
-        # The desktop reads the tray item's texts from the app itself, where no rule of the proxy's is in between
         assertion = !config.features.tray.enable || config.permissions.network.enable;
-        message = "${ids.opt}features.tray: not with permissions.network.enable off: the desktop shows what the tray item of the app gives it, past the D-Bus proxy's rules, a way to send data out that a launcher without a network is not to have";
+        message = "${ids.opt}features.tray: needs permissions.network.enable. The desktop reads what the tray item shows straight from the app, unfiltered by the D-Bus proxy, so a process in the sandbox could send data out through it. Turn the network on or the tray off";
       }
       {
         assertion =

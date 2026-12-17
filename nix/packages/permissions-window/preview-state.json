@@ -148,13 +148,13 @@
       },
       {
         "name": "notifications",
-        "description": "Notifications on the desktop of the host, through Notification of the portal on the session bus",
-        "note": "A process in the sandbox picks what a notification holds, and the notification server of the host may fetch what that names: a way to send data out, with the network off too."
+        "description": "Notifications on the host desktop, through the notification portal on the session bus",
+        "note": "A process in the sandbox chooses what a notification contains, and the host notification server may fetch what it refers to. That is a way to send data out, even with the network off."
       },
       {
         "name": "open-uri",
-        "description": "Links open in the browser of the host, through OpenURI of the portal on the session bus",
-        "note": "A process in the sandbox picks the URI and the host fetches it: a way to send data out, with the network off too."
+        "description": "Links open in the host browser, through the OpenURI portal on the session bus",
+        "note": "A process in the sandbox chooses the URI, and the host fetches it. That is a way to send data out, even with the network off."
       }
     ],
     "binds": [
