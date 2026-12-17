@@ -994,7 +994,9 @@
       assert status != 0 and "runs 16 sandboxes already" in out, out
       workstation.succeed("rmdir /run/sandbox-uplink/1001-n*")
       workstation.wait_until_fails("ip link show sbx-rt-0rphan00", timeout=60)
-      assert "Deleting a primary without pins" in workstation.succeed("journalctl -u sandbox-uplink --no-pager -o cat")
+      uplink_log = workstation.succeed("journalctl -u sandbox-uplink --no-pager -o cat")
+      assert "Deleting a primary without pins" in uplink_log, uplink_log + workstation.execute(
+          "sleep 2; journalctl --no-pager -o verbose -g 'Deleting a primary without pins'")[1]
       status, out = as_bob(f"{netkit} up --name=claude-desktop {bob_ns}")
       assert status == 0, out
       workstation.succeed(f"nsenter -t {bob_ns} -n ip -d link show eth0 | grep -q netkit", "test -d /run/sandbox-uplink/1001-claude-desktop")
