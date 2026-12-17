@@ -268,12 +268,28 @@ Code's managed memory once your own instructions load the memos.
 
 ## MCP servers
 
-The app gets the sandbox's own two (`filesystem` for the binds with `mcp`, an option of a bind Claude Desktop adds, and
-`claude-code`) and Home Manager's
-[`programs.mcp.servers`](https://nix-community.github.io/home-manager/options.xhtml#opt-programs.mcp.servers)
-when `programs.mcp.enable` is on, in every launcher. They run inside the
-sandbox, so what a server needs from the host (a socket directory, its config
-file) goes in `permissions.binds` or `files`. Only local servers (`command`) work.
+Each launcher has `mcpServers.<name>`, with the fields of an entry of Home Manager's
+[`programs.mcp.servers`](https://nix-community.github.io/home-manager/options.xhtml#opt-programs.mcp.servers).
+It starts with `programs.mcp.servers` when `programs.mcp.enable` is on, and
+with the sandbox's own servers: `permissions` with `permissions.broker.enable`,
+and in Claude Desktop `filesystem` (the binds with `mcp`, an option of a bind
+Claude Desktop adds) and `claude-code`. A launcher changes any field of any of
+them, and `enabled = false` leaves a server out:
+
+```nix
+agent-sandbox.claude-desktop.launchers.offline.mcpServers = {
+  github.enabled = false;
+  notes.args = [ "--read-only" ];
+};
+```
+
+A field set on the launcher replaces the one it would get; the others stay.
+The app gets the servers as Home Manager's own clients do, those switched
+off left out and `env` files read by a wrapper at the start. They run inside
+the sandbox, so what a server needs from the host (a socket directory, its
+config file) goes in `permissions.binds` or `files`. Only local servers
+(`command`) work: a remote one has to be switched off, and an entry without a
+command, such as a misspelled name, fails the evaluation.
 
 ### Notices
 

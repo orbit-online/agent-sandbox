@@ -65,12 +65,13 @@ in
     # Arguments the launcher puts ahead of the caller's on every start and re-entry of the app (Claude Desktop:
     # --password-store=basic, Chromium's)
     appArgs = list types.str;
-    # Local MCP servers, by name, each a command, its args and env: the features' (the permissions broker's `permissions`
-    # server) and the app's own. Every app hands them to the agents it runs, in whatever form they take them (Claude
-    # Desktop: mcp.nix, its config's mcpServers); an app that doesn't leaves the broker's tools out of reach
-    mcpServers = internal (types.attrsOf (pkgs.formats.json { }).type) // {
-      default = { };
-    };
+    # The names of the sandbox's own MCP servers, which the features (the permissions broker's `permissions`) and the
+    # app define in mcpServers: mcp.nix fills none of them from programs.mcp.servers
+    reservedMcpServerNames = list types.str;
+    # Set by mcp.nix: the launcher's mcpServers as the app gets them. Every app hands them to the agents it runs, in
+    # whatever form they take them (Claude Desktop: its config's mcpServers); an app that doesn't leaves the broker's
+    # tools out of reach
+    mcpServers = internal (types.attrsOf (pkgs.formats.json { }).type);
     # Units of the sandbox's systemd --user (fhs.nix, app-pid.sh) by file name, each its text; a timer or path unit is
     # wanted by timers.target or paths.target
     userUnits = internal (types.attrsOf types.lines) // {

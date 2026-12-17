@@ -14,16 +14,4 @@ import ../sandbox { inherit inputs; } {
     ./app.nix
     ./mcp.nix
   ];
-  # Home Manager's MCP servers, which every launcher's app gets (mcp.nix): local ones, beside the sandbox's own
-  assertions =
-    { lib, sl, ... }:
-    lib.mapAttrsToList (name: s: {
-      assertion =
-        s.command or null != null
-        && !lib.elem name [
-          "filesystem"
-          "claude-code"
-        ];
-      message = "agent-sandbox.claude-desktop: programs.mcp.servers.${name} must be a local server (command) and not named filesystem or claude-code, which are the sandbox's own";
-    }) sl.hmMcpServers;
 }

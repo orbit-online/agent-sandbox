@@ -116,7 +116,7 @@ in
       want.setdefault("features", {}).setdefault("dictation", {})["enabled"] = False
       assert config == want, config
       servers = json.loads(files[".claude.json"])["mcpServers"]
-      assert servers == json.loads(${builtins.toJSON (builtins.toJSON paseo.mcpServers)}), servers
+      assert servers == json.loads(${builtins.toJSON (builtins.toJSON paseo.build.mcpServers)}), servers
       assert list(servers) == ["permissions"], servers
       for f in files:
           mode = workstation.succeed(f"stat -c '%a %U' {paseo_home}/{f}").strip()

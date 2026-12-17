@@ -19,12 +19,4 @@ import ../sandbox { inherit inputs; } {
     ./plugins.nix
     ./settings.nix
   ];
-  # Home Manager's MCP servers, which every launcher's agents get (agents.nix): local ones, as Codex gets their
-  # command, args and env alone, and not named paseo, the server Paseo hands every agent itself
-  assertions =
-    { lib, sl, ... }:
-    lib.mapAttrsToList (name: s: {
-      assertion = s.command or null != null && name != "paseo";
-      message = "agent-sandbox.paseo: programs.mcp.servers.${name} must be a local server (command) and not named paseo, which is the server Paseo gives its agents";
-    }) sl.hmMcpServers;
 }

@@ -42,8 +42,6 @@
 #   environment      the app's memo store, its part of what the agent knows (environment-render.sh)
 #   modules          the app's launcher modules: they set build.app, the app in its FHS env (fhs.nix, build.fhsEnvArgs),
 #                    which prints sl.readyLine on stdout once its first window shows
-#   assertions       optional, a function of { lib, sl, config } to assertions on the app's Home Manager config beside
-#                    its launchers' (config: Home Manager's)
 
 { inputs }:
 app:
@@ -67,10 +65,12 @@ let
       app
       ;
     hm = config;
+    hmOptions = options;
   };
   launcherModules = [
     ./build.nix
     ./options.nix
+    ./mcp.nix
     ./core.nix
     ./fhs.nix
     ./environment.nix
@@ -165,7 +165,15 @@ in
           message = "agent-sandbox.${app.name}: the gpu feature uses the host's graphics drivers, but hardware.graphics.enable is off on this machine. Enable it there if this is a desktop; the module doesn't, so it never pulls a graphics stack onto a server.";
         }
       ]
-      ++ (app.assertions or (_: [ ])) { inherit lib sl config; }
+      # mcp.nix leaves the reserved names out of what it fills from programs.mcp.servers
+      ++ lib.mapAttrsToList (name: _: {
+        assertion = !lib.any (l: lib.elem name l.build.reservedMcpServerNames) launchers;
+        message = "agent-sandbox.${app.name}: programs.mcp.servers.${name} has the name of one of the sandbox's own MCP servers; rename it";
+      }) (
+        lib.optionalAttrs config.programs.mcp.enable (
+          lib.filterAttrs (_: s: lib.hm.mcp.resolveEnabled s != false) config.programs.mcp.servers
+        )
+      )
       ++ lib.concatMap (l: l.build.assertions) launchers;
       home.packages = map (l: l.build.package) launchers;
       # Each launcher's slice weighted between app.slice and session.slice (100) and background.slice (30), so a busy

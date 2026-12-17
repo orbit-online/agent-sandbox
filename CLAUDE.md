@@ -9,8 +9,8 @@ and Paseo.
 
 - `nix/home/sandbox/`: the core, every app's Home Manager module (`default.nix`, with a diagram of the sandbox's
   namespaces at the top), a function `{ inputs }: app: <module>` of the app's descriptor (its fields at the top of
-  `default.nix`: `name`, `appId`, `displayName`, `agent`, `description`, `environmentPath`, `environment`, `modules`,
-  `assertions`) to the module `agent-sandbox.<app>`. Nothing in it names an app but examples. Its options configure
+  `default.nix`: `name`, `appId`, `displayName`, `agent`, `description`, `environmentPath`, `environment` and
+  `modules`) to the module `agent-sandbox.<app>`. Nothing in it names an app but examples. Its options configure
   the default launcher; `launchers.<name>` adds sandboxes next to it with the same
   options, each starting from the module's defaults alone, with its
   own state dir, app ID, addresses and name. A sandbox's name, `<app>[-<launcher>]` (`sl.sandboxOf`, `ids.sandbox`),
@@ -25,8 +25,8 @@ and Paseo.
   internal `build` options
   (`build.nix`: store roots, nixpak config, FHS bwrap arguments, the launcher's JSON config (`cmd/launcher`), the
   `.desktop` actions, assertions, and what the app fills: `app`, its FHS env built with `fhsEnvArgs`, `pathPackages`,
-  `homeDirs`, the state script's `stateHome`, `stateVars` and `stateInputs`, and `mcpServers`, the features' MCP
-  servers the app gives its agent, `appArgs`, ahead of the caller's on every start, `desktop`, the keys of the
+  `homeDirs`, the state script's `stateHome`, `stateVars` and `stateInputs`, `reservedMcpServerNames`, the names of the
+  features' and the app's own MCP servers, `appArgs`, ahead of the caller's on every start, `desktop`, the keys of the
   `.desktop` file the core writes for each launcher (never upstream's; nothing of nixpak's own launcher lands on PATH),
   `wrapperPrelude`, bash the launcher's wrapper runs ahead of the launcher, which may rewrite its arguments,
   `environmentBind`, how the environment doc lists a bind, and `coreBinds`, the core's own; `build.environment` gives
@@ -38,7 +38,12 @@ and Paseo.
   options (`docs/permissions.md`, The options of a launcher), each an attrset where an entry may need overriding:
   from the start `binds` and `devices` (`options.nix`), `bus` (`dbus.nix`) and `network` (`network.nix`), on request
   `commands`, `sockets`, `folders` and `grants` with `broker.enable` (`permissions.nix`). The modules:
-  `options.nix` (the general options), `core.nix` (nixpak's config, the binds every
+  `options.nix` (the general options), `mcp.nix` (`mcpServers.<name>` of the type of Home Manager's
+  `programs.mcp.servers.<name>`, where the modules that run the sandbox's own servers (`permissions-broker.nix`, an
+  app's) define them field by field at `mkDefault`, and `mcp.nix` fills in `programs.mcp.servers` the same way, all
+  but the names of those servers, `build.reservedMcpServerNames`, which `default.nix` keeps out of
+  `programs.mcp.servers`; their transform as Home Manager's clients get it, without the switched-off ones, in `build.mcpServers`, which the app hands its agents; the
+  assertion on an entry without a command), `core.nix` (nixpak's config, the binds every
   launcher starts with, the confined state script), `fhs.nix` (what the core adds to the app's FHS env: `/etc`,
   `/run/current-system/sw`, the store again at `/nix-root` as a chroot store's root, without the tmpfs buildFHSEnv puts on
   `etc/` of its glibc), `environment.nix` (the environment doc at the app's `environmentPath`, and memo), `network.nix`,
@@ -112,8 +117,7 @@ and Paseo.
   manager's chunk and required from main, `app.relaunch` exiting with `lib.nix`'s `relaunchStatus` at the quit event, starting nothing), the FHS override through the core's `fhsEnvArgs`, the default launcher's `~/.claude` and
   `~/.config/Claude` binds, `claude_desktop_config.json` merged at each launch, `claude.sh` on PATH, the default launcher handling `claude://` and
   the new-agent link `agent://new?q=PROMPT`, which its `wrapperPrelude` makes `claude://code/new?q=PROMPT`, the splash's
-  agent logo), `mcp.nix` (the app's local MCP servers: `filesystem`, `claude-code`, the features' and Home Manager's
-  `programs.mcp.servers`), and its memo store, `environment.memo`, beside the core's.
+  agent logo), `mcp.nix` (its own MCP servers in `mcpServers`: `filesystem`, `claude-code`), and its memo store, `environment.memo`, beside the core's.
 - `nix/home/paseo/`: Paseo (`packages.paseo-desktop`), the other app: `default.nix` (its descriptor, which
   `homeModules.paseo` imports, making `agent-sandbox.paseo`; app ID `sh.paseo.Paseo`, the broker's agent "Paseo"),
   `app.nix` (its `package`, the app root it runs from, `package.json` with the package's version and the launcher's
@@ -129,7 +133,7 @@ and Paseo.
   agent logo), `agents.nix` (what the agents Paseo runs get: `/etc/claude-code/CLAUDE.md`, Claude Code's managed
   memory file, importing the doc at `environmentPath`, `/etc/claude/environment.md`, unless
   `claudeCode.environmentImport` is off; `/etc/codex/config.toml`, Codex's
-  system config, a layer below the user's, with `build.mcpServers` and `programs.mcp.servers` as `mcp_servers` and the
+  system config, a layer below the user's, with `build.mcpServers` as `mcp_servers` and the
   doc inlined as `developer_instructions`; the servers for `~/.claude.json`), `home.sh` (their part of the state
   script's `home` step, each file through `merge`: `~/.paseo/config.json` from Paseo's defaults for a fresh home,
   `config-defaults.json`, with dictation off where unset, also in a `~/.paseo` bound read-write; `~/.claude.json`'s
@@ -623,11 +627,13 @@ modules and a user alice (the `home-manager` input exists only for it).
   launcher's initial settings as their file has them, among its store roots, work's empty;
   `testPaseoInitialSettingsAssertions`: `daemon.auth` and `plugins` refused, on the default launcher and work; `testPaseoMcp`: the agents' servers, the managed memory file and
   Codex's system config; `testPaseoAssertions`: a remote MCP
-  server or one named `paseo`, app arguments, `APPIMAGE` and `PASEO_DESKTOP_WINDOW_CONTROLS` refused), the per-launcher netns assertion, the tray feature on two launchers at once,
+  server or one named `paseo` on each launcher, app arguments, `APPIMAGE` and `PASEO_DESKTOP_WINDOW_CONTROLS` refused), the per-launcher netns assertion, the tray feature on two launchers at once,
   a launcher's MCP roots without `~/.claude`, and `programs.mcp.servers` in
   every launcher's MCP servers (disabled ones out, env files wrapped, none
-  without `programs.mcp.enable`, the assertion on remote servers and the
-  sandbox's names), the `permissions` MCP server only with
+  without `programs.mcp.enable`; `testMcpServersOverride`: a server of `programs.mcp.servers` and one of the sandbox's
+  off on work, a field of each changed, the default launcher as filled; `testMcpServersAssertion`: a remote server
+  unless off, an entry without a command, a misspelled name among them, and `programs.mcp.servers` with the names of
+  the sandbox's own), the `permissions` MCP server only with
   `permissions.broker.enable`, the assertions on standing grants (only with the
   broker, of a host command or host socket it has or a port with its protocol and port, none of folders, each naming
   its entry of `permissions.grants` and none for one that is off; no host

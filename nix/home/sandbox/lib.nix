@@ -5,6 +5,7 @@
   pkgs,
   lib,
   hm,
+  hmOptions,
   osConfig,
   app,
 }:
@@ -224,20 +225,8 @@ rec {
     substituters = https://cache.nixos.org/
     trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
   '';
-  # programs.mcp.servers as Home Manager's own clients take them, env files through a wrapper. Disabled ones left out
-  hmMcpServers = lib.optionalAttrs hm.programs.mcp.enable (
-    lib.mapAttrs (_: s: removeAttrs s [ "enabled" ]) (
-      lib.filterAttrs (_: s: s.enabled or true) (
-        lib.mapAttrs (
-          name: server:
-          lib.hm.mcp.transformMcpServer {
-            inherit server;
-            extraTransforms = [ (lib.hm.mcp.wrapEnvFilesCommand { inherit pkgs name; }) ];
-          }
-        ) hm.programs.mcp.servers
-      )
-    )
-  );
+  # The type of an entry of Home Manager's programs.mcp.servers, which a launcher's mcpServers takes (mcp.nix)
+  mcpServerType = hmOptions.programs.mcp.servers.type.nestedTypes.elemType;
   # The environment doc rendered from the memo stores, its source (see environment-render.sh), and the app's store
   environment = pkgs.runCommand "${app.name}-environment" {
     nativeBuildInputs = [ pkgs.gawk ];

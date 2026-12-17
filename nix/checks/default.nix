@@ -207,11 +207,20 @@ let
   launcherNameMax = sandboxNameMax - lib.stringLength "claude-desktop-";
   alice = system.config.home-manager.users.alice;
   failedAssertions = sys: lib.filter (a: !a.assertion) sys.config.home-manager.users.alice.assertions;
-  # alice's programs.mcp set to `mcp`
-  withMcp =
-    mcp:
-    (system.extendModules { modules = [ { home-manager.users.alice.programs.mcp = mcp; } ]; })
-    .config.home-manager.users.alice;
+  # alice's programs.mcp set to `mcp`, and claude-desktop to `cfg` more
+  withMcpCfg =
+    mcp: cfg:
+    (system.extendModules {
+      modules = [
+        {
+          home-manager.users.alice = {
+            programs.mcp = mcp;
+            agent-sandbox.claude-desktop = cfg;
+          };
+        }
+      ];
+    }).config.home-manager.users.alice;
+  withMcp = mcp: withMcpCfg mcp { };
   aliceMcp = withMcp {
     enable = true;
     servers = {
@@ -1057,6 +1066,7 @@ let
           inherit pkgs lib;
           inputs = { self.packages = { }; };
           hm = { };
+          hmOptions = { };
           osConfig = { };
           app.name = "x";
         }).sandboxNameMax;
@@ -1306,8 +1316,8 @@ let
       in
       {
         expr = {
-          servers = lib.attrNames p.mcpServers;
-          plain = p.mcpServers.plain;
+          servers = lib.attrNames p.build.mcpServers;
+          plain = p.build.mcpServers.plain;
           claudeMd = p.files."/etc/claude-code/CLAUDE.md".text;
           codex = lib.hasSuffix "-paseo-codex-config.toml" (toString p.files."/etc/codex/config.toml".source);
         };
@@ -1331,8 +1341,8 @@ let
         .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/claude-code/CLAUDE.md".enable;
       expected = false;
     };
-    # What Paseo refuses: a remote MCP server or one named paseo, the server Paseo gives every agent; app arguments,
-    # which make Paseo run as its CLI; APPIMAGE and PASEO_DESKTOP_WINDOW_CONTROLS
+    # What Paseo refuses: a remote MCP server or one named paseo, the server Paseo gives every agent, on each launcher;
+    # app arguments, which make Paseo run as its CLI; APPIMAGE and PASEO_DESKTOP_WINDOW_CONTROLS
     testPaseoAssertions = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -1352,13 +1362,16 @@ let
         )
       );
       expected = [
-        "agent-sandbox.paseo: programs.mcp.servers.paseo must be a local server (command) and not named paseo, which is the server Paseo gives its agents"
-        "agent-sandbox.paseo: programs.mcp.servers.remote must be a local server (command) and not named paseo, which is the server Paseo gives its agents"
+        "agent-sandbox.paseo: mcpServers.paseo has the name of the server Paseo gives its agents itself; rename the server"
         "agent-sandbox.paseo: env must not set PASEO_DESKTOP_WINDOW_CONTROLS (Paseo throws at startup when packaged) or APPIMAGE (electron-updater would update the app)"
         "agent-sandbox.paseo: Paseo takes no arguments but an absolute directory and a paseo://h/<server>/agent/<agent> link, and runs as its CLI on any other; pass Chromium's switches in env.PASEO_ELECTRON_FLAGS"
+        "agent-sandbox.paseo: mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
+        "agent-sandbox.paseo: launchers.work.mcpServers.paseo has the name of the server Paseo gives its agents itself; rename the server"
         "agent-sandbox.paseo: launchers.work.env must not set PASEO_DESKTOP_WINDOW_CONTROLS (Paseo throws at startup when packaged) or APPIMAGE (electron-updater would update the app)"
+        "agent-sandbox.paseo: launchers.work.mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
         # Claude Desktop's, on the same servers
-        "agent-sandbox.claude-desktop: programs.mcp.servers.remote must be a local server (command) and not named filesystem or claude-code, which are the sandbox's own"
+        "agent-sandbox.claude-desktop: mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
+        "agent-sandbox.claude-desktop: launchers.work.mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
       ];
     };
     # The plugins each launcher gets: at their store paths, a package or a path in the store alike, the switch as it
@@ -1725,7 +1738,7 @@ let
     };
     # The sandbox's own, then programs.mcp.servers, in every launcher. Disabled ones left out
     testMcpServers = {
-      expr = map (l: lib.attrNames l.mcpServers) [
+      expr = map (l: lib.attrNames l.build.mcpServers) [
         aliceMcp.agent-sandbox.claude-desktop
         aliceMcp.agent-sandbox.claude-desktop.launchers.work
       ];
@@ -1743,8 +1756,8 @@ let
         map
           (
             l:
-            if l.mcpServers ? permissions then
-              l.mcpServers.permissions // { args = lib.take 2 l.mcpServers.permissions.args; }
+            if l.build.mcpServers ? permissions then
+              l.build.mcpServers.permissions // { args = lib.take 2 l.build.mcpServers.permissions.args; }
             else
               null
           )
@@ -3109,7 +3122,7 @@ let
     testMcpServersHmTransform = {
       expr =
         let
-          s = aliceMcp.agent-sandbox.claude-desktop.mcpServers;
+          s = aliceMcp.agent-sandbox.claude-desktop.build.mcpServers;
         in
         {
           inherit (s) plain;
@@ -3123,33 +3136,93 @@ let
     testMcpServersNeedMcpEnable = {
       expr =
         lib.attrNames
-          (withMcp { servers.plain.command = "/srv/bin/plain"; }).agent-sandbox.claude-desktop.mcpServers;
+          (withMcp { servers.plain.command = "/srv/bin/plain"; }).agent-sandbox.claude-desktop.build.mcpServers;
       expected = [
         "claude-code"
         "filesystem"
       ];
     };
+    # A launcher's own definitions over the filled ones, field by field: a server of programs.mcp.servers and one of the
+    # sandbox's switched off on work, a field of each changed, the rest as filled; the default launcher left alone
+    testMcpServersOverride =
+      let
+        a = withMcpCfg aliceMcp.programs.mcp {
+          launchers.work.mcpServers = {
+            plain.enabled = false;
+            secret.args = [ "--verbose" ];
+            claude-code.enabled = false;
+            filesystem.env.MODE = "ro";
+          };
+        };
+        cd = a.agent-sandbox.claude-desktop;
+        work = cd.launchers.work.build.mcpServers;
+      in
+      {
+        expr = {
+          default = lib.attrNames cd.build.mcpServers;
+          work = lib.attrNames work;
+          # The wrapper for its env file, with the launcher's args in it
+          secret = work.secret.command != cd.build.mcpServers.secret.command;
+          filesystem = {
+            inherit (work.filesystem) args env;
+            command = work.filesystem.command == cd.build.mcpServers.filesystem.command;
+          };
+        };
+        expected = {
+          default = [
+            "claude-code"
+            "filesystem"
+            "plain"
+            "secret"
+          ];
+          work = [
+            "filesystem"
+            "secret"
+          ];
+          secret = true;
+          filesystem = {
+            args = [ "/srv/work" ];
+            env.MODE = "ro";
+            command = true;
+          };
+        };
+      };
+    # What the app can't start: a remote server, unless switched off, and an entry without a command, such as a
+    # misspelled name; one of programs.mcp.servers named as one of the sandbox's own
     testMcpServersAssertion = {
       expr = map (a: a.message) (
         lib.filter (a: !a.assertion)
-          (withMcp {
-            enable = true;
-            servers = {
-              remote.url = "https://example.com/mcp";
-              filesystem.command = "/srv/bin/fs";
-            };
-          }).assertions
+          (withMcpCfg
+            {
+              enable = true;
+              servers = {
+                remote.url = "https://example.com/mcp";
+                remoteOff = {
+                  url = "https://example.com/off";
+                  enabled = false;
+                };
+                filesystem.command = "/srv/bin/fs";
+                permissions.command = "/srv/bin/permissions";
+                plain.command = "/srv/bin/plain";
+              };
+            }
+            {
+              launchers.work = {
+                permissions.broker.enable = true;
+                mcpServers.plian.enabled = false;
+                mcpServers.plain.command = null;
+              };
+            }
+          ).assertions
       );
-      expected =
-        map
-          (
-            n:
-            "agent-sandbox.claude-desktop: programs.mcp.servers.${n} must be a local server (command) and not named filesystem or claude-code, which are the sandbox's own"
-          )
-          [
-            "filesystem"
-            "remote"
-          ];
+      expected = [
+        "agent-sandbox.claude-desktop: programs.mcp.servers.filesystem has the name of one of the sandbox's own MCP servers; rename it"
+        "agent-sandbox.claude-desktop: programs.mcp.servers.permissions has the name of one of the sandbox's own MCP servers; rename it"
+        "agent-sandbox.claude-desktop: mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
+        "agent-sandbox.claude-desktop: launchers.work.mcpServers.plain has no command, so the app can't start it"
+        "agent-sandbox.claude-desktop: launchers.work.mcpServers.plian has no command, so the app can't start it; neither programs.mcp.servers nor the sandbox has a server of that name"
+        "agent-sandbox.claude-desktop: launchers.work.mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
+      ];
     };
   };
   requestSend = import ./request-send.nix {

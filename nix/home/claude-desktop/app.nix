@@ -73,7 +73,7 @@ in
       build.stateVars = {
         DOT_CLAUDE = sl.hostPathOf config launcherName ".claude";
         CONFIG = "${sl.hostPathOf config launcherName ".config/Claude"}/claude_desktop_config.json";
-        MCP_SERVERS = "${pkgs.writeText "mcp-servers.json" (builtins.toJSON config.mcpServers)}";
+        MCP_SERVERS = "${pkgs.writeText "mcp-servers.json" (builtins.toJSON config.build.mcpServers)}";
         TRAY = lib.boolToString config.features.tray.enable;
       };
       build.stateHome = ''

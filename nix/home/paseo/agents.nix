@@ -1,5 +1,5 @@
-# What the agents Paseo runs get without the user's doing: the sandbox's environment doc and its MCP servers
-# (build.mcpServers: the permissions broker's, programs.mcp.servers), in the form each agent reads.
+# What the agents Paseo runs get without the user's doing: the sandbox's environment doc and the launcher's MCP servers
+# (build.mcpServers), in the form each agent reads.
 # Claude Code: the doc through its managed memory file, /etc/claude-code/CLAUDE.md, which imports the one at
 # environmentPath; the servers in ~/.claude.json's mcpServers (home.sh), which it reads whatever settingSources Paseo's
 # SDK sessions pass. Not /etc/claude-code/managed-mcp.json: that one is exclusive and would shut out Paseo's own
@@ -50,16 +50,13 @@ in
     description = "Import the sandbox's environment doc (`${sl.app.environmentPath}`) into Claude Code's managed memory, `/etc/claude-code/CLAUDE.md`. Off for a user whose own instructions load what the agent knows of the sandbox, from the memo stores in `${sl.memoDir}`.";
   };
 
-  options.mcpServers = lib.mkOption {
-    type = lib.types.attrsOf (pkgs.formats.json { }).type;
-    readOnly = true;
-    default = servers;
-    defaultText = lib.literalMD "the sandbox's servers and `programs.mcp.servers`";
-    description = "Local MCP servers the agents Paseo runs get: merged at each launch into Claude Code's `~/.claude.json` beside the user's own, and in Codex's system config, `/etc/codex/config.toml`: the permissions broker's `permissions` server and `programs.mcp.servers`. A server of the user's by the same name wins.";
-  };
-
   config = {
-    build.mcpServers = sl.hmMcpServers;
+    build.assertions = [
+      {
+        assertion = !servers ? paseo;
+        message = "${ids.opt}mcpServers.paseo has the name of the server Paseo gives its agents itself; rename the server";
+      }
+    ];
     files."/etc/claude-code/CLAUDE.md" = {
       enable = config.claudeCode.environmentImport;
       text = "@${sl.app.environmentPath}\n";

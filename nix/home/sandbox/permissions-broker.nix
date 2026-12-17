@@ -150,8 +150,8 @@ in
     default = brokerConfig;
   };
   config = {
-    build.mcpServers = lib.mkIf config.permissions.broker.enable {
-      permissions = {
+    mcpServers.permissions = lib.mkIf config.permissions.broker.enable (
+      lib.mapAttrs (_: lib.mkDefault) {
         command = lib.getExe sl.packages.permissions-broker;
         args = [
           "mcp"
@@ -160,8 +160,9 @@ in
           "--commands"
           "${pkgs.writeText "permissions-commands.json" (builtins.toJSON (commandsOf false))}"
         ];
-      };
-    };
+      }
+    );
+    build.reservedMcpServerNames = lib.optional config.permissions.broker.enable "permissions";
     build.nixpak = lib.optional config.permissions.broker.enable (
       { sloth, ... }:
       {
