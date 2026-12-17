@@ -59,6 +59,9 @@ let
       echo '"use strict";' >app/main.js
       # The real app's tray icon choice, minified, for the module's patch
       echo 'function c(e){return e||rk()==="gnome"||a.nativeTheme.shouldUseDarkColors?"TrayIconLinux-Dark.png":"TrayIconLinux.png"}' >>app/main.js
+      # The way of the real app's tools to the session manager, which the module's patch puts notify.js beside
+      echo 'async function m(){let{claudeCodeSessionManager:s}=await Promise.resolve().then((()=>require("./index.chunk-m.js"))).then((e=>e.t))}' >>app/main.js
+      echo 'exports.t={claudeCodeSessionManager:{}}' >app/index.chunk-m.js
       # The .desktop file the module installs under each launcher's app ID, with its shell action, and rewrites for a named
       # launcher
       ${
