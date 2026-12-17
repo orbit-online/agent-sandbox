@@ -42,11 +42,11 @@ and Paseo.
   launcher starts with, the confined state script), `fhs.nix` (what the core adds to the app's FHS env: `/etc`,
   `/run/current-system/sw`, the store again at `/nix-root` as a chroot store's root, without the tmpfs buildFHSEnv puts on
   `etc/` of its glibc), `environment.nix` (the environment doc at the app's `environmentPath`, and memo), `network.nix`,
-  `store.nix`, `theme.nix`, `dbus.nix` (and the features `open-uri` and `tray`), `permissions.nix` with `permissions-broker.nix` and `permissions-checks.nix`,
+  `store.nix`, `theme.nix`, `dbus.nix` (and the features `notifications`, `open-uri` and `tray`), `permissions.nix` with `permissions-broker.nix` and `permissions-checks.nix`,
   `features.nix` (`features.<name>`: an `enable`, a `description` and a `note`, and a body of `permissions`
-  definitions merged in while it is on; the module's `open-uri` (the portal's OpenURI among the bus rules, the one
-  whose `enable` follows `permissions.network.enable` unless set: with it off the proxy refuses the call and `xdg-open` says so), and `kvm`, `audio`,
-  `gpu`, `cuda`, `tray`, `keep-awake` and `request-send`, all off; `gpu` switches nixpak's `gpu` in `core.nix` (`/dev/dri`, the host's graphics drivers
+  definitions merged in while it is on; the module's `notifications` and `open-uri` (the portal's Notification and its OpenURI among the bus rules, the two
+  whose `enable` follows `permissions.network.enable` unless set: with one off the proxy refuses its calls, and `xdg-open` says so), and `kvm`, `audio`,
+  `gpu`, `cuda`, `tray` (refused by an assertion with `permissions.network.enable` off), `keep-awake` and `request-send`, all off; `gpu` switches nixpak's `gpu` in `core.nix` (`/dev/dri`, the host's graphics drivers
   bundled at `/run/opengl-driver`, among the store roots only then) and binds NVIDIA's nodes if present, `fhs.nix` takes
   the host's `/etc/egl` (nixpkgs' nvidia module links `egl_external_platform.d` there into `/run/opengl-driver`, so
   it resolves to the bundled drivers; NVIDIA's EGL looks for its Wayland, GBM and X11 platforms there alone), and the
@@ -664,7 +664,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   segment, a relative path) or through `/proc` or `/var/run` (`testBindSpellings`), the same on `permissions.devices`
   (`testStateDevices`), and on binds and devices whose source lies beneath a read-write bind's, the sandbox's home or
   its scratchpad (`testNestedBinds`: bwrap follows a link the sandbox put at a source; fine beneath a read-only bind,
-  at the same source, beneath a disabled or another launcher's bind), a device that is off checked in neither; the features (`testFeatures`: the module's eight, all off but `open-uri`, which holds the portal's OpenURI rule and takes it along when off: on with the network and off without unless set, either way when set; and what `kvm`,
+  at the same source, beneath a disabled or another launcher's bind), a device that is off checked in neither; the features (`testFeatures`: the module's nine, all off but `notifications` and `open-uri`, which hold the portal's Notification and OpenURI rules and take them along when off: on with the network and off without unless set, either way when set; `testTrayAssertion`: the tray refused without a network, on the default launcher and on another; and what `kvm`,
   `audio`, `gpu` (nixpak's `gpu`, the drivers among the store roots, NVIDIA's nodes, `/etc/egl` bound), `cuda` (`/dev/nvidia-uvm`), `tray` and `keep-awake` each add
   while on, an entry a feature adds turned off like any other;
   `testOwnFeatures`: a consumer's feature with an entry of every kind merged into the launcher it is on alone, a
@@ -677,7 +677,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   `writeShellApplication` scripts check themselves while building) and checks
   its closure: the import of `environment.md` (in the closure, every
   memo rendered) and of another `environmentFile`, the binds (with their `src`), the scratchpad,
-  the devices (`/dev/kvm` and `/dev/nvidiactl` once each, from the `kvm` and `gpu` features and `permissions.devices`), the features that are on (`gpu`, `kvm` and `open-uri` with their descriptions and notes; `open-uri` alone for `work`) and PATH in `sandbox-environment.md`, the patched asar's tray
+  the devices (`/dev/kvm` and `/dev/nvidiactl` once each, from the `kvm` and `gpu` features and `permissions.devices`), the features that are on (`gpu`, `kvm`, `notifications` and `open-uri` with their descriptions and notes; `notifications` and `open-uri` alone for `work`) and PATH in `sandbox-environment.md`, the patched asar's tray
   icon (by the colour scheme, also on GNOME), the notification patch (on a
   4.x-shaped asar: the native backend never picked, an app with two such places
   refused), the notify hook (on 4.23118- and 5.1231-shaped asars: `notify.js` next to the session manager's chunk with its
@@ -707,7 +707,7 @@ modules and a user alice (the `home-manager` input exists only for it).
   the start render, its pointer to memo, memo's config in the FHS env with the core's
   and the app's stores and the launcher glob right after the embedded ones, both stores in the closure and neither
   injecting, the launcher's store bound at `/etc/agent-sandbox/launcher.memo` with its binds and what it injects), its permissions broker (the
-  read-only `/run/permissions` bind, the config with its folders, host sockets, standing grants (a folder and a grant that are off left out), `netnsNetkit` and the window's overview (`open-uri` its only feature, binds, devices, D-Bus rules, the network, the implicit lines), the launcher config's; no
+  read-only `/run/permissions` bind, the config with its folders, host sockets, standing grants (a folder and a grant that are off left out), `netnsNetkit` and the window's overview (`notifications` and `open-uri` its only features, binds, devices, D-Bus rules, the network, the implicit lines), the launcher config's; no
   `/run/dbus` or D-Bus capabilities for either launcher), and its `.desktop` file (name, Exec, the
   Permissions action, no `claude://` handler; both launchers' actions running the launcher by name, no store path). For both launchers, their app
   ID in the launcher config and `/.flatpak-info`, which names their only `.desktop`
@@ -1258,9 +1258,9 @@ modules and a user alice (the `home-manager` input exists only for it).
   stopped, so `ExecStopPost=` of the unit did it); then the launcher `offline` with `permissions.network.enable` off: inside `lo`
   alone and up, no IPv4 route nor default route, the router and the internet stand-in unreachable, an empty resolv.conf;
   on the host no `sbx-*` primary, no pins and no `ExecStopPost=` of netns-netkit (one of `sandbox-hooks stop`), the
-  start hooks run all the same, no DNS warning in its journal namespace; and with its `open-uri` feature off, as it is without a network unless set, the
-  portal's OpenURI refused, to `xdg-open` (which names the feature) and to a call of it, no URI reaching the fake
-  portal, whose Settings still answer.
+  start hooks run all the same, no DNS warning in its journal namespace; and with its `open-uri` and `notifications` features off, as they are without a network unless set, the
+  portal's OpenURI refused, to `xdg-open` (which names the feature) and to a call of it, and its AddNotification refused, no URI or notification reaching the fake
+  portal, whose Settings and `Properties.GetAll` still answer.
   bob's commands go through `runuser`,
   not `setpriv`, which keeps root's capabilities through the exec. Debug it
   with `nix run .#checks.x86_64-linux.vm-<part>.driverInteractive`.

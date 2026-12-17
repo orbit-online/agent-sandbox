@@ -1,7 +1,8 @@
 # Features (docs/permissions.md, Features): named bundles of `permissions` entries behind a switch, each with a
 # description and a note. The module's own are declared here, with their bodies where they have one in `permissions`
-# options: open-uri and the tray are dbus.nix's, request-send is request-send.nix's. Those that are on show in the
-# Permissions window's overview (permissions-broker.nix) and in the sandbox's environment doc (environment.nix)
+# options: notifications, open-uri and the tray are dbus.nix's, request-send is request-send.nix's. Those that are on
+# show in the Permissions window's overview (permissions-broker.nix) and in the sandbox's environment doc
+# (environment.nix)
 {
   lib,
   config,
@@ -37,14 +38,23 @@ in
     description = ''
       Features: each bundles entries of `permissions` behind `enable`, with a `description` and a `note` that the
       Permissions window and the sandbox's environment doc (`/etc/claude/environment.md` for Claude Desktop) show
-      while it is on. The module's own: `open-uri`, whose `enable` follows `permissions.network.enable` unless set,
-      and, all off, `kvm`, `audio`, `gpu`, `cuda`, `tray`, `keep-awake` and `request-send`. Add your own by name, with
-      a body in `permissions`, written in the launcher's `permissions` options.
+      while it is on. The module's own: `notifications` and `open-uri`, whose `enable` follows
+      `permissions.network.enable` unless set, and, all off, `kvm`, `audio`, `gpu`, `cuda`, `tray`, `keep-awake` and
+      `request-send`. Add your own by name, with a body in `permissions`, written in the launcher's `permissions`
+      options.
 
       `open-uri` lets the sandbox call OpenURI of the portal on the session bus, which `xdg-open` and the app's links
       go through: the host opens the URI, in its browser for a link. Anything in the sandbox picks that URI, so it is
       a way to send data out, which would stay with `permissions.network.enable` off. Hence the default: on with the
       network, off without, and either way when set. While it is off, `xdg-open` fails and says why.
+
+      `notifications` lets the sandbox call Notification of the portal, which the app's notifications and
+      `notify-send` go through. Anything in the sandbox picks what a notification holds, and the notification server
+      of the host may fetch what that names, so it is a way to send data out as well, with the same default. While it
+      is off, posting a notification is refused.
+
+      `tray` needs `permissions.network.enable`: the desktop shows what the tray item of the app gives it, which no
+      rule of the D-Bus proxy filters, and that would be one more way out of a launcher without a network.
 
       `gpu` widens the sandbox a lot. It binds `/dev/dri`, primary and render nodes, and where they exist NVIDIA's
       `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-modeset`: the ioctl interfaces of the host's GPU drivers,

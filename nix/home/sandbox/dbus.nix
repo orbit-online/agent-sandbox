@@ -1,5 +1,5 @@
 # What the app reaches on the session bus, through the Go D-Bus proxy that nixpak runs in xdg-dbus-proxy's place
-# (core.nix, nixpakPkgs), and the features open-uri and tray
+# (core.nix, nixpakPkgs), and the features notifications, open-uri and tray
 {
   lib,
   pkgs,
@@ -89,7 +89,7 @@ in
           };
         }
       );
-      defaultText = lib.literalMD "the portal's Settings and Notification, and its FileChooser's version as 1; the features that are on add theirs, `open-uri` the portal's OpenURI, `tray` the tray's registration and the tray item's name";
+      defaultText = lib.literalMD "the portal's Settings, and its FileChooser's version as 1; the features that are on add theirs, `notifications` the portal's Notification, `open-uri` its OpenURI, `tray` the tray's registration and the tray item's name";
       description = ''
         What the app reaches on the session bus through the D-Bus proxy (`dbus-proxy --help`), by well-known name,
         exact: a policy, call and broadcast rules, versions, or more of them. Any rule or version also makes the name
@@ -122,8 +122,8 @@ in
       "org.freedesktop.portal.Desktop" = {
         call = [
           "org.freedesktop.portal.Settings.*@/org/freedesktop/portal/desktop"
-          # libnotify with NOTIFY_FORCE_PORTAL; its GDBusProxy loads the interface's version with GetAll
-          "org.freedesktop.portal.Notification.*@/org/freedesktop/portal/desktop"
+          # libnotify with NOTIFY_FORCE_PORTAL (the notifications feature): its GDBusProxy loads the interface's
+          # version with GetAll
           "org.freedesktop.DBus.Properties.GetAll@/org/freedesktop/portal/desktop"
           # Chromium >= 153 reads Settings' color-scheme only once Get of FileChooser's version succeeds; without it,
           # its GTK fallback lags one switch behind
@@ -137,8 +137,17 @@ in
         broadcast = [ "org.freedesktop.portal.Settings.SettingChanged@/org/freedesktop/portal/desktop" ];
       };
     };
-    # On with the network, unlike the module's other features: the app's links and sign-in open through it
-    # (xdg-open.sh). Off without one, where it would be a way out that stays
+    # notifications and open-uri are on with the network, unlike the module's other features: the app notifies
+    # through the one and opens its links and sign-in through the other (xdg-open.sh). Off without a network, where
+    # each would be a way out that stays
+    features.notifications = {
+      enable = lib.mkDefault config.permissions.network.enable;
+      description = "Notifications on the desktop of the host, through Notification of the portal on the session bus";
+      note = "A process in the sandbox picks what a notification holds, and the notification server of the host may fetch what that names: a way to send data out, with the network off too.";
+      permissions.bus."org.freedesktop.portal.Desktop".call = [
+        "org.freedesktop.portal.Notification.*@/org/freedesktop/portal/desktop"
+      ];
+    };
     features.open-uri = {
       enable = lib.mkDefault config.permissions.network.enable;
       description = "Links open in the browser of the host, through OpenURI of the portal on the session bus";
@@ -164,6 +173,11 @@ in
     # doesn't take
     build.nixpak = [ { dbus.args = dbusArgs; } ];
     build.assertions = [
+      {
+        # The desktop reads the tray item's texts from the app itself, where no rule of the proxy's is in between
+        assertion = !config.features.tray.enable || config.permissions.network.enable;
+        message = "${ids.opt}features.tray: not with permissions.network.enable off: the desktop shows what the tray item of the app gives it, past the D-Bus proxy's rules, a way to send data out that a launcher without a network is not to have";
+      }
       {
         assertion =
           nixpakDbus.policies == { }

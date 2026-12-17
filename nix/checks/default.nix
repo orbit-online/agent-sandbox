@@ -2732,19 +2732,21 @@ let
         '': port, port-again are the same grant, port {"port":3000,"protocol":"tcp"}, which the broker takes only once''
       ];
     };
-    # The module's features, all off unless turned on but open-uri, which follows permissions.network.enable unless
-    # set (on with the network, off without, either way when set), and what each adds while it is on: open-uri the
-    # portal's OpenURI, the only rule of the proxy's config that names it, kvm its device,
-    # audio the two sockets and /etc/alsa, gpu nixpak's gpu, the drivers among the store roots, NVIDIA's nodes and
-    # /etc/egl, cuda /dev/nvidia-uvm, the tray its bus entries, keep-awake its two calls; and what the Permissions
-    # window and environment.md list of them. An entry a feature adds is turned off like any other
+    # The module's features, all off unless turned on but notifications and open-uri, which follow
+    # permissions.network.enable unless set (on with the network, off without, either way when set), and what each adds
+    # while it is on: notifications the portal's Notification and open-uri its OpenURI, each the only rule of the
+    # proxy's config that names its interface, kvm its device, audio the two sockets and /etc/alsa, gpu nixpak's gpu,
+    # the drivers among the store roots, NVIDIA's nodes and /etc/egl, cuda /dev/nvidia-uvm, the tray its bus entries,
+    # keep-awake its two calls; and what the Permissions window and environment.md list of them. An entry a feature
+    # adds is turned off like any other
     testFeatures =
       let
         of =
           cfg:
           let
-            c = (nixos cfg).config.home-manager.users.alice.agent-sandbox.claude-desktop;
+            c = (nixos ({ enable = true; } // cfg)).config.home-manager.users.alice.agent-sandbox.claude-desktop;
             nixpak = c.build.sandboxed.config;
+            rules = lib.concatMap (r: r.call or [ ] ++ r.broadcast or [ ]) (lib.attrValues c.build.dbusRules);
           in
           {
             on = map (f: f.name) c.build.features;
@@ -2755,39 +2757,74 @@ let
             drivers = lib.any (p: lib.hasSuffix "-graphics-drivers" "${p}") c.build.storeRoots;
             sockets = lib.attrNames (lib.filterAttrs (_: v: v == true) nixpak.bubblewrap.sockets);
             bus = lib.attrNames c.permissions.bus;
-            openUri = lib.filter (lib.hasInfix "OpenURI") (
-              lib.concatMap (r: r.call or [ ] ++ r.broadcast or [ ]) (lib.attrValues c.build.dbusRules)
-            );
+            openUri = lib.filter (lib.hasInfix "OpenURI") rules;
+            notification = lib.filter (lib.hasInfix "portal.Notification") rules;
           };
         openUri = [ "org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop" ];
+        notification = [ "org.freedesktop.portal.Notification.*@/org/freedesktop/portal/desktop" ];
         every = lib.genAttrs [ "audio" "cuda" "gpu" "keep-awake" "kvm" "tray" ] (_: {
           enable = true;
         });
+        # No feature on
+        none = {
+          on = [ ];
+          devices = [ ];
+          alsa = false;
+          egl = false;
+          gpu = false;
+          drivers = false;
+          sockets = [ "wayland" ];
+          bus = [ "org.freedesktop.portal.Desktop" ];
+          openUri = [ ];
+          notification = [ ];
+        };
+        all = {
+          on = [
+            "audio"
+            "cuda"
+            "gpu"
+            "keep-awake"
+            "kvm"
+            "notifications"
+            "open-uri"
+            "tray"
+          ];
+          alsa = true;
+          egl = true;
+          gpu = true;
+          drivers = true;
+          sockets = [
+            "pipewire"
+            "pulse"
+            "wayland"
+          ];
+          bus = [
+            "org.freedesktop.PowerManagement"
+            "org.freedesktop.StatusNotifierItem-100-1"
+            "org.freedesktop.portal.Desktop"
+            "org.kde.StatusNotifierWatcher"
+          ];
+          inherit openUri notification;
+        };
       in
       {
         expr = {
           names = lib.attrNames (nixos { enable = true; })
           .config.home-manager.users.alice.agent-sandbox.claude-desktop.features;
-          off = of { enable = true; };
-          openUriOff = of {
-            enable = true;
-            features.open-uri.enable = false;
-          };
-          offline = of {
-            enable = true;
-            permissions.network.enable = false;
-          };
+          off = of { };
+          openUriOff = of { features.open-uri.enable = false; };
+          notificationsOff = of { features.notifications.enable = false; };
+          offline = of { permissions.network.enable = false; };
           offlineOpenUri = of {
-            enable = true;
             permissions.network.enable = false;
             features.open-uri.enable = true;
           };
-          on = of {
-            enable = true;
-            features = every;
+          offlineNotifications = of {
+            permissions.network.enable = false;
+            features.notifications.enable = true;
           };
+          on = of { features = every; };
           overridden = of {
-            enable = true;
             features = every;
             permissions.devices."/dev/kvm".enable = false;
             permissions.devices."/dev/nvidia0".enable = false;
@@ -2805,64 +2842,36 @@ let
             "gpu"
             "keep-awake"
             "kvm"
+            "notifications"
             "open-uri"
             "request-send"
             "tray"
           ];
-          off = {
-            on = [ "open-uri" ];
-            devices = [ ];
-            alsa = false;
-            egl = false;
-            gpu = false;
-            drivers = false;
-            sockets = [ "wayland" ];
-            bus = [ "org.freedesktop.portal.Desktop" ];
-            inherit openUri;
-          };
-          openUriOff = {
-            on = [ ];
-            devices = [ ];
-            alsa = false;
-            egl = false;
-            gpu = false;
-            drivers = false;
-            sockets = [ "wayland" ];
-            bus = [ "org.freedesktop.portal.Desktop" ];
-            openUri = [ ];
-          };
-          offline = {
-            on = [ ];
-            devices = [ ];
-            alsa = false;
-            egl = false;
-            gpu = false;
-            drivers = false;
-            sockets = [ "wayland" ];
-            bus = [ "org.freedesktop.portal.Desktop" ];
-            openUri = [ ];
-          };
-          offlineOpenUri = {
-            on = [ "open-uri" ];
-            devices = [ ];
-            alsa = false;
-            egl = false;
-            gpu = false;
-            drivers = false;
-            sockets = [ "wayland" ];
-            bus = [ "org.freedesktop.portal.Desktop" ];
-            inherit openUri;
-          };
-          on = {
+          off = none // {
             on = [
-              "audio"
-              "cuda"
-              "gpu"
-              "keep-awake"
-              "kvm"
+              "notifications"
               "open-uri"
-              "tray"
             ];
+            inherit openUri notification;
+          };
+          openUriOff = none // {
+            on = [ "notifications" ];
+            inherit notification;
+          };
+          notificationsOff = none // {
+            on = [ "open-uri" ];
+            inherit openUri;
+          };
+          offline = none;
+          offlineOpenUri = none // {
+            on = [ "open-uri" ];
+            inherit openUri;
+          };
+          offlineNotifications = none // {
+            on = [ "notifications" ];
+            inherit notification;
+          };
+          on = all // {
             devices = [
               "/dev/kvm"
               "/dev/nvidia-modeset"
@@ -2870,54 +2879,13 @@ let
               "/dev/nvidia0"
               "/dev/nvidiactl"
             ];
-            alsa = true;
-            egl = true;
-            gpu = true;
-            drivers = true;
-            sockets = [
-              "pipewire"
-              "pulse"
-              "wayland"
-            ];
-            bus = [
-              "org.freedesktop.PowerManagement"
-              "org.freedesktop.StatusNotifierItem-100-1"
-              "org.freedesktop.portal.Desktop"
-              "org.kde.StatusNotifierWatcher"
-            ];
-            inherit openUri;
           };
-          overridden = {
-            on = [
-              "audio"
-              "cuda"
-              "gpu"
-              "keep-awake"
-              "kvm"
-              "open-uri"
-              "tray"
-            ];
+          overridden = all // {
             devices = [
               "/dev/nvidia-modeset"
               "/dev/nvidia-uvm"
               "/dev/nvidiactl"
             ];
-            alsa = true;
-            egl = true;
-            gpu = true;
-            drivers = true;
-            sockets = [
-              "pipewire"
-              "pulse"
-              "wayland"
-            ];
-            bus = [
-              "org.freedesktop.PowerManagement"
-              "org.freedesktop.StatusNotifierItem-100-1"
-              "org.freedesktop.portal.Desktop"
-              "org.kde.StatusNotifierWatcher"
-            ];
-            inherit openUri;
           };
           keepAwake = {
             policy = null;
@@ -2928,6 +2896,36 @@ let
             broadcast = [ ];
             versions = { };
           };
+        };
+      };
+    # The tray only with a network, on the default launcher and on another; off, it needs none
+    testTrayAssertion =
+      let
+        failed = cfg: map (a: a.message) (failedAssertions (nixos (lib.recursiveUpdate enabled cfg)));
+        message =
+          launcher:
+          "agent-sandbox.claude-desktop: ${launcher}features.tray: not with permissions.network.enable off: the desktop shows what the tray item of the app gives it, past the D-Bus proxy's rules, a way to send data out that a launcher without a network is not to have";
+      in
+      {
+        expr = {
+          offline = failed {
+            features.tray.enable = true;
+            permissions.network.enable = false;
+          };
+          work = failed {
+            launchers.work = {
+              features.tray.enable = true;
+              permissions.network.enable = false;
+            };
+          };
+          withNetwork = failed { features.tray.enable = true; };
+          off = failed { permissions.network.enable = false; };
+        };
+        expected = {
+          offline = [ (message "") ];
+          work = [ (message "launchers.work.") ];
+          withNetwork = [ ];
+          off = [ ];
         };
       };
     # A feature of the consumer's: its body is definitions of the launcher's permissions options, merged in while it
@@ -2982,13 +2980,21 @@ let
             };
             work = pick c.launchers.work;
           };
+        notifications = {
+          name = "notifications";
+          description = "Notifications on the desktop of the host, through Notification of the portal on the session bus";
+          note = "A process in the sandbox picks what a notification holds, and the notification server of the host may fetch what that names: a way to send data out, with the network off too.";
+        };
         openUri = {
           name = "open-uri";
           description = "Links open in the browser of the host, through OpenURI of the portal on the session bus";
           note = "A process in the sandbox picks the URI and the host fetches it: a way to send data out, with the network off too.";
         };
         none = {
-          features = [ openUri ];
+          features = [
+            notifications
+            openUri
+          ];
           notes = false;
           fuse = false;
           bus = false;
@@ -3024,6 +3030,7 @@ let
                   description = "The notes folder";
                   note = "Read-only.";
                 }
+                notifications
                 openUri
               ];
               notes = true;
@@ -3042,6 +3049,7 @@ let
               features = [
                 gpu
                 kvm
+                notifications
                 openUri
               ];
               projectRw = true;
@@ -3347,6 +3355,7 @@ in
             '- `/dev/nvidia0` (dev, if present)' \
             '- `gpu`: /dev/dri and the host'"'"'s graphics drivers, and NVIDIA'"'"'s device nodes where they exist. Exposes the ioctl interfaces of the host'"'"'s GPU drivers: a driver bug is a way out of the sandbox.' \
             '- `kvm`: /dev/kvm, for VMs and NixOS tests in the sandbox. Exposes the KVM interface of the host kernel: a KVM bug is a way out of the sandbox.' \
+            '- `notifications`: Notifications on the desktop of the host, through Notification of the portal on the session bus. A process in the sandbox picks what a notification holds, and the notification server of the host may fetch what that names: a way to send data out, with the network off too.' \
             '- `open-uri`: Links open in the browser of the host, through OpenURI of the portal on the session bus. A process in the sandbox picks the URI and the host fetches it: a way to send data out, with the network off too.' \
             '`/srv/bin`, then the packages'; do
             grep -qxF -- "$line" "$doc" || { echo "environment.md lacks: $line" >&2; exit 1; }
@@ -3536,9 +3545,9 @@ in
             grep -qxF -- "$line" "$doc" || { echo "work's environment.md lacks: $line" >&2; exit 1; }
           done
           ! grep -qF -e /srv/project -e /home/alice/.claude "$doc" || { echo "work's environment.md has the default launcher's binds" >&2; exit 1; }
-          # No feature is on for work but the one that is on with the network
-          [[ $(awk '/^## / { on = $0 == "## Features"; next } on && /^- /' "$doc" | grep -oP '^- `\K[^`]+') == open-uri ]] ||
-            { echo "work's environment.md lists other features than open-uri" >&2; exit 1; }
+          # No feature is on for work but the two that are on with the network
+          [[ $(awk '/^## / { on = $0 == "## Features"; next } on && /^- /' "$doc" | grep -oP '^- `\K[^`]+' | paste -sd' ') == "notifications open-uri" ]] ||
+            { echo "work's environment.md lists other features than notifications and open-uri" >&2; exit 1; }
           # Every launcher has the stores: the core's, the app's, its own
           fhs=$(grep -P -- '-claude-desktop-[^/]+-bwrap$' "$workClosure/store-paths")
           store=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/core\.memo$)' "$fhs") || { echo "work's FHS env lacks the core's store" >&2; exit 1; }
@@ -3594,7 +3603,7 @@ in
               consent: "Take screenshots", arguments: {}, result: "image/png", timeout: "PT1M", run: ["/srv/shot"]}}}]
             and (.overview.network | startswith("Its own network namespace"))
             and any(.overview.binds[]; .path == "/home/alice" and .src == "/home/alice/.local/share/claude-desktop-work/home" and .rw)
-            and .overview.devices == [] and (.overview.features | map(.name)) == ["open-uri"]
+            and .overview.devices == [] and (.overview.features | map(.name)) == ["notifications", "open-uri"]
             and (.overview.dbus["org.freedesktop.portal.Desktop"] | (.call | length) == 5 and .broadcast == ["org.freedesktop.portal.Settings.SettingChanged@/org/freedesktop/portal/desktop"]
               and .versions == {"org.freedesktop.portal.FileChooser@/org/freedesktop/portal/desktop": 1} and (has("policy") | not))
             and any(.overview.implicit[]; . == "Sockets: Wayland")

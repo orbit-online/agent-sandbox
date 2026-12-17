@@ -81,11 +81,12 @@ that order). On request, through the broker (see Permissions): `permissions.comm
 
 Features bundle such entries behind a switch: `features.<name>.enable`, with a `description` and a `note` that the
 Permissions window and the sandbox's `/etc/claude/environment.md` show while it is on, and a body in the same
-`permissions` options. One of the module's own follows `permissions.network.enable` unless set: `open-uri` (links open
-in the browser of the host, through OpenURI of the portal; anything in the sandbox picks the URI, so it is a way to
-send data out, which a launcher without a network would otherwise keep). The others are off: `kvm` (`/dev/kvm`, for VMs and NixOS tests inside), `audio` (the
+`permissions` options. Two of the module's own follow `permissions.network.enable` unless set: `open-uri` (links open
+in the browser of the host, through OpenURI of the portal) and `notifications` (the app's notifications, through
+Notification of the portal). Anything in the sandbox picks the URI, or what a notification holds, so each is a way to
+send data out, which a launcher without a network would otherwise keep. The others are off: `kvm` (`/dev/kvm`, for VMs and NixOS tests inside), `audio` (the
 PipeWire and PulseAudio sockets: microphone, camera and screen-cast streams included), `gpu` and `cuda` (below), `tray` (a tray
-icon; closing the window then hides the app), `keep-awake` (the app keeping the machine awake while a session works; on
+icon; closing the window then hides the app; not without a network), `keep-awake` (the app keeping the machine awake while a session works; on
 Plasma a process in the sandbox can then release the holds of other apps too) and `request-send` (below).
 
 `gpu` gives the app the GPU: `/dev/dri`, the host's graphics drivers from `hardware.graphics` (which must be on) at

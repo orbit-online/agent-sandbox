@@ -184,7 +184,7 @@ let
               (_: {
                 source = pkgs.writeShellScript "hello" "exec ${lib.getExe pkgs.hello}";
               });
-          # Without a network, and so without the open-uri feature; launched by the launch part
+          # Without a network, and so without the open-uri and notifications features; launched by the launch part
           launchers.offline = {
             package = stub;
             permissions.network.enable = false;

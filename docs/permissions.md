@@ -271,16 +271,18 @@ them. So every check on those options holds for what a feature adds, with the me
 entry, and an entry a feature adds is overridden or turned off like any other
 (`permissions.devices."/dev/kvm".enable = false` beside `features.kvm.enable`). The enabled features show with
 description and note in the overview of the window (`features` there, Overview) and under Features in the sandbox's
-`/etc/claude/environment.md`. Consumers add their own by name beside the module's, which are all off but `open-uri`, on with the network:
+`/etc/claude/environment.md`. Consumers add their own by name beside the module's, which are all off but `notifications` and `open-uri`, on with
+the network:
 
 | Feature | Body | Note |
 |---|---|---|
+| `notifications` (`enable` follows `permissions.network.enable` unless set) | The portal's `Notification` among the calls of `permissions.bus."org.freedesktop.portal.Desktop"`, which the app's notifications and `notify-send` go through | The exfiltration caveat, below |
 | `open-uri` (`enable` follows `permissions.network.enable` unless set) | The portal's `OpenURI` among the calls of `permissions.bus."org.freedesktop.portal.Desktop"`, which `xdg-open` and the app's links go through | The exfiltration caveat, below |
 | `kvm` | `permissions.devices."/dev/kvm"` | Exposes the KVM interface of the host kernel: a KVM bug is a way out of the sandbox |
 | `audio` | The PipeWire and PulseAudio sockets, and `/etc/alsa`. The sockets sit in `$XDG_RUNTIME_DIR`, which no bind names, so the module binds them itself and the body is empty | Unmediated: microphone, camera and screen-cast streams included |
 | `gpu` | NVIDIA's `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-modeset` in `permissions.devices`, bound if present; the module adds nixpak's `gpu` itself: `/dev/dri`, the PCI devices in `/sys` and the host's graphics drivers at `/run/opengl-driver`, and fhs.nix the host's `/etc/egl` (NVIDIA's EGL external platforms, linked into `/run/opengl-driver`) | Exposes the ioctl interfaces of the host's GPU drivers: a driver bug is a way out of the sandbox |
 | `cuda` | NVIDIA's `/dev/nvidia-uvm` in `permissions.devices`, bound if present, which CUDA opens at `cuInit`; needs `gpu`, which brings the drivers and the other nodes | Exposes the ioctl interface of NVIDIA's unified memory driver: a driver bug is a way out of the sandbox |
-| `tray` | Two `permissions.bus` entries: the name of the tray item, to own, and the registration with the watcher | Closing the window then hides the app instead of quitting it |
+| `tray` | Two `permissions.bus` entries: the name of the tray item, to own, and the registration with the watcher | Closing the window then hides the app instead of quitting it. Needs `permissions.network.enable` (the exfiltration caveat, below) |
 | `keep-awake` | `permissions.bus."org.freedesktop.PowerManagement"`: `Inhibit` and `UnInhibit` of its Inhibit interface, which the app calls to keep the machine awake while a session works | The cookie caveat, below |
 | `request-send` | The capabilities `request-send` and `request-send-write` in `permissions.commands`, for the origins in its own option, `features.request-send.origins` | Needs the broker |
 
@@ -289,8 +291,15 @@ browser, which fetches it. That sends out whatever the URI holds, with `permissi
 it would be a way out that stays. So the feature is on by default with the network and off without, as
 `permissions.network.mdns` is, and a launcher sets it either way (`features.open-uri.enable`): on for one without
 a network that is to open links all the same, off for one with a network that isn't. While it is off the proxy
-refuses the call, and the sandbox's `xdg-open` fails and says which feature lets it through. The rest of the
-portal's rules (Settings, Notification) are the launcher's own and stay.
+refuses the call, and the sandbox's `xdg-open` fails and says which feature lets it through.
+
+`notifications` has the same caveat and the same default: a process in the sandbox picks what a notification holds,
+and the notification server of the host may fetch what that names. While it is off the proxy refuses every call of
+the portal's Notification interface. `Properties.Get` and `GetAll` on the portal's object stay, in the launcher's
+own rules with Settings: they read versions and settings and post nothing. The tray has it too, by another road:
+the desktop asks the tray item of the app for what it shows, and the answers are the app's own, with no rule of the
+proxy in between. Nothing can be dropped there but the tray itself, so the module refuses `features.tray` on a
+launcher with `permissions.network.enable` off (an assertion, as the tray is off unless turned on).
 
 The cookie caveat of `keep-awake`: `UnInhibit` takes a cookie, and PowerDevil (Plasma 6.6) releases any cookie for any
 caller, from one counter shared by all. So a process in the sandbox can drop the holds of other apps (a video player
@@ -983,8 +992,9 @@ call that asked and the reason follow. `state` carries, per host command capabil
 phrase, `commands` and `unrestricted`) and `scope` (the details, a free argument each). Summaries are one line and
 servers may cut them, so nothing the user must see goes only there.
 
-The sandbox can post notifications too, through the notification portal (`org.freedesktop.portal.Notification`; the
-proxy doesn't let it reach `org.freedesktop.Notifications`), with any title, body and buttons. A look-alike's
+The sandbox can post notifications too, through the notification portal (`org.freedesktop.portal.Notification`,
+while its `notifications` feature is on; the proxy doesn't let it reach `org.freedesktop.Notifications`), with any
+title, body and buttons. A look-alike's
 buttons only reach the sandbox, so it can't grant anything, but it can be timed to sit where the user is about to
 click. The daemon ignores an action that arrives within a second of its notification appearing, and asks again in the
 same notification, replaced in place with a first line saying the answer came too soon. The second counts from when
