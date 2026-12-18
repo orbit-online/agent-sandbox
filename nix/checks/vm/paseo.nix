@@ -55,6 +55,12 @@ in
   def journal(ns, args=""):
       return workstation.succeed(f"journalctl --namespace={ns} --no-pager -o cat {args}")
 
+  # The launcher returns at supervise's READY=1: journald may not have stored what it wrote to systemd-cat before, and
+  # its Started line comes after
+  def wait_journal(ns, fixed, args=""):
+      workstation.wait_until_succeeds(
+          f"journalctl --namespace={ns} --no-pager -o cat {args} | grep -qF -- {shlex.quote(fixed)}", timeout=30)
+
   # The agents' files in a home, by name
   def agent_files(home):
       return {f: workstation.succeed(f"cat {home}/{f}") for f in [".paseo/config.json", ".claude.json"]}
@@ -84,10 +90,12 @@ in
       assert p["capEff"] == "0000000000000000", p["capEff"]
       assert p["net"] != app_netns and p["mnt"] != app_mntns, "Paseo runs in Claude Desktop's sandbox"
       # The ready line ended the start (the launcher returned), from index.js's hook, once, in the sandbox's journal
+      wait_journal("paseo_sandbox", "agent-sandbox: ready")
       ready = journal("paseo_sandbox").count("agent-sandbox: ready")
       assert ready == 1, f"{ready} ready lines"
       assert "agent-sandbox: ready" not in journal("paseo"), "the ready line in the host side's journal"
       assert "agent-sandbox: ready" in journal("claude-desktop_sandbox"), "Claude Desktop's journal lost its ready line"
+      wait_journal("paseo", "level=INFO msg=Started ", "-t paseo")
       started = [l for l in journal("paseo", "-t paseo").splitlines() if l.startswith("level=INFO msg=Started ")]
       assert started and " ready=" in started[-1], journal("paseo")
       # Its unit in its slice, its state dir with its own store
@@ -159,6 +167,7 @@ in
       paseo_launch()
       assert workstation.succeed(f"cat {paseo_home}/.claude.json") == truncated, "the truncated ~/.claude.json changed"
       assert workstation.succeed(f"cat {record}") == recorded, "the record changed"
+      wait_journal("paseo", f"Left {paseo_home}/.claude.json as it was", "-t paseo")
       warned = [l for l in journal("paseo", "-t paseo").splitlines()
                 if "level=WARN" in l and f"Left {paseo_home}/.claude.json as it was" in l]
       assert warned, journal("paseo", "-t paseo")
@@ -271,7 +280,7 @@ in
       workstation.succeed("systemctl --user -M alice@ is-active ${workConf.unit}")
       slice = workstation.succeed("systemctl --user -M alice@ show -P Slice ${workConf.unit}").strip()
       assert slice == r"${workConf.slice}", slice
-      assert "agent-sandbox: ready" in journal("paseo-work_sandbox")
+      wait_journal("paseo-work_sandbox", "agent-sandbox: ready")
       # Without the broker: no server for the agents, Codex's config with the doc alone
       wf = agent_files(work_home)
       assert json.loads(wf[".claude.json"])["mcpServers"] == {}, wf[".claude.json"]
