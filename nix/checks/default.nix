@@ -2549,7 +2549,7 @@ let
                   agent = { };
                   vm-host = {
                     capability = "vm";
-                    params.host = "desktop";
+                    params.host = "example";
                   };
                   vm-range = {
                     capability = "vm";
