@@ -52,7 +52,7 @@ let
       "/dev/kvm" = { };
     };
     extraPath = [ "/srv/bin" ];
-    permissions.binds = {
+    permissions.mounts = {
       "/srv/project".rw = true;
       "/srv/docs" = { };
       "/srv/hidden".mcp = false;
@@ -70,7 +70,7 @@ let
       "agent-sandbox-test.service" = "[Service]\nType=oneshot\nExecStart=${lib.getExe pkgs.hello}";
       "agent-sandbox-test.timer" = "[Timer]\nOnActiveSec=0";
     };
-    launchers.work.permissions.binds."/srv/work".rw = true;
+    launchers.work.permissions.mounts."/srv/work".rw = true;
   };
   system = nixos enabled;
   # A second app on the core, shaped unlike Claude Desktop: its program is not named as the app, and it has two
@@ -802,7 +802,7 @@ let
         map
           (
             rw:
-            (nixos (enabled // { permissions.binds."/home/alice/.config/Claude".rw = lib.mkForce rw; }))
+            (nixos (enabled // { permissions.mounts."/home/alice/.config/Claude".rw = lib.mkForce rw; }))
             .config.home-manager.users.alice.agent-sandbox.claude-desktop.build.launcherConfig.homeDirs
           )
           [
@@ -827,16 +827,16 @@ let
         failedAssertions (
           nixos (
             lib.recursiveUpdate enabled {
-              permissions.binds."/srv/local".src = "/home/alice/.local/";
-              permissions.binds."/srv/run".src = "/run/user/1000";
-              permissions.binds."/srv/sock".src = "/run/user/1000/agent-sandbox/claude-desktop-permissions-control.sock";
+              permissions.mounts."/srv/local".src = "/home/alice/.local/";
+              permissions.mounts."/srv/run".src = "/run/user/1000";
+              permissions.mounts."/srv/sock".src = "/run/user/1000/agent-sandbox/claude-desktop-permissions-control.sock";
               # Any other socket in the runtime dir is the call of the user.
-              permissions.binds."/srv/agent".src = "/run/user/1000/ssh-agent.sock";
-              launchers.work.permissions.binds."/srv/other".src = "/home/alice/.local/share/agent-sandbox/claude-desktop/home";
-              launchers.work.permissions.binds."/srv/store".src =
+              permissions.mounts."/srv/agent".src = "/run/user/1000/ssh-agent.sock";
+              launchers.work.permissions.mounts."/srv/other".src = "/home/alice/.local/share/agent-sandbox/claude-desktop/home";
+              launchers.work.permissions.mounts."/srv/store".src =
                 "/home/alice/.local/share/agent-sandbox/claude-desktop-work/nix-store.id";
-              launchers.work.permissions.binds."/srv/root".src = "/home/alice/.local/share/agent-sandbox";
-              launchers.work.permissions.binds."/srv/pad".src =
+              launchers.work.permissions.mounts."/srv/root".src = "/home/alice/.local/share/agent-sandbox";
+              launchers.work.permissions.mounts."/srv/pad".src =
                 "/home/alice/.local/share/agent-sandbox/claude-desktop/scratch";
             }
           )
@@ -849,12 +849,12 @@ let
             "agent-sandbox.claude-desktop: ${b}, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
           )
           [
-            ''permissions.binds."/srv/local" binds /home/alice/.local/''
-            ''permissions.binds."/srv/run" binds /run/user/1000''
-            ''permissions.binds."/srv/sock" binds /run/user/1000/agent-sandbox/claude-desktop-permissions-control.sock''
-            ''launchers.work.permissions.binds."/srv/other" binds /home/alice/.local/share/agent-sandbox/claude-desktop/home''
-            ''launchers.work.permissions.binds."/srv/pad" binds /home/alice/.local/share/agent-sandbox/claude-desktop/scratch''
-            ''launchers.work.permissions.binds."/srv/root" binds /home/alice/.local/share/agent-sandbox''
+            ''permissions.mounts."/srv/local" binds /home/alice/.local/''
+            ''permissions.mounts."/srv/run" binds /run/user/1000''
+            ''permissions.mounts."/srv/sock" binds /run/user/1000/agent-sandbox/claude-desktop-permissions-control.sock''
+            ''launchers.work.permissions.mounts."/srv/other" binds /home/alice/.local/share/agent-sandbox/claude-desktop/home''
+            ''launchers.work.permissions.mounts."/srv/pad" binds /home/alice/.local/share/agent-sandbox/claude-desktop/scratch''
+            ''launchers.work.permissions.mounts."/srv/root" binds /home/alice/.local/share/agent-sandbox''
           ];
     };
     # S14: a launcher's own state dir is its to bind, whole or in part; another's and the root holding them aren't
@@ -862,20 +862,20 @@ let
       let
         sys = withStandInCfg { } {
           agent-sandbox.stand-in = {
-            permissions.binds."/srv/state" = {
+            permissions.mounts."/srv/state" = {
               src = "/home/alice/.local/share/agent-sandbox/stand-in";
               rw = true;
             };
-            permissions.binds."/tmp/x-{uid}" = {
+            permissions.mounts."/tmp/x-{uid}" = {
               src = "/home/alice/.local/share/agent-sandbox/stand-in/tmp-x";
               rw = true;
               missing = "create";
             };
-            permissions.binds."/srv/maybe" = {
+            permissions.mounts."/srv/maybe" = {
               src = "/srv/maybe";
               missing = "skip";
             };
-            launchers.work.permissions.binds."/srv/x".src = "/home/alice/.local/share/agent-sandbox/stand-in/tmp-x";
+            launchers.work.permissions.mounts."/srv/x".src = "/home/alice/.local/share/agent-sandbox/stand-in/tmp-x";
           };
         };
         si = sys.config.home-manager.users.alice.agent-sandbox.stand-in;
@@ -889,13 +889,13 @@ let
             "/srv/maybe"
             "/home/alice/.local/share/agent-sandbox/stand-in"
           ] si.build.launcherConfig.binds;
-          overview = lib.filter (b: b.path == "/tmp/x-<uid>" || b.path == "/srv/maybe") si.build.permissionsConfig.overview.binds;
+          overview = lib.filter (b: b.path == "/tmp/x-<uid>" || b.path == "/srv/maybe") si.build.permissionsConfig.overview.mounts;
         };
         expected = {
           failed = [
             # bwrap binds /nix from it
-            "agent-sandbox.stand-in: permissions.binds.\"/nix\" binds /home/alice/.local/share/agent-sandbox/stand-in/nix, which lies beneath /home/alice/.local/share/agent-sandbox/stand-in, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it"
-            "agent-sandbox.stand-in: launchers.work.permissions.binds.\"/srv/x\" binds /home/alice/.local/share/agent-sandbox/stand-in/tmp-x, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
+            "agent-sandbox.stand-in: permissions.mounts.\"/nix\" binds /home/alice/.local/share/agent-sandbox/stand-in/nix, which lies beneath /home/alice/.local/share/agent-sandbox/stand-in, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it"
+            "agent-sandbox.stand-in: launchers.work.permissions.mounts.\"/srv/x\" binds /home/alice/.local/share/agent-sandbox/stand-in/tmp-x, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
           ];
           binds = [
             {
@@ -911,17 +911,120 @@ let
           overview = [
             {
               path = "/srv/maybe";
+              type = "bind";
               src = "/srv/maybe";
               rw = false;
               optional = true;
             }
             {
               path = "/tmp/x-<uid>";
+              type = "bind";
               src = "/home/alice/.local/share/agent-sandbox/stand-in/tmp-x";
               rw = true;
               optional = false;
             }
           ];
+        };
+      };
+    # The core's /sys and /tmp give way to a config's entry. A tmpfs or a sysfs has no source: neither the checks on a
+    # source nor the launcher's look at one reaches it
+    testMountTypes =
+      let
+        overridden = {
+          permissions.mounts = {
+            "/sys".type = "bind";
+            "/tmp".rw = false;
+            "/run/user/1000/x".type = "tmpfs";
+            "/proc/x".type = "sysfs";
+          };
+        };
+        sys = nixos (lib.recursiveUpdate enabled overridden);
+        cd = sys.config.home-manager.users.alice.agent-sandbox.claude-desktop;
+        of = l: {
+          types = lib.mapAttrs (_: m: { inherit (m) type rw; }) (
+            lib.getAttrs [ "/sys" "/tmp" ] l.permissions.mounts
+          );
+          binds = lib.filter (
+            b:
+            lib.elem b.src [
+              "/sys"
+              "/tmp"
+              "/run/user/1000/x"
+              "/proc/x"
+            ]
+          ) l.build.launcherConfig.binds;
+          overview = lib.filter (
+            m:
+            lib.elem m.path [
+              "/sys"
+              "/tmp"
+            ]
+          ) l.build.permissionsConfig.overview.mounts;
+        };
+      in
+      {
+        expr = {
+          default = of alice.agent-sandbox.claude-desktop;
+          overridden = of cd;
+          failed = map (a: a.message) (failedAssertions sys);
+        };
+        expected = {
+          default = {
+            types = {
+              "/sys" = {
+                type = "sysfs";
+                rw = false;
+              };
+              "/tmp" = {
+                type = "tmpfs";
+                rw = true;
+              };
+            };
+            binds = [ ];
+            overview = [
+              {
+                path = "/sys";
+                type = "sysfs";
+                rw = false;
+                optional = false;
+              }
+              {
+                path = "/tmp";
+                type = "tmpfs";
+                rw = true;
+                optional = false;
+              }
+            ];
+          };
+          overridden = {
+            types = {
+              "/sys" = {
+                type = "bind";
+                rw = false;
+              };
+              "/tmp" = {
+                type = "tmpfs";
+                rw = false;
+              };
+            };
+            binds = [ { src = "/sys"; } ];
+            overview = [
+              {
+                path = "/sys";
+                type = "bind";
+                src = "/sys";
+                rw = false;
+                optional = false;
+              }
+              {
+                path = "/tmp";
+                type = "tmpfs";
+                rw = false;
+                optional = false;
+              }
+            ];
+          };
+          failed = [ ];
         };
       };
     testUnitsOwnNames = {
@@ -1194,12 +1297,12 @@ let
             MCP_RECORD
             ;
           inherit (l.build.launcherConfig) homeDirs;
-          binds = lib.filter (lib.hasPrefix "/home/alice/") (lib.attrNames l.permissions.binds);
+          mounts = lib.filter (lib.hasPrefix "/home/alice/") (lib.attrNames l.permissions.mounts);
         };
         boundWith =
           rw:
           (withPaseo {
-            permissions.binds = {
+            permissions.mounts = {
               "/home/alice/.paseo" = {
                 src = "/srv/paseo";
                 inherit rw;
@@ -1224,7 +1327,7 @@ let
             CLAUDE_JSON = "${h}/.claude.json";
             MCP_RECORD = "${h}/.local/state/agent-sandbox/mcp-servers.json";
             homeDirs = [ h ];
-            binds = [ ];
+            mounts = [ ];
           };
           bound = {
             PASEO_CONFIG = "/srv/paseo/config.json";
@@ -1234,7 +1337,7 @@ let
               h
               "/srv/paseo"
             ];
-            binds = [
+            mounts = [
               "/home/alice/.claude.json"
               "/home/alice/.paseo"
             ];
@@ -1244,7 +1347,7 @@ let
             CLAUDE_JSON = "";
             MCP_RECORD = "${h}/.local/state/agent-sandbox/mcp-servers.json";
             homeDirs = [ h ];
-            binds = [
+            mounts = [
               "/home/alice/.claude.json"
               "/home/alice/.paseo"
             ];
@@ -1432,8 +1535,8 @@ let
     testCrossAppState =
       let
         sys = withStandInCfg { } {
-          agent-sandbox.claude-desktop.permissions.binds."/srv/si".src = "/home/alice/.local/share/agent-sandbox/stand-in/home/x";
-          agent-sandbox.stand-in.launchers.work.permissions.binds."/srv/cd".src =
+          agent-sandbox.claude-desktop.permissions.mounts."/srv/si".src = "/home/alice/.local/share/agent-sandbox/stand-in/home/x";
+          agent-sandbox.stand-in.launchers.work.permissions.mounts."/srv/cd".src =
             "/home/alice/.local/share/agent-sandbox/claude-desktop-work";
           agent-sandbox.claude-desktop.launchers.work.permissions.broker.enable = true;
           agent-sandbox.stand-in.permissions.broker.enable = true;
@@ -1450,8 +1553,8 @@ let
         };
         expected = {
           failed = [
-            "agent-sandbox.claude-desktop: permissions.binds.\"/srv/si\" binds /home/alice/.local/share/agent-sandbox/stand-in/home/x, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
-            "agent-sandbox.stand-in: launchers.work.permissions.binds.\"/srv/cd\" binds /home/alice/.local/share/agent-sandbox/claude-desktop-work, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
+            "agent-sandbox.claude-desktop: permissions.mounts.\"/srv/si\" binds /home/alice/.local/share/agent-sandbox/stand-in/home/x, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
+            "agent-sandbox.stand-in: launchers.work.permissions.mounts.\"/srv/cd\" binds /home/alice/.local/share/agent-sandbox/claude-desktop-work, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
           ];
           roots =
             map
@@ -1470,11 +1573,11 @@ let
     testLockDirBind = {
       expr = map (a: a.message) (
         failedAssertions (
-          nixos (enabled // { permissions.binds."/srv/locks".src = "/run/user/1000/agent-sandbox/locks"; })
+          nixos (enabled // { permissions.mounts."/srv/locks".src = "/run/user/1000/agent-sandbox/locks"; })
         )
       );
       expected = [
-        "agent-sandbox.claude-desktop: permissions.binds.\"/srv/locks\" binds /run/user/1000/agent-sandbox/locks, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
+        "agent-sandbox.claude-desktop: permissions.mounts.\"/srv/locks\" binds /run/user/1000/agent-sandbox/locks, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
       ];
     };
     testLauncherNetnsAssertion = {
@@ -1772,7 +1875,7 @@ let
       expected = [
         "agent-sandbox.claude-desktop: permissions.grants needs permissions.broker.enable"
         "agent-sandbox.claude-desktop: permissions.grants.vm: no capability vm in permissions.commands or permissions.sockets"
-        "agent-sandbox.claude-desktop: launchers.work.permissions.grants.folder: folders get no standing grants, a folder that should always be there is a bind (permissions.binds)"
+        "agent-sandbox.claude-desktop: launchers.work.permissions.grants.folder: folders get no standing grants, a folder that should always be there is a bind (permissions.mounts)"
         "agent-sandbox.claude-desktop: launchers.work.permissions.grants.none: no capability none in permissions.commands or permissions.sockets"
       ]
       ++
@@ -2111,17 +2214,17 @@ let
         failedAssertions (
           nixos (
             lib.recursiveUpdate enabled {
-              permissions.binds."/srv/a".src = "/run/user//";
-              permissions.binds."/srv/b".src = "/run/./user/1000";
-              permissions.binds."/srv/c".src = "//run/user/1000";
-              permissions.binds."/srv/d".src = "/home/alice/.local/share/agent-sandbox/claude-desktop/home/..";
-              permissions.binds."/srv/e".src = "/home/alice/.local//share/claude-desktop-work";
-              permissions.binds."/srv/f".src = ".local/share/agent-sandbox/claude-desktop-work";
-              permissions.binds."/srv/g".src = "/var/run/user/1000";
-              permissions.binds."/srv/h".src = "/proc/self/root/run/user/1000";
-              permissions.binds."/srv/i".src = "/proc";
-              permissions.binds."/srv/ok".src = "/srv/ok/";
-              permissions.binds."/srv/off" = {
+              permissions.mounts."/srv/a".src = "/run/user//";
+              permissions.mounts."/srv/b".src = "/run/./user/1000";
+              permissions.mounts."/srv/c".src = "//run/user/1000";
+              permissions.mounts."/srv/d".src = "/home/alice/.local/share/agent-sandbox/claude-desktop/home/..";
+              permissions.mounts."/srv/e".src = "/home/alice/.local//share/claude-desktop-work";
+              permissions.mounts."/srv/f".src = ".local/share/agent-sandbox/claude-desktop-work";
+              permissions.mounts."/srv/g".src = "/var/run/user/1000";
+              permissions.mounts."/srv/h".src = "/proc/self/root/run/user/1000";
+              permissions.mounts."/srv/i".src = "/proc";
+              permissions.mounts."/srv/ok".src = "/srv/ok/";
+              permissions.mounts."/srv/off" = {
                 src = "/run/user//";
                 enable = false;
               };
@@ -2133,7 +2236,7 @@ let
         map
           (
             b:
-            "agent-sandbox.claude-desktop: permissions.binds.${b}, which isn't an absolute path in its clean form (no ., .. or empty segments); the checks on what no sandbox may reach read it as written"
+            "agent-sandbox.claude-desktop: permissions.mounts.${b}, which isn't an absolute path in its clean form (no ., .. or empty segments); the checks on what no sandbox may reach read it as written"
           )
           [
             ''"/srv/a" binds /run/user//''
@@ -2147,7 +2250,7 @@ let
           map
             (
               b:
-              "agent-sandbox.claude-desktop: permissions.binds.${b}, which is /proc or /var/run or lies in one, where every path of the host has another name; no sandbox may reach those"
+              "agent-sandbox.claude-desktop: permissions.mounts.${b}, which is /proc or /var/run or lies in one, where every path of the host has another name; no sandbox may reach those"
             )
             [
               ''"/srv/g" binds /var/run/user/1000''
@@ -2824,9 +2927,9 @@ let
           description = "The notes folder";
           note = "Read-only.";
           permissions = {
-            binds."/srv/notes" = { };
+            mounts."/srv/notes" = { };
             # Wins over the read-write bind the launcher sets itself.
-            binds."/srv/project".rw = lib.mkForce false;
+            mounts."/srv/project".rw = lib.mkForce false;
             devices."/dev/fuse" = { };
             bus."org.test.Notes".policy = "see";
             network.hooks.notes = lib.getExe pkgs.hello;
@@ -2851,7 +2954,7 @@ let
               )).config.home-manager.users.alice.agent-sandbox.claude-desktop;
             pick = l: {
               features = l.build.permissionsConfig.overview.features;
-              notes = l.permissions.binds ? "/srv/notes";
+              notes = l.permissions.mounts ? "/srv/notes";
               fuse = lib.elem "/dev/fuse" l.build.devices;
               bus = l.permissions.bus ? "org.test.Notes";
               hooks = lib.attrNames l.permissions.network.hooks;
@@ -2862,7 +2965,7 @@ let
           in
           {
             default = pick c // {
-              projectRw = c.permissions.binds."/srv/project".rw;
+              projectRw = c.permissions.mounts."/srv/project".rw;
             };
             work = pick c.launchers.work;
           };
@@ -2967,11 +3070,11 @@ let
                 runtime = {
                   enable = true;
                   description = "the runtime dir";
-                  permissions.binds."/srv/run".src = "/run/user/1000";
+                  permissions.mounts."/srv/run".src = "/run/user/1000";
                 };
                 off = {
                   description = "";
-                  permissions.binds."/srv/off-run".src = "/run/user/1000";
+                  permissions.mounts."/srv/off-run".src = "/run/user/1000";
                 };
               };
               launchers.work.features.silent.enable = true;
@@ -2992,7 +3095,7 @@ let
           "features.two words"
         ]
         ++ [
-          ''agent-sandbox.claude-desktop: permissions.binds."/srv/run" binds /run/user/1000, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those''
+          ''agent-sandbox.claude-desktop: permissions.mounts."/srv/run" binds /run/user/1000, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those''
           (feature "launchers.work.features.silent")
         ];
     };
@@ -3341,7 +3444,6 @@ in
           need --unshare-net
           # nixpak adds it when pasta, the slot of the netns setup, is off, and it wins over --unshare-net.
           ! has --share-net || { echo "bwrap args share the host's network" >&2; exit 1; }
-          need --ro-bind-try /sys /sys
           need --ro-bind-try /etc/passwd /etc/passwd
           need --bind-try /home/alice/.local/share/agent-sandbox/claude-desktop/nix /nix
           # The store is bound on its own after /nix, so the sandbox can't rename it.
@@ -3355,33 +3457,37 @@ in
           [[ $egl == /nix/store/*-etc/egl ]] || { echo "bwrap args lack /etc/egl from the store: $egl" >&2; exit 1; }
           [[ $(readlink "$egl/egl_external_platform.d") == /run/opengl-driver/share/egl/egl_external_platform.d/ ]] ||
             { echo "$egl/egl_external_platform.d doesn't link to /run/opengl-driver" >&2; exit 1; }
-          has --tmpfs /tmp || { echo "bwrap args lack the /tmp tmpfs" >&2; exit 1; }
+          ! has --tmpfs /tmp || { echo "bwrap args mount a tmpfs at /tmp" >&2; exit 1; }
 
           mounts=$(grep -- '-claude-desktop-mounts\.json$' "$paths")
+          # type, ro or rw, source (empty for none), destination, missing
           attached() {
-            jq -e --arg k "$1" --arg s "$2" --arg d "$3" --arg m "''${4:-}" \
-              '[.mounts[] | select(.dest == $d)] == [{kind: $k, source: $s, dest: $d} + if $m == "" then {} else {missing: $m} end]' "$mounts" >/dev/null ||
-              { echo "the mount list lacks $*: $(jq -c --arg d "$3" '.mounts[] | select(.dest == $d)' "$mounts")" >&2; exit 1; }
-            ! has "$3" || { echo "bwrap args mount $3" >&2; exit 1; }
+            jq -e --arg t "$1" --arg w "$2" --arg s "$3" --arg d "$4" --arg m "''${5:-}" \
+              '[.mounts[] | select(.dest == $d)] == [{type: $t, rw: ($w == "rw"), dest: $d} + if $s == "" then {} else {source: $s} end
+                + if $m == "" then {} else {missing: $m} end]' "$mounts" >/dev/null ||
+              { echo "the mount list lacks $*: $(jq -c --arg d "$4" '.mounts[] | select(.dest == $d)' "$mounts")" >&2; exit 1; }
+            ! has "$4" || { echo "bwrap args mount $4" >&2; exit 1; }
           }
-          attached rw /home/alice/.local/share/agent-sandbox/claude-desktop/home /home/alice
-          attached rw /srv/project /srv/project
-          attached ro /srv/docs /srv/docs
-          attached ro /srv/hidden /srv/hidden
-          attached rw /srv/claude /home/alice/.claude
+          attached bind rw /home/alice/.local/share/agent-sandbox/claude-desktop/home /home/alice
+          attached bind rw /srv/project /srv/project
+          attached bind ro /srv/docs /srv/docs
+          attached bind ro /srv/hidden /srv/hidden
+          attached bind rw /srv/claude /home/alice/.claude
+          attached sysfs ro "" /sys
+          attached tmpfs rw "" /tmp
           for d in /dev/kvm /dev/nvidiactl /dev/nvidia0 /dev/nvidia-modeset; do
-            attached rw "$d" "$d" skip
+            attached bind rw "$d" "$d" skip
           done
           # subid-broker fills in the uid.
-          attached rw /tmp/agent-sandbox-alice-claude-desktop '/tmp/claude-{uid}' create
+          attached bind rw /tmp/agent-sandbox-alice-claude-desktop '/tmp/claude-{uid}' create
           ! grep -qF -- /tmp/claude- "$args" || { echo "bwrap args mount the scratchpad" >&2; exit 1; }
           workMounts=$(grep -- '-claude-desktop-work-mounts\.json$' "$workClosure/store-paths")
           jq -e '[.mounts[] | select(.dest == "/tmp/claude-{uid}") | .source] == ["/tmp/agent-sandbox-alice-claude-desktop-work"]' \
             "$workMounts" >/dev/null || { echo "work shares the scratchpad of another launcher" >&2; exit 1; }
-          dir=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test") | "\(.key) \(.value.kind) \(.value.source)"' "$mounts")
-          file=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test/hello") | "\(.key) \(.value.kind) \(.value.source)"' "$mounts")
-          [[ $dir == *" ro /nix/store/"*-other ]] || { echo "the mount list lacks the directory: $dir" >&2; exit 1; }
-          [[ $file == *" ro /nix/store/"*-hello ]] || { echo "the mount list lacks the file: $file" >&2; exit 1; }
+          dir=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test") | "\(.key) \(.value.type) \(.value.rw) \(.value.source)"' "$mounts")
+          file=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test/hello") | "\(.key) \(.value.type) \(.value.rw) \(.value.source)"' "$mounts")
+          [[ $dir == *" bind false /nix/store/"*-other ]] || { echo "the mount list lacks the directory: $dir" >&2; exit 1; }
+          [[ $file == *" bind false /nix/store/"*-hello ]] || { echo "the mount list lacks the file: $file" >&2; exit 1; }
           (( ''${dir%% *} < ''${file%% *} )) || { echo "the file comes before its directory" >&2; exit 1; }
           hello=$(<"''${file##* }")
           [[ $hello == ${lib.getExe pkgs.hello} ]] || { echo "the file holds $hello" >&2; exit 1; }
@@ -3532,7 +3638,7 @@ in
               bounding: {vm: {type: "string", description: "the VM"}}, commands: {shot: {description: "a screenshot",
               consent: "Take screenshots", arguments: {}, result: "image/png", timeout: "PT1M", run: ["/srv/shot"]}}}]
             and (.overview.network | startswith("Its own network namespace"))
-            and any(.overview.binds[]; .path == "/home/alice" and .src == "/home/alice/.local/share/agent-sandbox/claude-desktop-work/home" and .rw)
+            and any(.overview.mounts[]; .path == "/home/alice" and .type == "bind" and .src == "/home/alice/.local/share/agent-sandbox/claude-desktop-work/home" and .rw)
             and .overview.devices == [] and (.overview.features | map(.name)) == ["notifications", "open-uri"]
             and (.overview.dbus["org.freedesktop.portal.Desktop"] | (.call | length) == 5 and .broadcast == ["org.freedesktop.portal.Settings.SettingChanged@/org/freedesktop/portal/desktop"]
               and .versions == {"org.freedesktop.portal.FileChooser@/org/freedesktop/portal/desktop": 1} and (has("policy") | not))
@@ -3712,7 +3818,7 @@ in
           init=$(grep -- '-paseo-init$' $appClosure/store-paths)
           grep -qF "$paseoPkg/libexec/paseo-desktop/paseo-electron $root --no-sandbox" $init || fail "$init doesn't run the app root"
           grep -qF -- "--ro-bind $doc /etc/claude/environment.md" $app/bin/paseo || fail "the doc isn't at /etc/claude/environment.md"
-          attached() { jq -er --arg d "$1" '.mounts[] | select(.dest == $d and .kind == "ro") | .source' $mounts; }
+          attached() { jq -er --arg d "$1" '.mounts[] | select(.dest == $d and .type == "bind" and (.rw | not)) | .source' $mounts; }
           claudeMd=$(attached /etc/claude-code/CLAUDE.md) || fail "no /etc/claude-code/CLAUDE.md"
           [[ $(<$claudeMd) == '@/etc/claude/environment.md' ]] || fail "$claudeMd: $(<$claudeMd)"
           grep -qxF "@$file" $doc || fail "$doc doesn't import $file"
@@ -3751,7 +3857,7 @@ in
           assert set(c["mcp_servers"]) == {"permissions"} and set(c["mcp_servers"]["permissions"]) == {"command", "args"}, c
           d = c["developer_instructions"]
           assert d.startswith("# Your environment\n"), d[:80]
-          assert "\n## Binds\n" in d and "\n## Paseo\n" in d and "\n## PATH\n" in d, "a part missing"
+          assert "\n## Mounts\n" in d and "\n## Paseo\n" in d and "\n## PATH\n" in d, "a part missing"
           ' $codexConfig || fail "Codex's config: $(<$codexConfig)"
 
           mkdir -p cwd/proj && cd cwd

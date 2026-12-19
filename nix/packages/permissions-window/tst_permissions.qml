@@ -33,8 +33,9 @@ TestCase {
                 features: [{ name: "keep-awake", description: "Keeps the machine awake while a session works",
                              note: "Any cookie is released for any caller." },
                            { name: "kvm", description: "/dev/kvm", note: "" }],
-                binds: [{ path: "/home/alice", src: "/srv/home", rw: true, optional: false },
-                        { path: "/srv/notes", src: "/srv/notes", rw: false, optional: true }],
+                mounts: [{ path: "/home/alice", type: "bind", src: "/srv/home", rw: true, optional: false },
+                         { path: "/srv/notes", type: "bind", src: "/srv/notes", rw: false, optional: true },
+                         { path: "/sys", type: "sysfs", rw: false, optional: false }],
                 devices: ["/dev/kvm"],
                 dbus: { "org.kde.StatusNotifierItem-100-1": { policy: "own" },
                         "org.freedesktop.portal.Desktop": { call: ["a@/x", "b@/x"], broadcast: ["c@/x"],
@@ -308,8 +309,8 @@ TestCase {
     }
 
     function test_overview() {
-        compare(findChild(view, "overview-binds").text,
-                "/home/alice (read-write, from /srv/home)\n/srv/notes (read-only, optional)")
+        compare(findChild(view, "overview-mounts").text,
+                "/home/alice (read-write, from /srv/home)\n/srv/notes (read-only, optional)\n/sys (sysfs, read-only)")
         compare(findChild(view, "overview-devices").text, "/dev/kvm")
         compare(findChild(view, "overview-dbus").text,
                 "org.kde.StatusNotifierItem-100-1: own\norg.freedesktop.portal.Desktop: calls a@/x, b@/x\n"
@@ -323,8 +324,9 @@ TestCase {
         verify(devices.readOnly && devices.selectByMouse)
         devices.selectAll()
         compare(devices.selectedText, "/dev/kvm")
-        compare(findChild(view, "overview-binds-0").text, "/home/alice")
-        compare(findChild(view, "overview-binds-1").text, "/srv/notes")
+        compare(findChild(view, "overview-mounts-0").text, "/home/alice")
+        compare(findChild(view, "overview-mounts-1").text, "/srv/notes")
+        compare(findChild(view, "overview-mounts-2").text, "/sys")
         compare(findChild(view, "overview-dbus-0").text, "org.kde.StatusNotifierItem-100-1")
         compare(findChild(view, "overview-standing-1").text, "the test thing")
         const card = findChild(view, "overview-dbus")
@@ -347,7 +349,7 @@ TestCase {
         delete st.overview.features
         mock.state = JSON.stringify(st)
         compare(findChild(view, "overview-features"), null)
-        verify(findChild(view, "overview-binds"))
+        verify(findChild(view, "overview-mounts"))
         mock.state = before
         verify(findChild(view, "overview-features"))
     }
@@ -357,8 +359,8 @@ TestCase {
         const st = JSON.parse(before)
         st.overview.absent = ["/srv/notes"]
         mock.state = JSON.stringify(st)
-        compare(findChild(view, "overview-binds").text,
-                "/home/alice (read-write, from /srv/home)\n/srv/notes (read-only, optional, missing)")
+        compare(findChild(view, "overview-mounts").text,
+                "/home/alice (read-write, from /srv/home)\n/srv/notes (read-only, optional, missing)\n/sys (sysfs, read-only)")
         compare(findChild(view, "overview-devices").text, "/dev/kvm (optional, present)")
         mock.state = before
     }

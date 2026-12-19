@@ -1,6 +1,6 @@
 /*
- * S5, S10, S11 and S14: mounts, their locks, the binds and the attach
- * grants, in one state. The sandbox's processes are wherever
+ * S5, S10, S11 and S14: mounts, their locks, the launcher's mounts and
+ * the attach grants, in one state. The sandbox's processes are wherever
  * structure-attacker shows they can get (structure.als's `reach`).
  *
  * The kernel's mount facts, from fs/namespace.c and fs/pnode.c (Linux
@@ -98,10 +98,18 @@ one sig FsRoot, RuntimeDir, GrantDir, FlatpakDir, StateRoot, StateDir,
   SandboxHome, SandboxNix extends File {}
 // tmpfs and other filesystems made in a namespace: no host file in them
 sig Anon extends File {}
-// The host directories a launcher's `permissions.binds` name, and those an
+// The host directories a launcher's `permissions.mounts` bind, and those an
 // attach ceiling allows
 sig UserBind in File {}
 sig CeilingRoot in File {}
+
+// An entry of `permissions.mounts`: a bind of the host file src, or a new
+// tmpfs or sysfs, whose src (its path in the sandbox, by default) names a
+// host file nothing mounts. A sysfs shows kernel objects, none of the
+// model's host files.
+abstract sig MountType {}
+one sig TBind, TTmpfs, TSysfs extends MountType {}
+sig Entry { type: one MountType, src: one File - Anon }
 // Files the attacker can plant a symlink at: those under its rw binds. A
 // link holds no entries
 sig Link in File { target: one File }
@@ -160,7 +168,7 @@ fact m1 {
 }
 
 // The one rule on what no sandbox may reach, the module's assertion on
-// `permissions.binds` (hm/core.nix sourceRefusal) and the check of the
+// `permissions.mounts` (hm/core.nix sourceRefusal) and the check of the
 // attach and of a grant (internal/denied): at or above the runtime dir
 // or the state root, in the grant or .flatpak dirs, or in the state root
 // outside the sandbox's own state dir.
@@ -169,7 +177,14 @@ pred refused[f: File] {
     or f in (GrantDir + FlatpakDir).*~up
     or f in StateRoot.^~up - StateDir.*~up
 }
-pred defaultBinds { all b: UserBind | not refused[b] }
+// The module's assertion checks the src of a bind alone (hm/core.nix
+// refusedBinds). SourceOnlyForBind: only a bind's src reaches the attach
+// (hm/core.nix mounts, a source for a bind alone; internal/attach check
+// refuses a tmpfs or sysfs with a source, clone makes one with fsopen).
+fact userBinds {
+  UserBind = (SourceOnlyForBind in Guards.on => (type.TBind).src else Entry.src)
+}
+pred defaultBinds { all e: type.TBind | not refused[e.src] }
 fact { BindsAsserted in Guards.on implies defaultBinds }
 
 // ---------------------------------------------------------------------
@@ -201,7 +216,7 @@ fun tree: Grant -> SMount { Grant <: mnt + subs }
 // Guards, so the revert checks can drop each.
 one sig Guards { on: set Guard }
 abstract sig Guard {}
-one sig NoLinks, BindsAsserted, PinnedNS extends Guard {}
+one sig NoLinks, BindsAsserted, SourceOnlyForBind, PinnedNS extends Guard {}
 
 fact grants {
   all g: Grant {
@@ -295,8 +310,9 @@ assert S14identityNotWritable {
 }
 check S14identityNotWritable for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 0
 
-// S10 and S14 with any `permissions.binds` the module accepts: its assertion
-// is the rule grants are checked by. Holds.
+// S10 and S14 with any `permissions.mounts` the module accepts, a tmpfs or
+// sysfs at any path included: its assertion is the rule grants are checked
+// by. Holds.
 assert S14anyBinds {
   (world and guarded) implies
     no p: sandboxProcs | writes[p, GrantDir] or writes[p, FlatpakDir]
@@ -311,6 +327,20 @@ assert S14anyBindsRevert {
     no p: sandboxProcs | writes[p, GrantDir] or writes[p, FlatpakDir]
 }
 check S14anyBindsRevert for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
+
+// S14, revert: the assertion skips a tmpfs or sysfs, so with its src bound
+// all the same a tmpfs at a path the rule refuses exposes the grant
+// directory.
+assert S14revertSourceOnlyForBind {
+  (world and Guards.on = Guard - SourceOnlyForBind) implies
+    no p: sandboxProcs | writes[p, GrantDir] or writes[p, FlatpakDir]
+}
+check S14revertSourceOnlyForBind for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
+
+// S14, premise: a tmpfs or sysfs whose src the rule refuses passes.
+run S14mountWithoutSource {
+  world and guarded and some e: Entry | e.type != TBind and refused[e.src]
+} for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
 
 // S11: a granted source is beneath its ceiling root, is no denied
 // directory, beneath or above one, and every mount of its tree is beneath

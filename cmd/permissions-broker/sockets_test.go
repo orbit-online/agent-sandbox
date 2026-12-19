@@ -201,10 +201,10 @@ func TestPeerGoneAfterRead(t *testing.T) {
 
 func TestStateOverview(t *testing.T) {
 	b, _ := testBroker(t)
-	b.cfg.Overview = json.RawMessage(`{"network":"its own","binds":[{"path":"/srv","rw":true}]}`)
+	b.cfg.Overview = json.RawMessage(`{"network":"its own","mounts":[{"path":"/srv","rw":true}]}`)
 	res := b.handleControl(nil, peerAt(t, os.Getpid()), wire.Request{Op: "state"})
 	data, _ := json.Marshal(res)
-	if !strings.Contains(string(data), `"overview":{"network":"its own","binds":[{"path":"/srv","rw":true}]}`) {
+	if !strings.Contains(string(data), `"overview":{"network":"its own","mounts":[{"path":"/srv","rw":true}]}`) {
 		t.Errorf("State %s", data)
 	}
 }

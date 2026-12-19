@@ -157,46 +157,65 @@
         "note": "A process in the sandbox chooses the URI, and the host fetches it. That is a way to send data out, even with the network off."
       }
     ],
-    "binds": [
+    "mounts": [
       {
         "path": "/etc/group",
+        "type": "bind",
         "src": "/etc/group",
         "rw": false,
         "optional": true
       },
       {
         "path": "/etc/machine-id",
+        "type": "bind",
         "src": "/etc/machine-id",
         "rw": false,
         "optional": true
       },
       {
         "path": "/etc/passwd",
+        "type": "bind",
         "src": "/etc/passwd",
         "rw": false,
         "optional": true
       },
       {
         "path": "/home/alice",
+        "type": "bind",
         "src": "/home/alice/.local/share/claude-desktop/home",
         "rw": true,
         "optional": false
       },
       {
         "path": "/home/alice/.claude",
+        "type": "bind",
         "src": "/home/alice/.claude",
         "rw": true,
         "optional": false
       },
       {
         "path": "/home/alice/Workspace/agent",
+        "type": "bind",
         "src": "/home/alice/Workspace/agent",
         "rw": true,
         "optional": false
       },
       {
         "path": "/nix",
+        "type": "bind",
         "src": "/home/alice/.local/share/claude-desktop/nix",
+        "rw": true,
+        "optional": false
+      },
+      {
+        "path": "/sys",
+        "type": "sysfs",
+        "rw": false,
+        "optional": false
+      },
+      {
+        "path": "/tmp",
+        "type": "tmpfs",
         "rw": true,
         "optional": false
       }

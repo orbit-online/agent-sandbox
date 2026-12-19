@@ -121,7 +121,7 @@ in
           [
             {
               assertion = false;
-              message = "${gopt}: folders get no standing grants, a folder that should always be there is a bind (permissions.binds)";
+              message = "${gopt}: folders get no standing grants, a folder that should always be there is a bind (permissions.mounts)";
             }
           ]
         else if g.capability == "port" && !config.permissions.network.enable then

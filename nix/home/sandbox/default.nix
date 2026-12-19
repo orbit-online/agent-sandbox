@@ -84,7 +84,7 @@ in
                 }
               );
               default = { };
-              example = lib.literalExpression ''{ work.permissions.binds."''${config.home.homeDirectory}/Workspace/work".rw = true; }'';
+              example = lib.literalExpression ''{ work.permissions.mounts."''${config.home.homeDirectory}/Workspace/work".rw = true; }'';
               description = ''
                 More sandboxes next to the default one, which is always there. Each has the same options and starts from
                 the module defaults: it takes no setting of the default launcher. It keeps its state in

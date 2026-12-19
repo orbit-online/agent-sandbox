@@ -24,7 +24,7 @@ func absentOf(t *testing.T, overview json.RawMessage) []string {
 }
 
 func TestWithAbsent(t *testing.T) {
-	overview := json.RawMessage(`{"network":"its own","binds":[{"path":"/etc/group","optional":true},` +
+	overview := json.RawMessage(`{"network":"its own","mounts":[{"path":"/etc/group","optional":true},` +
 		`{"path":"/etc/passwd","optional":true},{"path":"/home/alice","rw":true}],"devices":["/dev/kvm","/dev/null"]}`)
 	lines := []mountinfo.Line{{Point: "/"}, {Point: "/etc/passwd"}, {Point: "/dev/null"}}
 	got := withAbsent(overview, lines)
@@ -56,7 +56,7 @@ func TestStateOverviewAbsent(t *testing.T) {
 	b.sb = pinned(t, sb.Process.Pid, sbfd)
 	missing := filepath.Join(dir, "missing")
 	overview, _ := json.Marshal(map[string]any{
-		"binds":   []map[string]any{{"path": dir, "optional": true}, {"path": missing, "optional": true}},
+		"mounts":  []map[string]any{{"path": dir, "optional": true}, {"path": missing, "optional": true}},
 		"devices": []string{filepath.Join(dir, "kvm")},
 	})
 	b.cfg.Overview = overview

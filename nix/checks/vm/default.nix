@@ -159,7 +159,7 @@ let
           package = stub;
           features.tray.enable = true;
           permissions.network.hooks.mesh = meshAddr;
-          permissions.binds = {
+          permissions.mounts = {
             # Missing until the launch part creates it.
             "/srv/project" = { };
             # The attach across kinds, from the fixtures below: below the /tmp and /etc tmpfs, rw below ro, a link of the
@@ -186,6 +186,11 @@ let
           launchers.offline = {
             package = stub;
             permissions.network.enable = false;
+            # A /sys of parts.
+            permissions.mounts = {
+              "/sys".type = "tmpfs";
+              "/sys/devices/system/cpu" = { };
+            };
           };
           launchers.work = {
             package = stub;
@@ -194,6 +199,8 @@ let
             permissions = {
               network.mdns = false;
               broker.enable = true;
+              # The host's /sys.
+              mounts."/sys".type = "bind";
               # Made by the test script.
               folders = {
                 "/srv/notes" = { };
@@ -338,6 +345,14 @@ let
     def in_work(cmd: str) -> str:
         return workstation.succeed(work_cmd(cmd))
 
+    # The last line at a mount point is the mount on top.
+    def top_mounts(run) -> dict:
+        tops = {}
+        for line in run("cat /proc/self/mountinfo").splitlines():
+            f = line.split()
+            tops[f[4]] = {"id": f[0], "parent": f[1], "opts": f[5].split(","), "type": f[f.index("-") + 1]}
+        return tops
+
     def tcp_connect(host, port):
         return "python3 -c " + shlex.quote(f"import socket; socket.create_connection(({host!r}, {port}), 3)")
 
@@ -437,7 +452,7 @@ let
         package = paseoStub;
         permissions.broker.enable = true;
         # Made by the test script before the first launch.
-        permissions.binds."/srv/project" = { };
+        permissions.mounts."/srv/project" = { };
         launchers.work.package = paseoStub;
       };
     };

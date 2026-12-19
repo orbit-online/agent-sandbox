@@ -23,15 +23,22 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/nofollow"
 )
 
-// Mount is one mount of the list: a bind of Source (kind ro or rw) or a tmpfs, at Dest in M2. Missing says what a
-// missing source does: the bind is left out with MissingSkip, and fails the attach otherwise, with MissingCreate
-// because the launcher made it before
+// Mount is one mount of the list at Dest in M2: a bind of Source, a new tmpfs or a new sysfs, read-only unless RW.
+// Missing says what a missing source does: the bind is left out with MissingSkip, and fails the attach otherwise, with
+// MissingCreate because the launcher made it before
 type Mount struct {
-	Kind    string `json:"kind"`
+	Type    string `json:"type"`
+	RW      bool   `json:"rw,omitempty"`
 	Source  string `json:"source,omitempty"`
 	Dest    string `json:"dest"`
 	Missing string `json:"missing,omitempty"`
 }
+
+const (
+	TypeBind  = "bind"
+	TypeTmpfs = "tmpfs"
+	TypeSysfs = "sysfs"
+)
 
 const (
 	MissingFail   = ""
@@ -48,14 +55,15 @@ type List struct {
 	denied.Rule
 }
 
-// Load reads a list and refuses one the helper couldn't attach as written
-func Load(path string) (*List, error) {
+// Load reads a list, adds extra, and refuses one the helper couldn't attach as written
+func Load(path string, extra ...Mount) (*List, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("Read the mount list: %w", err)
 	}
 	l, err := decode(bytes.NewReader(data))
 	if err == nil {
+		l.Mounts = append(l.Mounts, extra...)
 		for i := range l.Mounts {
 			l.Mounts[i].Dest = strings.ReplaceAll(l.Mounts[i].Dest, UIDToken, strconv.Itoa(os.Getuid()))
 		}
@@ -93,12 +101,12 @@ func (l *List) check() error {
 			return fmt.Errorf("%q isn't a clean absolute path below / that only one mount takes", m.Dest)
 		}
 		dests[m.Dest] = true
-		if !slices.Contains([]string{"ro", "rw", "tmpfs"}, m.Kind) || (m.Kind == "tmpfs") != (m.Source == "") {
-			return fmt.Errorf("%s: kind %q with source %q", m.Dest, m.Kind, m.Source)
+		if !slices.Contains([]string{TypeBind, TypeTmpfs, TypeSysfs}, m.Type) || (m.Type == TypeBind) != (m.Source != "") {
+			return fmt.Errorf("%s: type %q with source %q", m.Dest, m.Type, m.Source)
 		}
 		if !slices.Contains([]string{MissingFail, MissingSkip, MissingCreate}, m.Missing) ||
-			m.Kind == "tmpfs" && m.Missing != MissingFail {
-			return fmt.Errorf("%s: kind %q with missing %q", m.Dest, m.Kind, m.Missing)
+			m.Type != TypeBind && m.Missing != MissingFail {
+			return fmt.Errorf("%s: type %q with missing %q", m.Dest, m.Type, m.Missing)
 		}
 		if m.Source != "" && !clean(m.Source) {
 			return fmt.Errorf("%s: source %q isn't a clean absolute path", m.Dest, m.Source)
@@ -112,8 +120,9 @@ var Executable = os.Executable
 
 // Into attaches the list into the mount namespace mnt and remounts its root read-only after the last mount, as a helper
 // in the user namespace user, the parent of the one owning mnt, with the uts namespace uts, which user owns. In the
-// owner itself nsenter would have to join uts without a capability there (mounttree.Command)
-func (l *List) Into(user, mnt, uts *os.File) error {
+// owner itself nsenter would have to join uts without a capability there (mounttree.Command). A sysfs shows the network
+// devices of net
+func (l *List) Into(user, mnt, uts, net *os.File) error {
 	self, err := Executable()
 	if err != nil {
 		return fmt.Errorf("Find own executable: %w", err)
@@ -122,7 +131,7 @@ func (l *List) Into(user, mnt, uts *os.File) error {
 	if err != nil {
 		return err
 	}
-	cmd := mounttree.Command(self, user, mnt, uts, nil, "attach")
+	cmd := mounttree.Command(self, user, mnt, uts, []*os.File{net}, "attach")
 	cmd.Stdin = bytes.NewReader(data)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("Attach the launcher's mounts: %s (%w)", strings.TrimSpace(string(out)), err)
@@ -134,7 +143,7 @@ func (l *List) Into(user, mnt, uts *os.File) error {
 var beforeMove func(dest string)
 
 // Helper is the attach helper, run with every capability in the parent of the user namespace owning M2 (fd 4), the
-// list on stdin
+// sandbox's network namespace at fd 6, the list on stdin
 func Helper(in io.Reader) error {
 	l, err := parse(in)
 	if err != nil {
@@ -142,6 +151,11 @@ func Helper(in io.Reader) error {
 	}
 	// The process ends with the helper, on this thread, which alone joins M2
 	runtime.LockOSThread()
+	// The kernel mounts a sysfs only for a caller with CAP_SYS_ADMIN over its network namespace, and shows that
+	// namespace's devices in it
+	if err := unix.Setns(6, unix.CLONE_NEWNET); err != nil {
+		return fmt.Errorf("Join the sandbox's network namespace: %w (%s)", err, mounttree.Credentials())
+	}
 	// A mount namespace of its own, copied from the host's, to clone the sources in: open_tree clones only from the
 	// caller's own
 	if err := unix.Unshare(unix.CLONE_FS | unix.CLONE_NEWNS); err != nil {
@@ -180,6 +194,14 @@ func Helper(in io.Reader) error {
 			return err
 		}
 	}
+	// A read-only tmpfs only once the mount points of the mounts below it are made
+	for i, m := range mounts {
+		if m.Type == TypeTmpfs && !m.RW {
+			if err := unix.MountSetattr(trees[i].fd, "", unix.AT_EMPTY_PATH, &unix.MountAttr{Attr_set: unix.MOUNT_ATTR_RDONLY}); err != nil {
+				return fmt.Errorf("%s: Remount read-only: %w", m.Dest, err)
+			}
+		}
+	}
 	// RemountLast (L12, L14): only this makes the root read-only, and the init of the FHS env runs nothing without it,
 	// so a child released by a crash before here runs no app
 	ro := unix.MountAttr{Attr_set: unix.MOUNT_ATTR_RDONLY}
@@ -198,23 +220,15 @@ type tree struct {
 // clone makes m's tree in the helper's own mount namespace: a bind takes the mounts beneath its source, as bwrap's do,
 // with the flags for every mount of the tree (L16)
 func (l *List) clone(m Mount) (tree, error) {
-	if m.Kind == "tmpfs" {
-		fs, err := unix.Fsopen("tmpfs", unix.FSOPEN_CLOEXEC)
-		if err != nil {
-			return tree{}, fmt.Errorf("Open a tmpfs: %w", err)
+	switch m.Type {
+	case TypeTmpfs:
+		return newFs(m.Type, unix.MOUNT_ATTR_NOSUID|unix.MOUNT_ATTR_NODEV, "mode", "0755")
+	case TypeSysfs:
+		attr := unix.MOUNT_ATTR_NOSUID | unix.MOUNT_ATTR_NODEV | unix.MOUNT_ATTR_NOEXEC
+		if !m.RW {
+			attr |= unix.MOUNT_ATTR_RDONLY
 		}
-		defer unix.Close(fs)
-		if err := unix.FsconfigSetString(fs, "mode", "0755"); err != nil {
-			return tree{}, err
-		}
-		if err := unix.FsconfigCreate(fs); err != nil {
-			return tree{}, fmt.Errorf("Create a tmpfs: %w", err)
-		}
-		fd, err := unix.Fsmount(fs, unix.FSMOUNT_CLOEXEC, unix.MOUNT_ATTR_NOSUID|unix.MOUNT_ATTR_NODEV)
-		if err != nil {
-			return tree{}, fmt.Errorf("Mount a tmpfs: %w", err)
-		}
-		return tree{fd: fd, dir: true}, nil
+		return newFs(m.Type, attr)
 	}
 	if err := l.Refusal(m.Source); err != nil {
 		return tree{}, err
@@ -237,11 +251,33 @@ func (l *List) clone(m Mount) (tree, error) {
 	if err := unix.Fstat(src, &st); err != nil {
 		return tree{}, err
 	}
-	fd, err := mounttree.Clone(src, m.Kind == "ro", true)
+	fd, err := mounttree.Clone(src, !m.RW, true)
 	if err != nil {
 		return tree{}, fmt.Errorf("Clone %s: %w", m.Source, err)
 	}
 	return tree{fd: fd, dir: st.Mode&unix.S_IFMT == unix.S_IFDIR}, nil
+}
+
+// newFs makes a filesystem of type fs with the options opts, name and value in turn, and mounts it detached
+func newFs(fs string, attr int, opts ...string) (tree, error) {
+	fc, err := unix.Fsopen(fs, unix.FSOPEN_CLOEXEC)
+	if err != nil {
+		return tree{}, fmt.Errorf("Open a %s: %w", fs, err)
+	}
+	defer unix.Close(fc)
+	for i := 0; i+1 < len(opts); i += 2 {
+		if err := unix.FsconfigSetString(fc, opts[i], opts[i+1]); err != nil {
+			return tree{}, err
+		}
+	}
+	if err := unix.FsconfigCreate(fc); err != nil {
+		return tree{}, fmt.Errorf("Create a %s: %w", fs, err)
+	}
+	fd, err := unix.Fsmount(fc, unix.FSMOUNT_CLOEXEC, attr)
+	if err != nil {
+		return tree{}, fmt.Errorf("Mount a %s: %w", fs, err)
+	}
+	return tree{fd: fd, dir: true}, nil
 }
 
 // place makes the mount point of dest, moves t onto it and checks the mount is at dest

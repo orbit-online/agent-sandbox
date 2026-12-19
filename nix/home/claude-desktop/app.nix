@@ -33,7 +33,7 @@ in
   options.package =
     lib.mkPackageOption inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system} "claude-desktop"
       { pkgsText = "inputs.llm-agents.packages.\${system}"; };
-  options.permissions.binds = mkOption {
+  options.permissions.mounts = mkOption {
     type = types.attrsOf (
       types.submodule {
         options.mcp = mkOption {
@@ -51,12 +51,12 @@ in
       ".config/Claude"
     ] { })
     {
-      permissions.binds =
-        lib.genAttrs config.build.coreBinds (_: {
+      permissions.mounts =
+        lib.genAttrs config.build.coreMounts (_: {
           mcp = lib.mkDefault false;
         })
         // lib.optionalAttrs (launcherName == null) { "${home}/.config/Claude".mcp = lib.mkDefault false; };
-      build.environmentBind = b: {
+      build.environmentMount = b: {
         listed = b.rw || b.mcp;
         tags = lib.optional b.mcp "MCP";
       };

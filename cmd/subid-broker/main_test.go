@@ -206,7 +206,7 @@ func TestServeEndsWithPid(t *testing.T) {
 }
 
 // A sandbox's processes, as the hold sees them (README.md, Namespaces): bwrap on the host; its child m1 in U1, init of
-// a pid namespace and in a uts namespace of its own; m2 in U2 below it, with a mount namespace of its own, as the FHS env's bwrap child; u2
+// a pid namespace and in uts and network namespaces of its own; m2 in U2 below it, with a mount namespace of its own, as the FHS env's bwrap child; u2
 // in U2 beside it in M1's mount namespace (m1's own, with its /proc); m3 in a user and mount namespace of m2's own, as the app's unshare -Urm.
 // Each prints its name and waits for stdin to close. With HOLD_SOCKET, m1 asks the broker there for m2's hold twice,
 // and once for its own, and prints the answers
@@ -230,7 +230,7 @@ func tree(role string) {
 	}
 	switch role {
 	case "bwrap":
-		spawn("m1", syscall.CLONE_NEWPID|syscall.CLONE_NEWNS|syscall.CLONE_NEWUTS)
+		spawn("m1", syscall.CLONE_NEWPID|syscall.CLONE_NEWNS|syscall.CLONE_NEWUTS|syscall.CLONE_NEWNET)
 	case "m1":
 		// A /proc of its pid namespace, where Go writes its children's maps, as bwrap's --proc
 		err := unix.Mount("", "/", "", unix.MS_PRIVATE|unix.MS_REC, "")

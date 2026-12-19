@@ -19,8 +19,8 @@ import (
 )
 
 // The tests run as the host in a user and mount namespace of their own, so a source can have mounts beneath it. The
-// test binary is also the helper (attach), and the sandbox: u1 in U1 with a uts namespace of its own, and the held
-// child m2 in U2 below it
+// test binary is also the helper (attach), and the sandbox: u1 in U1 with uts and network namespaces of its own, and
+// the held child m2 in U2 below it
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "attach" {
 		if d := os.Getenv("ATTACH_TEST_RENAME"); d != "" {
@@ -109,7 +109,7 @@ func held(t *testing.T, roDir string) int {
 	cmd := exec.Command("/proc/self/exe")
 	cmd.Env = append(os.Environ(), "ATTACH_TEST=u1", "ATTACH_BASE="+t.TempDir(), "ATTACH_RO="+roDir)
 	cmd.Stderr = os.Stderr
-	cmd.SysProcAttr = ownUserns(syscall.CLONE_NEWUTS)
+	cmd.SysProcAttr = ownUserns(syscall.CLONE_NEWUTS | syscall.CLONE_NEWNET)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +145,7 @@ func into(t *testing.T, pid int, l *List) error {
 		t.Cleanup(func() { f.Close() })
 		return f
 	}
-	mnt, uts := open("mnt"), open("uts")
+	mnt, uts, net := open("mnt"), open("uts"), open("net")
 	owner, err := unix.IoctlRetInt(int(mnt.Fd()), unix.NS_GET_USERNS)
 	if err != nil {
 		t.Fatal(err)
@@ -160,7 +160,7 @@ func into(t *testing.T, pid int, l *List) error {
 	if l.Rule == (denied.Rule{}) {
 		l.Rule = testRule
 	}
-	return l.Into(u1F, mnt, uts)
+	return l.Into(u1F, mnt, uts, net)
 }
 
 // A rule whose state dirs hold no fixture
@@ -218,12 +218,12 @@ func TestAttachOrder(t *testing.T) {
 	d := fixture(t, "data/rw/", "data/f", "rw/w", "token", "scratch/s")
 	pid := held(t, t.TempDir())
 	l := &List{Mounts: []Mount{
-		{Kind: "rw", Source: d + "/rw", Dest: "/data/rw"},
-		{Kind: "ro", Source: d + "/token", Dest: "/etc/secrets.d/token"},
-		{Kind: "rw", Source: d + "/scratch", Dest: "/tmp/claude-0"},
-		{Kind: "ro", Source: d + "/data", Dest: "/data"},
-		{Kind: "tmpfs", Dest: "/var"},
-		{Kind: "rw", Source: "/dev/null", Dest: "/null"},
+		{Type: TypeBind, RW: true, Source: d + "/rw", Dest: "/data/rw"},
+		{Type: TypeBind, Source: d + "/token", Dest: "/etc/secrets.d/token"},
+		{Type: TypeBind, RW: true, Source: d + "/scratch", Dest: "/tmp/claude-0"},
+		{Type: TypeBind, Source: d + "/data", Dest: "/data"},
+		{Type: TypeTmpfs, RW: true, Dest: "/var"},
+		{Type: TypeBind, RW: true, Source: "/dev/null", Dest: "/null"},
 	}}
 	if err := into(t, pid, l); err != nil {
 		t.Fatal(err)
@@ -258,8 +258,8 @@ func TestAttachFailedKeepsRootWritable(t *testing.T) {
 	d := fixture(t, "data/f", "rw/")
 	pid := held(t, t.TempDir())
 	l := &List{Mounts: []Mount{
-		{Kind: "ro", Source: d + "/data", Dest: "/data"},
-		{Kind: "rw", Source: d + "/rw", Dest: "/data/missing"},
+		{Type: TypeBind, Source: d + "/data", Dest: "/data"},
+		{Type: TypeBind, RW: true, Source: d + "/rw", Dest: "/data/missing"},
 	}}
 	if err := into(t, pid, l); err == nil || !strings.Contains(err.Error(), "read-only") {
 		t.Errorf("A mount point in a read-only source: %v", err)
@@ -269,5 +269,28 @@ func TestAttachFailedKeepsRootWritable(t *testing.T) {
 	}
 	if _, err := os.Stat(d + "/data/missing"); err == nil {
 		t.Error("The attach made a directory in a read-only source")
+	}
+}
+
+// A read-only tmpfs with a bind below it, as a /sys made of parts: the tmpfs is read-only once the bind's mount point
+// is made in it
+func TestAttachReadOnlyTmpfs(t *testing.T) {
+	d := fixture(t, "cpu/online")
+	pid := held(t, t.TempDir())
+	l := &List{Mounts: []Mount{
+		{Type: TypeBind, Source: d + "/cpu", Dest: "/sys/devices/system/cpu"},
+		{Type: TypeTmpfs, Dest: "/sys"},
+	}}
+	if err := into(t, pid, l); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(pid, "/sys/devices/system/cpu/online"); got != "cpu/online" {
+		t.Errorf("The bind below the tmpfs holds %q", got)
+	}
+	opts := mountOpts(t, pid)
+	for _, point := range []string{"/sys", "/sys/devices/system/cpu"} {
+		if !strings.Contains(opts[point], ",ro,") {
+			t.Errorf("%s is mounted %s, want ro", point, opts[point])
+		}
 	}
 }

@@ -24,7 +24,7 @@ in
       description = "Extra nixpak configuration.";
     };
     permissions = {
-      binds = mkOption {
+      mounts = mkOption {
         type = types.attrsOf (
           types.submodule (
             { name, ... }:
@@ -33,7 +33,16 @@ in
                 enable = mkOption {
                   type = types.bool;
                   default = true;
-                  description = "Mount the path.";
+                  description = "Mount it.";
+                };
+                type = mkOption {
+                  type = types.enum [
+                    "bind"
+                    "tmpfs"
+                    "sysfs"
+                  ];
+                  default = "bind";
+                  description = "What is mounted: `bind` the host path `src`, `tmpfs` an empty tmpfs of its own, `sysfs` a sysfs of its own, which shows the devices of the host and of the network devices only those of the sandbox.";
                 };
                 missing = mkOption {
                   type = types.enum [
@@ -42,18 +51,18 @@ in
                     "create"
                   ];
                   default = "fail";
-                  description = "What a launch does when the host path is missing: `fail` refuses to start, `skip` leaves the bind out, `create` makes it a folder, and every missing folder above it, private to the user (mode 700) and following no link, and refuses to start when what is there isn't a folder of the user, so another user can't make it first where every user writes, such as `/tmp`. Nothing makes a file: a bind of a file that may be missing takes `skip`.";
+                  description = "What a launch does when the host path of a bind is missing: `fail` refuses to start, `skip` leaves the bind out, `create` makes it a folder, and every missing folder above it, private to the user (mode 700) and following no link, and refuses to start when what is there isn't a folder of the user, so another user can't make it first where every user writes, such as `/tmp`. Nothing makes a file: a bind of a file that may be missing takes `skip`.";
                 };
                 src = mkOption {
                   type = types.str;
                   default = name;
                   defaultText = lib.literalExpression "<name>";
-                  description = "Host path.";
+                  description = "Host path of a bind.";
                 };
                 rw = mkOption {
                   type = types.bool;
                   default = false;
-                  description = "Mount read-write.";
+                  description = "Mount read-write. A read-only tmpfs turns read-only once the mounts below it are in place.";
                 };
               };
             }
@@ -61,15 +70,16 @@ in
         );
         default = { };
         description = ''
-          Host paths mounted in the sandbox, keyed by the path in the sandbox, where `{uid}` stands for the uid of
-          the user.
+          What the sandbox mounts, keyed by the path in the sandbox, where `{uid}` stands for the uid of the user.
+          The core sets `/tmp` (a tmpfs), `/sys` (a sysfs), the home, the store and the `/etc` files below: change
+          one by its path, e.g. `"/sys".type = "bind";` for the host's `/sys`.
 
-          A source is an absolute path in its clean form (no `.`, `..` or empty segments; one trailing slash is
-          fine). It may not hold or lie in `$XDG_DATA_HOME/agent-sandbox`, where every launcher keeps its state dir,
-          except in this launcher's own `$XDG_DATA_HOME/agent-sandbox/<app>[-<name>]`; nor hold `$XDG_RUNTIME_DIR` or
-          lie in the `.flatpak` or `agent-sandbox` dir there; nor be or lie in `/proc` or `/var/run`. An assertion
-          checks all of this, and the launch again for the mounts it attaches. The grants of the permissions broker follow the same
-          rule.
+          The source of a bind is an absolute path in its clean form (no `.`, `..` or empty segments; one trailing
+          slash is fine). It may not hold or lie in `$XDG_DATA_HOME/agent-sandbox`, where every launcher keeps its
+          state dir, except in this launcher's own `$XDG_DATA_HOME/agent-sandbox/<app>[-<name>]`; nor hold
+          `$XDG_RUNTIME_DIR` or lie in the `.flatpak` or `agent-sandbox` dir there; nor be or lie in `/proc` or
+          `/var/run`. An assertion checks all of this, and the launch again for the mounts it attaches. The grants of
+          the permissions broker follow the same rule.
 
           A read-write bind of `nix-store.id` in the own state dir lets the sandbox rewrite the record by which the
           launcher notices a store directory the sandbox put in place of the one it made: the launcher then keeps that
@@ -80,10 +90,11 @@ in
           naming the link. A link at the last name of a source is mounted as the link, which the sandbox resolves
           itself; a link at the last name of a destination gets the mount on top of it.
 
-          A bind is `nosuid`, and `nodev` unless its source is a device node.
+          Every mount is `nosuid`, and `nodev` unless it binds a device node; a sysfs is `noexec` too. The launch
+          mounts `/sys/fs/cgroup`, the cgroup of the sandbox, on top of what `/sys` is.
 
-          bwrap binds `/sys`, `/nix`, `/nix/store` and `/etc/passwd`, `group` and `machine-id`, and follows links: a
-          source of one of them beneath the source of a read-write bind fails an assertion.
+          bwrap binds `/nix`, `/nix/store` and `/etc/passwd`, `group` and `machine-id`, and follows links: a source of
+          one of them beneath the source of a read-write bind fails an assertion.
 
           Where two launchers bind one folder read-write and one of them binds something below it, the other can
           detach that bind by renaming or removing its mount point; the first then sees what the folder itself holds

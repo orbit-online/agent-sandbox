@@ -88,12 +88,16 @@ let
         socketsOn = lib.attrNames (lib.filterAttrs (_: on: on == true) nixpak.bubblewrap.sockets);
       in
       {
-        binds = lib.sortOn (b: b.path) (
-          lib.mapAttrsToList (path: b: {
-            path = sl.shownPath path;
-            inherit (b) src rw;
-            optional = b.missing == "skip";
-          }) (lib.filterAttrs (_: b: b.enable) config.permissions.binds)
+        mounts = lib.sortOn (m: m.path) (
+          lib.mapAttrsToList (
+            path: m:
+            {
+              path = sl.shownPath path;
+              inherit (m) type rw;
+              optional = m.type == "bind" && m.missing == "skip";
+            }
+            // lib.optionalAttrs (m.type == "bind") { inherit (m) src; }
+          ) (lib.filterAttrs (_: m: m.enable) config.permissions.mounts)
         );
         inherit (config.build) devices;
         # What the features add is among the rest already
@@ -114,7 +118,6 @@ let
             }${
               lib.concatMapStrings (f: ", ${f}") (lib.attrNames (lib.filterAttrs (_: f: f.enable) config.files))
             }"
-            "/tmp: a tmpfs"
             "/run/permissions: this broker's grant directory, read-only"
           ];
       };

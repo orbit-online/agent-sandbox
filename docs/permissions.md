@@ -139,7 +139,7 @@ asking the user.
 
 | Option | When | What |
 |---|---|---|
-| `permissions.binds.<path>` | from the start | A host path mounted at `<path>`: `src`, `rw`, `optional`, `enable`, and an app's own (Claude Desktop's `mcp`) |
+| `permissions.mounts.<path>` | from the start | What is mounted at `<path>`: `type` (a `bind` of the host path `src`, a `tmpfs`, a `sysfs`), `rw`, `missing`, `enable`, and an app's own (Claude Desktop's `mcp`) |
 | `permissions.devices.<path>` | from the start | A device node, bound where it exists on the host: `enable` |
 | `permissions.bus.<name>` | from the start | What the app reaches of a well-known name on the session bus, through the proxy (D-Bus): `policy`, `call`, `broadcast`, `versions` |
 | `permissions.network.enable`, `.mdns` | from the start | The network of the sandbox, and mDNS in it |
@@ -427,7 +427,7 @@ whatever is at the path at mount time, within the ceiling and outside what the r
 mount the sandbox can only rename within its own rw binds, so a directory it swaps into the path is one it could read
 and write already. A folder stays mounted when the sandbox renames it out of the matches of a glob.
 
-Never grantable, whatever a ceiling says, by the rule the binds of a launcher follow too (`permissions.binds`):
+Never grantable, whatever a ceiling says, by the rule the binds of a launcher follow too (`permissions.mounts`):
 `$XDG_DATA_HOME/agent-sandbox` and what holds it, and in it every state dir but the sandbox's own (the home and store of
 another sandbox); `$XDG_RUNTIME_DIR` and what holds it, and its `.flatpak` and `agent-sandbox` dirs (the identity of
 every sandbox, the control sockets and every grant directory); `/proc` and `/var/run`. A grant there would let the
@@ -645,8 +645,8 @@ Claude Code defers MCP tools behind its tool search, so a declared command costs
 ## Overview
 
 The Configuration tab of the window shows what the sandbox reaches without asking, so the user sees the whole of its
-access in one place: the binds, the enabled features, the devices, the D-Bus rules, the network, and a few lines on
-what the module adds (the Wayland socket, the Nix store, `/tmp`, `/run/permissions`). An optional bind or a device
+access in one place: the mounts, the enabled features, the devices, the D-Bus rules, the network, and a few lines on
+what the module adds (the Wayland socket, the Nix store, `/run/permissions`). An optional bind or a device
 missing in the sandbox shows as missing. Nothing in it can be changed from the window: a config change and a rebuild
 change it.
 

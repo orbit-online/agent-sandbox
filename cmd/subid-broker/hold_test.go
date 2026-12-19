@@ -76,14 +76,14 @@ func TestHoldServedOnce(t *testing.T) {
 // left writable, when an attach fails
 func TestHoldAttaches(t *testing.T) {
 	dir := t.TempDir()
-	mounts := &attach.List{Mounts: []attach.Mount{{Kind: "tmpfs", Dest: dir + "/tmpfs"}}, Rule: testRule}
+	mounts := &attach.List{Mounts: []attach.Mount{{Type: attach.TypeTmpfs, RW: true, Dest: dir + "/tmpfs"}}, Rule: testRule}
 	tr, answers := holdAnswers(t, mounts)
 	opts := mountOpts(t, tr.pids["m2"])
 	if answers["answer0"] != "ok" || !strings.Contains(opts["/"], ",ro,") ||
 		!strings.Contains(opts[dir+"/tmpfs"], ",rw,") {
 		t.Errorf("First request: %q, / mounted %q, the tmpfs %q", answers["answer0"], opts["/"], opts[dir+"/tmpfs"])
 	}
-	mounts.Mounts = []attach.Mount{{Kind: "ro", Source: dir + "/missing", Dest: dir + "/m"}}
+	mounts.Mounts = []attach.Mount{{Type: attach.TypeBind, Source: dir + "/missing", Dest: dir + "/m"}}
 	tr, answers = holdAnswers(t, mounts)
 	opts = mountOpts(t, tr.pids["m2"])
 	if !strings.Contains(answers["answer0"], "missing") || strings.Contains(opts["/"], ",ro,") {

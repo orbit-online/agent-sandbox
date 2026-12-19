@@ -18,8 +18,8 @@ func TestAttachMissingSkip(t *testing.T) {
 	rule := denied.Rule{StateRoot: d + "/state", StateDir: d + "/state/app", RuntimeDir: "agent-sandbox"}
 	pid := held(t, t.TempDir())
 	if err := into(t, pid, &List{Rule: rule, Mounts: []Mount{
-		{Kind: "ro", Source: d + "/missing", Dest: "/m", Missing: MissingSkip},
-		{Kind: "ro", Source: d + "/here", Dest: "/here", Missing: MissingSkip}}}); err != nil {
+		{Type: TypeBind, Source: d + "/missing", Dest: "/m", Missing: MissingSkip},
+		{Type: TypeBind, Source: d + "/here", Dest: "/here", Missing: MissingSkip}}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat("/proc/" + strconv.Itoa(pid) + "/root/m"); err == nil {
@@ -32,7 +32,7 @@ func TestAttachMissingSkip(t *testing.T) {
 		{"/w/gone/x", "w/gone is a link"},
 		{"/state/other", "another launcher's"},
 	} {
-		l := &List{Rule: rule, Mounts: []Mount{{Kind: "ro", Source: d + c.src, Dest: "/m", Missing: MissingSkip}}}
+		l := &List{Rule: rule, Mounts: []Mount{{Type: TypeBind, Source: d + c.src, Dest: "/m", Missing: MissingSkip}}}
 		if err := into(t, held(t, t.TempDir()), l); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want %q", c.src, err, c.want)
 		}
@@ -53,7 +53,7 @@ func missing(t *testing.T, value string) {
 	t.Helper()
 	d := t.TempDir()
 	pid := held(t, t.TempDir())
-	l := &List{Mounts: []Mount{{Kind: "rw", Source: d + "/missing", Dest: "/m", Missing: value}}}
+	l := &List{Mounts: []Mount{{Type: TypeBind, RW: true, Source: d + "/missing", Dest: "/m", Missing: value}}}
 	if err := into(t, pid, l); err == nil || !strings.Contains(err.Error(), unix.ENOENT.Error()) {
 		t.Errorf("A missing source: %v", err)
 	}

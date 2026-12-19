@@ -94,7 +94,11 @@ func runBwrap(o bwrapOpts, args []string) error {
 			return errors.New("Mode subid needs --units and --mounts")
 		}
 		hostLog(o.units)
-		sock, err := startSubidBroker(o.units, o.subidBroker, o.mounts)
+		cgRO, err := layOutCgroups(&spec)
+		if err != nil {
+			return err
+		}
+		sock, err := startSubidBroker(o.units, o.subidBroker, o.mounts, spec.CgRoot+"/sandbox", cgRO)
 		if err != nil {
 			return err
 		}
@@ -106,11 +110,7 @@ func runBwrap(o bwrapOpts, args []string) error {
 			pass = append(pass, "--ro-bind-try", dir+"."+o.units.Sandbox, dir,
 				"--ro-bind-try", dir+"."+o.units.Journal, dir+"."+o.units.Journal)
 		}
-		cgBind, err := layOutCgroups(&spec)
-		if err != nil {
-			return err
-		}
-		pass = append(append(pass, cgBind, spec.CgRoot+"/sandbox", "/sys/fs/cgroup"), rest...)
+		pass = append(pass, rest...)
 		spec.Net = o.net
 		spec.Hooks = o.hooks
 		spec.Units = o.units
@@ -206,12 +206,17 @@ func readSubid(path, user string, own int) ([]int, error) {
 }
 
 // subid-broker gets the pid of this process, which becomes bwrap, and ends with it
-func startSubidBroker(u *hostUnits, broker, mounts string) (string, error) {
+func startSubidBroker(u *hostUnits, broker, mounts, cgroup string, cgroupRO bool) (string, error) {
 	sock := filepath.Join(runtimeDir(), fmt.Sprintf("subid-broker-%d.sock", os.Getpid()))
 	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
 		return "", err
 	}
-	if err := u.start("subid", u.Journal, "subid-broker", nil, broker, sock, strconv.Itoa(os.Getpid()), mounts); err != nil {
+	args := []string{broker}
+	if cgroupRO {
+		args = append(args, "--cgroup-ro")
+	}
+	args = append(args, sock, strconv.Itoa(os.Getpid()), mounts, cgroup)
+	if err := u.start("subid", u.Journal, "subid-broker", nil, args...); err != nil {
 		return "", err
 	}
 	for range 50 {
@@ -269,39 +274,39 @@ func dataFd(data string, fd int) error {
 // moves bwrap's child into sandbox/app/.
 // nsdelegate guards only the root of the cgroup namespace of the writer: from a nested one, rooted at app/, the
 // sandbox writes the files of sandbox/. So the caps go on the cgroup of the unit, which it has no path to
-func layOutCgroups(spec *helperSpec) (string, error) {
+func layOutCgroups(spec *helperSpec) (bool, error) {
 	// cgroup v2 alone: one line, 0::PATH
 	self, err := os.ReadFile("/proc/self/cgroup")
 	if err != nil {
-		return "", err
+		return false, err
 	}
 	cg := strings.TrimPrefix(strings.TrimSpace(string(self)), "0::")
 	parent, ok := strings.CutSuffix(cg, "/supervisor")
 	if !ok {
-		return "", fmt.Errorf("Not in the app's unit's supervisor cgroup but in %s", cg)
+		return false, fmt.Errorf("Not in the app's unit's supervisor cgroup but in %s", cg)
 	}
 	spec.CgRoot = "/sys/fs/cgroup" + parent
 	// Unbounded, the cgroups of the sandbox would cost the kernel memory without end. 64 below sandbox/, app/ included,
 	// 4 deep: 66 and 5 counted from the cgroup of the unit
 	for f, v := range map[string]string{"cgroup.max.descendants": "66", "cgroup.max.depth": "5"} {
 		if err := os.WriteFile(filepath.Join(spec.CgRoot, f), []byte(v), 0); err != nil {
-			return "", err
+			return false, err
 		}
 	}
 	if err := os.Mkdir(spec.CgRoot+"/sandbox", 0o755); err != nil {
-		return "", err
+		return false, err
 	}
 	if err := os.Mkdir(spec.CgRoot+"/sandbox/app", 0o755); err != nil {
-		return "", err
+		return false, err
 	}
-	bind, err := cgroupBind()
+	ro, err := cgroupReadOnly()
 	if err != nil {
-		return "", err
+		return false, err
 	}
 	// cpu for the weights of its scopes; cpuset, where the host delegates it (delegateCpuset), for k3s and kubelet
 	have, err := os.ReadFile(spec.CgRoot + "/cgroup.controllers")
 	if err != nil {
-		return "", err
+		return false, err
 	}
 	for _, c := range []string{"memory", "pids", "cpu", "cpuset"} {
 		for _, h := range strings.Fields(string(have)) {
@@ -312,10 +317,10 @@ func layOutCgroups(spec *helperSpec) (string, error) {
 	}
 	if len(spec.Ctl) > 0 {
 		if err := os.WriteFile(spec.CgRoot+"/cgroup.subtree_control", []byte(strings.Join(spec.Ctl, " ")), 0); err != nil {
-			return "", err
+			return false, err
 		}
 	}
-	return bind, nil
+	return ro, nil
 }
 
 // Without nsdelegate the kernel neither keeps the sandbox from the files of its root nor checks moves against its
@@ -323,10 +328,10 @@ func layOutCgroups(spec *helperSpec) (string, error) {
 // nested user and cgroup namespaces (FS_USERNS_MOUNT) still writes its subtree, and nothing outside sandbox/. Nor can
 // it set nsdelegate: only a mount in the host cgroup namespace sets the options of the superblock
 // (apply_cgroup_root_flags in kernel/cgroup/cgroup.c)
-func cgroupBind() (string, error) {
+func cgroupReadOnly() (bool, error) {
 	mi, err := os.ReadFile("/proc/self/mountinfo")
 	if err != nil {
-		return "", err
+		return false, err
 	}
 	// The options of the superblock, last on the line: the same for every cgroup2 mount
 	flags := ""
@@ -338,7 +343,7 @@ func cgroupBind() (string, error) {
 		}
 	}
 	if strings.Contains(","+flags+",", ",nsdelegate,") {
-		return "--bind", nil
+		return false, nil
 	}
 	if flags == "" {
 		flags = "none"
@@ -348,5 +353,5 @@ func cgroupBind() (string, error) {
 		"outside them. A cgroup2 mount in the host's cgroup namespace without the option clears it (cilium's at "+
 		"/run/cilium/cgroupv2 does). As root, 'mount -o remount,nsdelegate,memory_recursiveprot,memory_hugetlb_accounting "+
 		"/sys/fs/cgroup' restores systemd's options; then start the app again", "options", flags)
-	return "--ro-bind", nil
+	return true, nil
 }

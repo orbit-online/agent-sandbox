@@ -114,7 +114,7 @@ in
     # As the mount list: no missing is fail
     binds = lib.mapAttrsToList (
       _: b: { inherit (b) src; } // lib.optionalAttrs (b.missing != "fail") { inherit (b) missing; }
-    ) (lib.filterAttrs (_: b: b.enable) config.permissions.binds);
+    ) (lib.filterAttrs (_: m: m.enable && m.type == "bind") config.permissions.mounts);
     state = lib.getExe config.build.state;
     nixpakLauncher = lib.getExe sandboxed.config.script;
     ready = sl.readyLine;

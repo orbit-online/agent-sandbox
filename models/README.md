@@ -197,7 +197,8 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
   (`S12anyHelperFromHost`, `S12laterUnchecked`).
 - S13. Every peer check that reads `/proc/<pid>` is about the process the pidfd names.
 - S14. Nothing a sandbox process can write is read by a host process as the identity of the sandbox
-  (`bwrapinfo.json`, `info`, the config of the daemon). The module refuses a bind by the same rule as S11.
+  (`bwrapinfo.json`, `info`, the config of the daemon). The module refuses a bind by the same rule as S11. A tmpfs or
+  a sysfs has no source: the module checks none, and the attach takes none (`S14revertSourceOnlyForBind`).
 - S15. No entry a reader counts as a host helper's was written by a sandbox process. Read by `_NAMESPACE`, the host
   side one: the sandbox has no socket of it. Never by `SYSLOG_IDENTIFIER` or `COMPONENT`, nor by `_SYSTEMD_CGROUP` in
   one shared namespace (known findings): the cgroup is read by pid at flush, so a sandbox process can hold a line
@@ -268,9 +269,9 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
   systemd --user manager there: nothing else forks between the write and the fork of the app.
 
 `launch-attach.als`: the host attaches the mounts of the launcher into M2 while the child of the FHS env's bwrap waits
-on a `--block-fd`, handed over as a pidfd on a host socket in M1. The list holds the binds, devices, state binds and
-files of the launcher; the bwraps mount `/sys`, `/nix`, the store, the host's `/etc` files, nixpak's own and what the
-launcher adds for the journal, the cgroup and the brokers.
+on a `--block-fd`, handed over as a pidfd on a host socket in M1. The list holds the mounts, devices, state binds and
+files of the launcher, and subid-broker adds the cgroup of the sandbox at `/sys/fs/cgroup`; the bwraps mount `/nix`,
+the store, the host's `/etc` files, nixpak's own and what the launcher adds for the journal and the brokers.
 
 - L12. The app never runs without every configured mount at its destination, from its source, unhidden. The block
   read returns on EOF too, and a crashing process can't kill the child first, so the init of the FHS env exits unless

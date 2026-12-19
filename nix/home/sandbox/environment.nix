@@ -21,24 +21,25 @@ let
     ''
     + generated
   );
-  binds =
+  mounts =
     lib.concatMapStrings
         (
-          b:
-          "- `${sl.shownPath b.path}` (${
+          m:
+          "- `${sl.shownPath m.path}` (${
             lib.concatStringsSep ", " (
-              [ (if b.rw then "rw" else "ro") ]
-              ++ (config.build.environmentBind b).tags
-              ++ lib.optional (b.src != b.path) "from `${b.src}`"
+              [ (if m.rw then "rw" else "ro") ]
+              ++ lib.optional (m.type != "bind") m.type
+              ++ (config.build.environmentMount m).tags
+              ++ lib.optional (m.type == "bind" && m.src != m.path) "from `${m.src}`"
             )
           })\n"
         )
         (
-          lib.sortOn (b: b.path) (
-            lib.mapAttrsToList (path: b: b // { inherit path; }) (
+          lib.sortOn (m: m.path) (
+            lib.mapAttrsToList (path: m: m // { inherit path; }) (
               lib.filterAttrs (
-                path: b: b.enable && (config.build.environmentBind (b // { inherit path; })).listed
-              ) config.permissions.binds
+                path: m: m.enable && (config.build.environmentMount (m // { inherit path; })).listed
+              ) config.permissions.mounts
             )
           )
         )
@@ -51,13 +52,13 @@ let
     ${lib.concatMapStringsSep ", " lib.getName (sl.sandboxPackagesOf config)}.
   '';
   generated = ''
-    ## Binds
+    ## Mounts
 
-    ${binds}
+    ${mounts}
     ${lib.optionalString (features != "") ''
       ## Features
 
-      On for this launcher. What each adds is among the binds above and the rest of this file.
+      On for this launcher. What each adds is among the mounts above and the rest of this file.
 
       ${features}
     ''}## PATH
@@ -74,11 +75,11 @@ let
   # takes an injected attribute, and documents a name, only from a store that types it
   launcherStore = pkgs.writeText "agent-sandbox-launcher${ids.suffix}.memo" (
     ''
-      What the launcher of this sandbox adds to the core's and the app's stores: its binds, features and PATH.
+      What the launcher of this sandbox adds to the core's and the app's stores: its mounts, features and PATH.
       -- store/properties --
       version=1.0
       name=agent-sandbox/launcher
-      description=The binds, features and PATH of the launcher of the sandbox you run in.
+      description=The mounts, features and PATH of the launcher of the sandbox you run in.
       -- store/types --
       environment.container=string
       environment.app=string
@@ -91,10 +92,10 @@ let
       environment.container=agent-sandbox
       environment.app=${sl.app.name}
     ''
-    + memo "launcher-binds" "topic=agent-sandbox component=filesystem environment.container=agent-sandbox" binds
+    + memo "launcher-mounts" "topic=agent-sandbox component=filesystem environment.container=agent-sandbox" mounts
     + lib.optionalString (features != "") (
       memo "launcher-features" "topic=agent-sandbox component=filesystem environment.container=agent-sandbox" (
-        "On for this launcher; what each adds is among its binds and in the other memos of the sandbox.\n\n" + features
+        "On for this launcher; what each adds is among its mounts and in the other memos of the sandbox.\n\n" + features
       )
     )
     + memo "launcher-path" "topic=agent-sandbox component=tools environment.container=agent-sandbox" ("The launcher's PATH: " + path)

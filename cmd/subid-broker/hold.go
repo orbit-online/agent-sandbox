@@ -69,7 +69,7 @@ func (srv *server) hold(conn *net.UnixConn, targetPidfd int) error {
 		return err
 	}
 	defer ns.close()
-	return srv.mounts.Into(ns.user, ns.mnt, ns.uts)
+	return srv.mounts.Into(ns.user, ns.mnt, ns.uts, ns.net)
 }
 
 // sandboxUserns opens U1, the user namespace of bwrap's child: the init of the sandbox's pid namespace, beside the
@@ -147,15 +147,21 @@ func authorizeHold(sandbox, clientPidfd, uid, targetPidfd int) (*heldNs, error) 
 		return nil, fmt.Errorf("Target: %w", err)
 	}
 	ns.uts = os.NewFile(uintptr(uts), "uts")
+	net, _, err := openNs(targetPidfd, uid, "net")
+	if err != nil {
+		ns.close()
+		return nil, fmt.Errorf("Target: %w", err)
+	}
+	ns.net = os.NewFile(uintptr(net), "net")
 	return ns, nil
 }
 
 // What the attach takes of the held child: its mount namespace M2, the user namespace U1 above the one owning M2, and
-// its uts namespace
-type heldNs struct{ mnt, user, uts *os.File }
+// its uts and network namespaces
+type heldNs struct{ mnt, user, uts, net *os.File }
 
 func (n *heldNs) close() {
-	for _, f := range []*os.File{n.mnt, n.user, n.uts} {
+	for _, f := range []*os.File{n.mnt, n.user, n.uts, n.net} {
 		if f != nil {
 			f.Close()
 		}

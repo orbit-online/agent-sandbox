@@ -143,8 +143,17 @@ filter=topic=agent-sandbox component=filesystem environment.container=agent-sand
 -- binds-live/annotations --
 @heading=## What you can see
 -- binds-live/instructions --
-`/proc/self/mountinfo` shows the live set of binds. The rest of the host
+`/proc/self/mountinfo` shows the live set of mounts. The rest of the host
 (other repos, `~/.ssh`, the user's dotfiles) doesn't exist in here.
+-- binds-sys/pragmas --
+filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
+-- binds-sys/annotations --
+@heading=## What you can see
+-- binds-sys/instructions --
+By default `/sys` is a sysfs of this sandbox, which the launcher config can
+replace: it shows the devices of the host, and of the network devices only
+those of the sandbox. `/sys/fs/cgroup` is the cgroup of the sandbox, on top
+of whatever `/sys` is.
 -- binds-links/pragmas --
 filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
 filter=topic=agent-sandbox component=permissions environment.container=agent-sandbox
@@ -414,8 +423,8 @@ The sandbox:
   the internet aren't: with a checkout of orbit-online/agent-sandbox bound,
   run its `scripts/nettest.sh`, with HOST:PORT pairs only when the user
   names services of the host. `/etc/resolv.conf` lists a server unless the
-  launcher has no DNS. With `permissions.network.enable` off,
-  `/sys/class/net` holds `lo` alone.
+  launcher has no DNS. With the default `/sys`, `/sys/class/net` lists the
+  devices `ip link` shows, `lo` alone with `permissions.network.enable` off.
 -- check-permissions/pragmas --
 filter=activity=self-diagnostic environment.container=agent-sandbox
 -- check-permissions/annotations --

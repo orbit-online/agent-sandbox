@@ -6,7 +6,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mountinfo"
 )
 
-// nixpak binds the optional binds and the devices only where they exist at launch
+// The launch leaves out an optional bind or a device the host lacks
 func (b *broker) overviewState() json.RawMessage {
 	if len(b.cfg.Overview) == 0 || b.sb == nil {
 		return b.cfg.Overview
@@ -23,13 +23,13 @@ func withAbsent(overview json.RawMessage, lines []mountinfo.Line) json.RawMessag
 	if err := json.Unmarshal(overview, &o); err != nil || o == nil {
 		return overview
 	}
-	var binds []struct {
+	var mounts []struct {
 		Path     string `json:"path"`
 		Optional bool   `json:"optional"`
 	}
 	var devices []string
-	if raw, ok := o["binds"]; ok {
-		_ = json.Unmarshal(raw, &binds)
+	if raw, ok := o["mounts"]; ok {
+		_ = json.Unmarshal(raw, &mounts)
 	}
 	if raw, ok := o["devices"]; ok {
 		_ = json.Unmarshal(raw, &devices)
@@ -39,9 +39,9 @@ func withAbsent(overview json.RawMessage, lines []mountinfo.Line) json.RawMessag
 		mounted[l.Point] = true
 	}
 	absent := []string{}
-	for _, bind := range binds {
-		if bind.Optional && !mounted[bind.Path] {
-			absent = append(absent, bind.Path)
+	for _, m := range mounts {
+		if m.Optional && !mounted[m.Path] {
+			absent = append(absent, m.Path)
 		}
 	}
 	for _, d := range devices {

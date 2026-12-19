@@ -24,6 +24,9 @@
       assert work_bus == "1" and work_pid != app_pid, f"work is pid {work_pid}, the default {app_pid}: {work_bus}"
 
       assert in_work("readlink /proc/self/ns/net").strip() == work_netns
+      # Its /sys is the host's, with the network devices of the host.
+      assert top_mounts(in_work)["/sys"]["type"] == "sysfs"
+      assert sorted(in_work("ls /sys/class/net").split()) == sorted(workstation.succeed("ls /sys/class/net").split())
       workstation.succeed(work_cmd("grep -qx 'nameserver ${routerIP}' /etc/resolv.conf"))
       addrs = {f("ip -o addr show dev eth0 scope global").split()[3].split("/")[0] for f in [in_sandbox, in_work]}
       assert len(addrs) == 2, addrs

@@ -40,7 +40,7 @@ in
   );
   config = {
     env.NIX_CONF_DIR = "${sl.nixConf}";
-    permissions.binds = {
+    permissions.mounts = {
       "/nix" = {
         src = "${ids.stateDir}/nix";
         rw = true;
@@ -52,7 +52,7 @@ in
         rw = true;
       };
     };
-    build.coreBinds = [
+    build.coreMounts = [
       "/nix"
       "/nix/store"
     ];

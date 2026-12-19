@@ -50,15 +50,15 @@ in
       description = "Actions of the .desktop file after Shell, each the argument it runs the launcher with.";
     };
     assertions = list types.attrs;
-    coreBinds = list types.str // {
-      description = "The paths of the binds the core adds for itself. The environment doc lists them only when read-write, and an app may treat them apart.";
+    coreMounts = list types.str // {
+      description = "The paths of the mounts the core adds for itself. The environment doc lists them only when read-write, and an app may treat them apart.";
     };
-    environmentBind = internal (types.functionTo (types.attrsOf types.anything)) // {
-      default = b: {
-        listed = b.rw || !lib.elem b.path config.build.coreBinds;
+    environmentMount = internal (types.functionTo (types.attrsOf types.anything)) // {
+      default = m: {
+        listed = m.rw || !lib.elem m.path config.build.coreMounts;
         tags = [ ];
       };
-      description = "How the environment doc lists a bind, given with its path: whether at all (`listed`), and what it says besides rw or ro (`tags`).";
+      description = "How the environment doc lists a mount, given with its path: whether at all (`listed`), and what it says besides rw or ro and its type (`tags`).";
     };
     appArgs = list types.str // {
       description = "Arguments the launcher puts ahead of those of the caller on every start and re-entry of the app.";

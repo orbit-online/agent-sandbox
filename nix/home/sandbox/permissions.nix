@@ -192,7 +192,7 @@ in
           grant stays ended until the broker starts again. Host command calls under it run without asking, told their
           `maxValidity`. A `port` grant (`protocol` `tcp` or `udp`, `port`) lets the host reach that port of the
           sandbox (over UDP only from a connected socket: an unconnected `sendto` gets no reply). No folders: what
-          should always be there is a bind (`permissions.binds`).
+          should always be there is a bind (`permissions.mounts`).
         '';
       };
       folders = mkOption {

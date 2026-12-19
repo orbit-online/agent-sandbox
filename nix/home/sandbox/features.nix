@@ -23,7 +23,7 @@ in
           enable = true;
           description = "The notes folder, read-only, and its sync socket on request";
           permissions = {
-            binds."/home/alice/notes" = { };
+            mounts."/home/alice/notes" = { };
             sockets.notes-sync = { description = "Sync the notes"; path = "$XDG_RUNTIME_DIR/notes-sync.sock"; };
           };
         };

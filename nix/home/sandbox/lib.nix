@@ -43,9 +43,9 @@ rec {
   hostBindOf =
     lcfg: rel:
     let
-      b = lcfg.permissions.binds."${hm.home.homeDirectory}/${rel}" or null;
+      b = lcfg.permissions.mounts."${hm.home.homeDirectory}/${rel}" or null;
     in
-    if b != null && b.enable && b.rw then b.src else null;
+    if b != null && b.enable && b.type == "bind" && b.rw then b.src else null;
   boundHomeDirsOf = lcfg: rels: lib.filter (d: d != null) (map (hostBindOf lcfg) rels);
   hostPathOf =
     lcfg: launcherName: rel:
@@ -55,7 +55,7 @@ rec {
     if bound != null then bound else "${(idsOf launcherName).home}/${rel}";
   keepInHome =
     lcfg: launcherName: rels: bind: {
-      permissions.binds = lib.mkIf (launcherName == null) (
+      permissions.mounts = lib.mkIf (launcherName == null) (
         lib.genAttrs (map (r: "${hm.home.homeDirectory}/${r}") rels) (_: { rw = true; } // bind)
       );
       build.homeDirs = boundHomeDirsOf lcfg rels;

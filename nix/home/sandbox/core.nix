@@ -57,16 +57,12 @@ let
     prelude = "app_home() {\n:\n${config.build.stateHome}}\n";
   };
   clean = src: if src == "/" then "/" else lib.removeSuffix "/" src;
-  writable = lib.mapAttrsToList (_: b: clean b.src) (
-    lib.filterAttrs (_: b: b.enable && b.rw) config.permissions.binds
-  );
+  binds = lib.filterAttrs (_: m: m.type == "bind") config.permissions.mounts;
+  writable = lib.mapAttrsToList (_: b: clean b.src) (lib.filterAttrs (_: b: b.enable && b.rw) binds);
   # The binds the bwrap of nixpak mounts in M1, which the bwrap of the FHS env passes on to M2:
-  # /sys, because the launcher binds the cgroup of the sandbox at /sys/fs/cgroup in M1, which a clone of the /sys of the
-  # host would leave out.
-  # The /etc files of the host, because the FHS env shows the /etc of M1 at /.host-etc, behind links at /etc/<name>.
+  # the /etc files of the host, because the FHS env shows the /etc of M1 at /.host-etc, behind links at /etc/<name>;
   # /nix and /nix/store, because nixpak binds the store paths of the closure over them.
   bwrapBinds = [
-    "/sys"
     "/nix"
     "/nix/store"
   ]
@@ -76,22 +72,25 @@ let
     builtins.toJSON {
       mounts =
         map (
-          b:
+          m:
           {
-            kind = if b.rw then "rw" else "ro";
-            source = clean b.src;
-            dest = clean b.path;
+            inherit (m) type rw;
+            dest = clean m.path;
           }
-          // lib.optionalAttrs (b.missing != "fail") { inherit (b) missing; }
-        ) (sl.byDepth (lib.filterAttrs (path: _: !lib.elem path bwrapBinds) config.permissions.binds))
+          // lib.optionalAttrs (m.type == "bind") (
+            { source = clean m.src; } // lib.optionalAttrs (m.missing != "fail") { inherit (m) missing; }
+          )
+        ) (sl.byDepth (lib.filterAttrs (path: _: !lib.hasAttr path bwrapMounts) config.permissions.mounts))
         ++ map (d: {
-          kind = "rw";
+          type = "bind";
+          rw = true;
           source = d;
           dest = d;
           missing = "skip";
         }) devices
         ++ map (f: {
-          kind = "ro";
+          type = "bind";
+          rw = false;
           source = "${f.source}";
           dest = f.path;
         }) (sl.byDepth config.files);
@@ -99,7 +98,8 @@ let
       inherit (ids) stateDir;
     }
   );
-  binds =
+  bwrapMounts = lib.filterAttrs (path: _: lib.elem path bwrapBinds) binds;
+  bwrapArgs =
     rw:
     map (
       b:
@@ -110,9 +110,7 @@ let
           b.src
           b.path
         ]
-    ) (
-      sl.byDepth (lib.filterAttrs (path: b: lib.elem path bwrapBinds && b.rw == rw) config.permissions.binds)
-    );
+    ) (sl.byDepth (lib.filterAttrs (_: b: b.rw == rw) bwrapMounts));
   # The checks read a source as written, so it must be the one spelling of itself (/run/./user/1000 is the runtime dir,
   # <state dir>/home/.. the state dir).
   # In /proc and /var/run every path of the host has another name, and the /proc of the host opens the root of every
@@ -154,9 +152,7 @@ let
       "which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or ${sl.runtimeDir} dir; no sandbox may reach those"
     else
       null;
-  refusedBinds = lib.filterAttrs (
-    _: b: b.enable && sourceRefusal b.src != null
-  ) config.permissions.binds;
+  refusedBinds = lib.filterAttrs (_: b: b.enable && sourceRefusal b.src != null) binds;
   refusedDevices = lib.filter (d: sourceRefusal d != null) devices;
   # bwrap follows a link at a source, so a source of bwrapBinds beneath one the sandbox writes would mount what the
   # sandbox put there on the next launch (CVE-2024-42472 in Flatpak, L10).
@@ -172,7 +168,7 @@ let
     else
       lib.findFirst (w: w != src && sl.holds w src) null writable;
   nestedBinds = lib.mapAttrs (_: b: b // { holder = holder b.src; }) (
-    lib.filterAttrs (path: b: b.enable && lib.elem path bwrapBinds && holder b.src != null) config.permissions.binds
+    lib.filterAttrs (_: b: b.enable && holder b.src != null) bwrapMounts
   );
 in
 {
@@ -204,16 +200,21 @@ in
         # and the checks of the app still find GNOME in the list
         XDG_CURRENT_DESKTOP = "\${XDG_CURRENT_DESKTOP:+\${XDG_CURRENT_DESKTOP/GNOME/COSMIC:GNOME}}";
       };
-    permissions.binds = {
-      "/sys" = { };
+    permissions.mounts = {
+      "/sys".type = lib.mkDefault "sysfs";
+      "/tmp" = {
+        type = lib.mkDefault "tmpfs";
+        rw = lib.mkDefault true;
+      };
       ${hm.home.homeDirectory} = {
         src = ids.home;
         rw = true;
       };
     }
     // lib.genAttrs (map (e: "/etc/${e}") sl.hostEtc) (_: { missing = "skip"; });
-    build.coreBinds = [
+    build.coreMounts = [
       "/sys"
+      "/tmp"
       hm.home.homeDirectory
     ]
     ++ map (e: "/etc/${e}") sl.hostEtc;
@@ -244,7 +245,7 @@ in
       ]
       ++ lib.mapAttrsToList (path: b: {
         assertion = false;
-        message = "${ids.opt}permissions.binds.\"${path}\" binds ${b.src}, ${sourceRefusal b.src}";
+        message = "${ids.opt}permissions.mounts.\"${path}\" binds ${b.src}, ${sourceRefusal b.src}";
       }) refusedBinds
       ++ map (d: {
         assertion = false;
@@ -252,7 +253,7 @@ in
       }) refusedDevices
       ++ lib.mapAttrsToList (path: b: {
         assertion = false;
-        message = "${ids.opt}permissions.binds.\"${path}\" binds ${b.src}, which lies beneath ${b.holder}, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it";
+        message = "${ids.opt}permissions.mounts.\"${path}\" binds ${b.src}, which lies beneath ${b.holder}, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it";
       }) nestedBinds;
 
     build.sandboxed =
@@ -276,7 +277,7 @@ in
               };
               bubblewrap = {
                 bindEntireStore = false;
-                bind.rw = binds true;
+                bind.rw = bwrapArgs true;
                 # After the /dev of nixpak
                 bind.dev = [
                   [
@@ -285,7 +286,7 @@ in
                   ]
                 ];
                 # Where sd-journal and systemd-cat look. None of the sockets of the host-side journal
-                bind.ro = binds false ++ [
+                bind.ro = bwrapArgs false ++ [
                   [
                     "/run/systemd/journal.${ids.sandboxJournal}/socket"
                     "/run/systemd/journal/socket"
@@ -295,7 +296,6 @@ in
                     "/run/systemd/journal/stdout"
                   ]
                 ];
-                tmpfs = [ "/tmp" ];
                 sockets = {
                   wayland = true;
                   # Not `permissions` options, so the audio feature has no body for them

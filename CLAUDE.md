@@ -84,7 +84,7 @@ The modules carry a `key`, so a consumer may import them twice.
   devices) needs the user's go.
 - A launcher mount goes in the mount list (`internal/attach`), which follows no link at a source or destination
   (`internal/nofollow`, as the grants of the broker). A bind left to bwrap, which follows a link at a source, never has its source where the
-  sandbox writes the directory that holds it: the module asserts it for the binds of `permissions.binds` that bwrap
+  sandbox writes the directory that holds it: the module asserts it for the binds of `permissions.mounts` that bwrap
   mounts (`bwrapBinds` in `core.nix`); a bind added elsewhere (nixpak's config, a feature module) needs the same look,
   as `/nix/store` beneath `/nix` got in `store.go`.
 - No aliases for renamed options: the module is alpha, and its consumers move in the same change.

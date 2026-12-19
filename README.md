@@ -25,7 +25,7 @@ Import both modules and enable the Home Manager one per user:
   home-manager.users.alice.agent-sandbox.claude-desktop = {
     enable = true;
     # Keyed by the path in the sandbox, `src` is the host path (default: the same)
-    permissions.binds."/home/alice/src/project".rw = true;
+    permissions.mounts."/home/alice/src/project".rw = true;
   };
 }
 ```
@@ -34,15 +34,28 @@ The NixOS module, the host side of every app's sandboxes, installs
 `netns-netkit` for group `users`, so the user has to be in it, and needs Linux
 6.8 or later. Then add `@/etc/claude/environment.md` to `~/.claude/CLAUDE.md`.
 
-What a launcher reaches outside the sandbox is set under `permissions`. From the start: `permissions.binds` (each
-with `missing`: `fail`, `skip` or `create` when its source isn't there), `permissions.devices` (device nodes, by
+What a launcher reaches outside the sandbox is set under `permissions`. From the start: `permissions.mounts` (each
+a `bind` of a host path, the default, with `missing`: `fail`, `skip` or `create` when its source isn't there, or a
+`tmpfs` or a `sysfs` of its own), `permissions.devices` (device nodes, by
 path), `permissions.bus` (names on the session bus, through the D-Bus proxy), `permissions.network.enable` (off: a
 netns with `lo` alone, for local models), `permissions.network.mdns` (`.local` names; on with the network) and
 `permissions.network.hooks` (executables run in the netns at launch, by name and in that order). On request, through the broker (see Permissions): `permissions.commands`, `permissions.sockets`,
 `permissions.folders` and `permissions.grants`. Each is an attrset, so one entry can be overridden or turned off
-(`permissions.binds."/srv/x".enable = false`).
+(`permissions.mounts."/srv/x".enable = false`).
 Where two launchers bind one folder read-write and one of them binds something below it, the other can detach that
 bind by renaming or removing its mount point; the first then sees what the folder itself holds at that path.
+
+The core's own mounts are entries of `permissions.mounts` too: `/tmp` a tmpfs, `/sys` a sysfs of the sandbox's own,
+which shows the devices of the host and of the network devices only the sandbox's. `"/sys".type = "bind";` gives the
+sandbox the host's `/sys` instead, and a tmpfs with the parts you want bound in shows less:
+
+```nix
+permissions.mounts."/sys".type = "tmpfs";
+permissions.mounts."/sys/devices/system/cpu" = { };
+```
+
+The launch mounts the cgroup of the sandbox at `/sys/fs/cgroup` on top of either. With `gpu` on, such a `/sys` takes
+`/sys/dev/char` and `/sys/devices/pci0000:00` too, the parts nixpak binds for the GPU drivers.
 
 Features bundle such entries behind a switch, `features.<name>.enable`, with a `description` and a `note` that the
 Permissions window and the environment doc show while it is on:
@@ -68,7 +81,7 @@ Add your own:
 agent-sandbox.claude-desktop.features.notes = {
   enable = true;
   description = "The notes folder, read-only";
-  permissions.binds."/home/alice/notes" = { };
+  permissions.mounts."/home/alice/notes" = { };
 };
 ```
 
@@ -146,7 +159,7 @@ home-manager.users.alice.agent-sandbox.paseo = {
   enable = true;
   # The agents Paseo runs, none by default: added to the default path at its priority, which keeps it
   path = lib.mkOptionDefault [ pkgs.claude-code ];
-  permissions.binds."/home/alice/src/project".rw = true;
+  permissions.mounts."/home/alice/src/project".rw = true;
 };
 ```
 
@@ -236,7 +249,7 @@ What the agent knows of the sandbox is written as memo stores: the core's
 (`nix/home/sandbox/environment.memo`) and the app's. The environment doc is
 rendered from them. Every sandbox has them at `/etc/agent-sandbox/core.memo`
 and `app.memo`, beside `launcher.memo`, its launcher's own store with its
-binds, features and PATH. That store injects
+mounts, features and PATH. That store injects
 `environment.container=agent-sandbox` and `environment.app`, which the others'
 memos filter on. To give the agent
 [memo](https://github.com/orbit-online/agent-memos), list
@@ -254,7 +267,7 @@ Each launcher has `mcpServers.<name>`, with the fields of an entry of Home Manag
 [`programs.mcp.servers`](https://nix-community.github.io/home-manager/options.xhtml#opt-programs.mcp.servers).
 It starts with `programs.mcp.servers` when `programs.mcp.enable` is on, and
 with the sandbox's own servers: `permissions` with `permissions.broker.enable`,
-and in Claude Desktop `filesystem` (the binds with `mcp`, an option of a bind
+and in Claude Desktop `filesystem` (the mounts with `mcp`, an option of a mount
 Claude Desktop adds) and `claude-code`. A launcher changes any field of any of
 them, and `enabled = false` leaves a server out:
 
@@ -269,7 +282,7 @@ A field set on the launcher replaces the one it would get; the others stay.
 The app gets the servers as Home Manager's own clients do, those switched
 off left out and `env` files read by a wrapper at the start. They run inside
 the sandbox, so what a server needs from the host (a socket directory, its
-config file) goes in `permissions.binds` or `files`. Only local servers
+config file) goes in `permissions.mounts` or `files`. Only local servers
 (`command`) work: a remote one has to be switched off, and an entry without a
 command, such as a misspelled name, fails the evaluation.
 

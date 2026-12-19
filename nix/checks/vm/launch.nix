@@ -244,6 +244,21 @@
       status, out = workstation.execute(sandbox_cmd("touch /srv/ro/probe") + " 2>&1")
       assert status != 0 and "Read-only file system" in out, f"{status} {out}"
 
+  with subtest("/sys a sysfs of the sandbox's own below its cgroup, /tmp a tmpfs below the scratchpad, both of the mount list"):
+      tops = top_mounts(in_sandbox)
+      sysfs = tops["/sys"]
+      assert sysfs["type"] == "sysfs" and {"ro", "nosuid", "nodev", "noexec"} <= set(sysfs["opts"]), sysfs
+      cg = tops["/sys/fs/cgroup"]
+      assert cg["type"] == "cgroup2" and cg["parent"] == sysfs["id"], cg
+      tmp = tops["/tmp"]
+      assert tmp["type"] == "tmpfs" and "rw" in tmp["opts"] and tops["/tmp/claude-1000"]["parent"] == tmp["id"], tmp
+      # Of the network devices only the sandbox's own: none of the host's sbx- peers.
+      names = sorted(in_sandbox("ls /sys/class/net").split())
+      links = sorted(l.split(": ")[1].split("@")[0] for l in in_sandbox("ip -o link show").splitlines())
+      assert names == links and not [n for n in names if n.startswith("sbx-")], f"{names}, ip link {links}"
+      assert in_sandbox("cat /sys/devices/system/cpu/online").strip()
+      workstation.fail("dmesg | grep -q 'Mount too revealing'")
+
   with subtest("subordinate ids"):
       info = bwrap_info()
       # The auto range of alice, 65536 ids, with her own uid and gid mapped to themselves.
@@ -1026,6 +1041,12 @@
           return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-offline --exec {cmd}")
       links = workstation.succeed(offline_cmd("ip -o link show")).strip().splitlines()
       assert len(links) == 1 and links[0].split()[1] == "lo:" and ",UP," in links[0], links
+      # Its /sys a read-only tmpfs with the CPUs bound in, and the cgroup on top.
+      tops = top_mounts(lambda c: workstation.succeed(offline_cmd(c)))
+      assert tops["/sys"]["type"] == "tmpfs" and "ro" in tops["/sys"]["opts"], tops["/sys"]
+      assert tops["/sys/devices/system/cpu"]["type"] == "sysfs" and tops["/sys/fs/cgroup"]["type"] == "cgroup2", tops
+      assert sorted(workstation.succeed(offline_cmd("ls /sys")).split()) == ["devices", "fs"]
+      workstation.succeed(offline_cmd("cat /sys/devices/system/cpu/online"))
       workstation.succeed(offline_cmd("python3 -c " + shlex.quote(
           "import socket; s = socket.create_server(('127.0.0.1', 0)); socket.create_connection(s.getsockname(), 3)")))
       routes = workstation.succeed(offline_cmd("ip -4 route show")) + workstation.succeed(offline_cmd("ip -6 route show default"))

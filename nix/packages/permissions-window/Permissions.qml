@@ -35,16 +35,17 @@ Item {
                 rows: [{ name: "gives", value: f.description, mono: false }]
                       .concat(f.note ? [{ name: "note", value: f.note, mono: false }] : [])
             })), features.map(f => f.name + ": " + f.description + (f.note ? " (" + f.note + ")" : "")))
-        const binds = o.binds || []
-        add("binds", "Binds", binds.map(b => ({
-                value: b.path,
+        const mounts = o.mounts || []
+        const kinds = m => (m.type && m.type !== "bind" ? [m.type] : []).concat([m.rw ? "read-write" : "read-only"])
+        add("mounts", "Mounts", mounts.map(m => ({
+                value: m.path,
                 mono: true,
-                badges: [{ text: b.rw ? "read-write" : "read-only", warning: false }]
-                        .concat(b.optional ? [{ text: optional(b.path) }] : []),
-                rows: b.src && b.src !== b.path ? [{ name: "from", value: b.src }] : []
-            })), binds.map(b => b.path + " (" + (b.rw ? "read-write" : "read-only")
-                           + (b.src && b.src !== b.path ? ", from " + b.src : "")
-                           + (b.optional ? ", " + optional(b.path) : "") + ")"))
+                badges: kinds(m).map(k => ({ text: k, warning: false }))
+                        .concat(m.optional ? [{ text: optional(m.path) }] : []),
+                rows: m.src && m.src !== m.path ? [{ name: "from", value: m.src }] : []
+            })), mounts.map(m => m.path + " (" + kinds(m).join(", ")
+                           + (m.src && m.src !== m.path ? ", from " + m.src : "")
+                           + (m.optional ? ", " + optional(m.path) : "") + ")"))
         // Devices are optional binds
         add("devices", "Devices", (o.devices || []).map(v => ({ value: v, mono: true, badges: [{ text: optional(v) }],
                                                                 rows: [] })),
