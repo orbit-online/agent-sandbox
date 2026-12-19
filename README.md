@@ -400,6 +400,16 @@ caught up at the next start when the sandbox wasn't running:
 Both options take an `OnCalendar=` spec (systemd.time(7)), which the build
 checks, or `null` to leave the timer out; the GC still runs after a rebuild.
 
+The sandbox gets its `systemd --user` only while the cgroup2 of the host has
+`nsdelegate`, which systemd mounts it with. A later cgroup2 mount without the
+option in the host cgroup namespace clears it for the whole machine: the
+`mount-cgroup` init container of Cilium does. The launcher then logs a warning
+and the sandbox runs without its manager. As root,
+`mount -o remount,nsdelegate,memory_recursiveprot,memory_hugetlb_accounting /sys/fs/cgroup`
+restores the options until the next such mount; for Cilium, set
+`cgroup.autoMount.enabled=false` and `cgroup.hostRoot=/sys/fs/cgroup` in its
+Helm values. Then start the app again.
+
 Each launcher logs to two journald namespaces:
 `journalctl --namespace=claude-desktop[-<name>]` for the launcher, the
 permissions broker, subid-broker and the D-Bus proxy (its refusals:

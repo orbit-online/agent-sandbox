@@ -78,7 +78,7 @@ and Paseo.
   which it sees alone at `/sys/fs/cgroup`: writable when the host's cgroup2 has
   `nsdelegate`, bound read-only with a warning in the journal otherwise, which a
   cgroup2 mount of its own in nested namespaces gets around inside its subtree
-  (`docs/permissions.md`, Launcher). The re-entries (`claude://`, `--shell`) join `sandbox/app/`;
+  (`cgroupBind` in `bwrap.go`, README State and maintenance). The re-entries (`claude://`, `--shell`) join `sandbox/app/`;
   `app-pid.sh`, the FHS env's run script, sets the app's pid with the FHS env's CAP_CHECKPOINT_RESTORE and execs into
   `app-run.sh` without it, which forks the app at that pid and then starts the sandbox's `systemd --user` in
   `sandbox/user/` (with the host's systemd, its units from `build.userUnits` in a curated dir, `fhs.nix`; no bus, its
@@ -468,9 +468,8 @@ and Paseo.
   no CA layout. No redirects followed; the answer is refused over 8 MiB or when it isn't UTF-8. Exits 2 on what it
   refuses, 1 when sending fails.
 - `nix/checks/`: the flake checks, see Testing. `execsites/` is a Go test package over the sources of every binary.
-- `docs/permissions.md`: design of the permissions broker, rewritten for
-  the broker as gateway (declared host tools, host sockets at stable
-  addresses, the Go D-Bus proxy). Its Status says which Steps have landed.
+- `docs/permissions.md`: design of the permissions broker (declared host
+  commands, host sockets at stable addresses, the Go D-Bus proxy).
 - `scripts/nettest.sh`: reachability check, run inside the sandbox.
 - `scripts/ns-inject-spike.py`: spike for binding host folders and device
   nodes into a running sandbox and detaching them, against two nested bwraps
@@ -563,6 +562,7 @@ sandbox ends (`internal/uplink`):
 - A bind's source never lies where the sandbox writes the directory that holds it: bwrap follows a link at a source,
   so the next launch would mount what the sandbox put there. The module asserts it for `permissions.binds` and `permissions.devices`; a bind added
   elsewhere (nixpak's config, a feature module) needs the same look, as `/nix/store` beneath `/nix` got in `store.go`.
+- No aliases for renamed options: the module is alpha, and its consumers move in the same change.
 - Claude doesn't push. Commit locally; a human reviews and pushes.
 - A Go file stays under about 400 lines, tests included, and holds one
   concern: longer files can't be audited.
