@@ -1,9 +1,9 @@
-// Package execsites checks S12 over the Go sources: no host-side process execs with capabilities in a sandbox
-// namespace on a mount tree the sandbox can swap a directory in. The rules that keep it: an exec with capabilities goes
-// through nsenter without the mount namespace, so it resolves on the host mounts, and a helper that joins M1 does so
+// Package execsites checks S12 over the Go sources: no host-side process execs with capabilities in a sandbox namespace
+// on a mount tree the sandbox can swap a directory in. The rules that keep it: an exec with capabilities goes through
+// nsenter without the mount namespace, so it resolves on the host mounts, and a helper that joins M1 or M2 does so
 // itself, after its exec, and execs nothing after. Nothing in the kernel or the build holds a new helper to them, so a
-// function that names nsenter, joins a namespace or reaches an exec after joining M1 fails these tests until it is
-// listed here with what it may do.
+// function that names nsenter, joins a namespace or reaches an exec after joining M1 or M2 fails these tests until it
+// is listed here with what it may do.
 //
 // The checks read syntax, not types: they follow calls within a package by name, so an exec behind an interface, a
 // function value or a function of another package isn't seen.
@@ -58,10 +58,11 @@ var sites = map[string]site{
 	"cmd/subid-broker/main.go:server.handle":                 {class: hostMounts},
 }
 
-// The functions that call setns, each with its callers. Each joins M1 after its exec on the host mounts and must reach
-// no exec after.
+// The functions that call setns, each with its callers. Each joins M1 or M2 after its exec on the host mounts and must
+// reach no exec after.
 var joins = map[string][]string{
 	"cmd/permissions-broker/internal/mounts/helpers.go:enterM1": {"MakeShared", "MoveTree", "DetachHelper"},
+	"internal/attach/attach.go:Helper":                          nil,
 }
 
 var (

@@ -372,7 +372,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | L5, L6, L7 | `launch-reentry.als` | |
 | L8, L10 | `launch-host.als` | |
 | L11 | `launch-pid.als` | |
-| L12-L16 | `launch-attach.als` | L12: `TestHoldKillsBeforeRelease`, `TestBwrapHoldRefused`; L13: `TestAuthorizeHold`, `TestHoldServedOnce`, `TestHoldRefusedUsesItUp` |
+| L12-L16 | `launch-attach.als` | L12: `TestHoldKillsBeforeRelease`, `TestBwrapHoldRefused`, `TestAttachOrder`, `TestAttachFailedKeepsRootWritable`; L13: `TestAuthorizeHold`, `TestHoldServedOnce`, `TestHoldRefusedUsesItUp`; L14: `TestAttachOrder`; L15: `TestOpen`, `TestOpenMakes`, `TestOpenMagicLink`, `TestAttachSourceLinks`, `TestAttachRefused`, `TestAttachOptional`, `TestAttachDestLinks`, `TestAttachRename`; L16: `TestAttachOrder`, `TestAttachReadOnlyTree`, `TestCloneFlags` |
 | N1-N14 (N8 and N9 as `M1` and `M2`) | `network.als` | |
 | D1, D2, D4, D5 | `proxy-checks.als` | D1, D2: `TestJudgeMachine`; D1, D2, D4: `TestProxyMachine` |
 

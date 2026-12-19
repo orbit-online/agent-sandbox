@@ -31,7 +31,8 @@ and Paseo.
 - `internal/`: what the binaries share: `caller` (what the setcap helpers check of their caller), `uplink` (the
   contract between netns-netkit and sandbox-uplink), `sandbox` (finding a running sandbox), `mounttree` (running a
   host helper that mounts into a sandbox, and cloning a tree for it), `nofollow` (the one link rule for what a mount takes
-  or goes onto), `journal`, `proc`, `hookout`.
+  or goes onto), `attach` (the launcher's mounts into the app's mount namespace, `models/launch-attach.als`), `journal`,
+  `proc`, `hookout`.
 - `nix/packages/`: a package per binary from one Go module, each built from a source filtered to what it uses, with
   its own `vendorHash`. `permissions-window` (the Permissions window and the splash, Go with miqt and QML) is a Go
   module of its own. Also `einat` and `paseo`.
