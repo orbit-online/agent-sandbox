@@ -283,7 +283,10 @@ writes one JSON object per line:
 tell it where to find in each app; `server` is the server's name in the
 MCP config; `content` is plain text of at most 2000 characters, without `<`
 or `>`. The app starts a turn in that session with the content wrapped in
-`<mcp-event server="<name>">`, and drops a line it can't deliver. Where the
+`<mcp-event server="<name>">`, and drops a malformed line. A notice the
+session doesn't take starts a new session in Claude Desktop, in the folder of
+the old one (the home when the app no longer has it), and is dropped in Paseo.
+Where the
 variable is unset, or nothing listens, there is no one to wake.
 
 ## Shell in the sandbox
