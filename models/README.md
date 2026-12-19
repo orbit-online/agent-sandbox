@@ -110,12 +110,13 @@ namespace stays the host one: joining it needs CAP_SYS_ADMIN in init, so the re-
 | helper binaries | nsenter, setpriv, ip | the host mounts | never resolved in M1 or M2 (S12; `nix/checks/execsites` keeps later ones to it); what runs with capabilities in a sandbox namespace runs with an empty environment, as the PATH of the sandbox may name a directory it writes |
 | a source or mount point of the mount list | subid-broker's helper | the sandbox, where it writes the directory holding the source, and a sandbox sharing a read-write bind, by a rename | L15: no link followed (`internal/nofollow`): one before the last name fails the attach, one at the last name of a source is attached as the link, one at the last name of a destination gets the mount on top of it; a destination is walked from the root of M2, again after the move and before the remount; the source against the refusals of the module, on its path |
 | a source of the mount list with `missing = "create"` | the launcher, then subid-broker's helper | another host user, where every user writes the directory holding it (`/tmp`) | L17: refused unless a folder of the user, checked on the fd of the open (`internal/nofollow`); the scratchpad lies directly in the sticky `/tmp`, so nobody else renames or removes it before the attach |
-| a source of a bind bwrap mounts: `/sys`, `/nix`, the store, the host's `/etc` files | nixpak's bwrap, following a link there | the sandbox, where it writes the directory holding the source | the module refuses one beneath the source of a read-write bind (L10); the store beneath `/nix` aside, which the launch checks itself. Not covered: a source beneath a folder the ceiling lets the user grant read-write |
+| a source of a bind bwrap mounts: `/nix`, the store | nixpak's bwrap, following a link there | the sandbox, where it writes the directory holding the source | the module refuses one beneath the source of a read-write bind (L10); the store beneath `/nix` aside, which the launch checks itself. Not covered: a source beneath a folder the ceiling lets the user grant read-write |
 | a re-entry | the launcher | U2, M2, P2 | the filtered environment, the standard streams and, on a terminal, its session; no other descriptor. TIOCSTI on that terminal needs CAP_SYS_ADMIN while `dev.tty.legacy_tiocsti` is off, as NixOS kernels have it (`vm-launch` checks it) |
 | the pid of the app | the init of the FHS env, with CAP_CHECKPOINT_RESTORE | P2 | dropped before the fork of the app (L4, L11) |
 | journal sockets of the `_sandbox` namespace (0666) | journald (17), root | M1, M2 and copies; the host side sockets aren't bound | trusted fields from the credentials and `/proc/<pid>` at flush, so a recycled pid lends the cgroup of a host process (S15); fields with a leading `_` refused from uid 1000; the size cap and rate limits of the namespace. The first root daemon the sandbox feeds directly; a flood rotates only its own namespace |
 | journal storage, both namespaces, ro | journald | the sandbox reads both | none: the helpers' messages, command lines and host pids |
 | the home, store and binds the launcher writes | the launcher | the sandbox writes them, links included | `state.sh` in a bwrap of its closure and those directories; files replaced by rename; a store dir that is a link stops the launch |
+| the sources of `/etc/hostname` and `/etc/machine-id` in the mount list | the launcher, before bwrap starts | the sandbox, where a config puts a source in a directory it writes | L10: read by the link rule of L15, a link at the last name left unread; only a hostname or 32 hex digits reach the sandbox, as its hostname and the name of its journal folder |
 | `/nix/store` where the sandbox runs | a mount of its own | the sandbox writes beside the binds and can rename it from a nested namespace | nothing host-side resolves a path there; a store dir other than the recorded one (device and inode) is deleted and synced afresh |
 
 ## Trust boundaries
@@ -264,14 +265,15 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
   its store, the binds the launcher writes. Nor does bwrap get a bind source on such a path: it follows a link at a
   source, so a bind beneath the source of a read-write bind would mount what the sandbox linked there (CVE-2024-42472
   in Flatpak). The module refuses those among the binds bwrap mounts (not modelled; `testNestedBinds`); the mount list
-  holds to L15.
+  holds to L15. The launcher reads `/etc/hostname` and `/etc/machine-id` from the sources of their mounts by the link
+  rule of L15, so a source a config puts where the sandbox writes gives the sandbox only what that file holds.
 - L11. When the write of `app-pid.sh` to `ns_last_pid` succeeds, the app runs at `APP_PID` in P2 and keeps it, with the
   systemd --user manager there: nothing else forks between the write and the fork of the app.
 
 `launch-attach.als`: the host attaches the mounts of the launcher into M2 while the child of the FHS env's bwrap waits
 on a `--block-fd`, handed over as a pidfd on a host socket in M1. The list holds the mounts, devices, state binds and
 files of the launcher, and subid-broker adds the cgroup of the sandbox at `/sys/fs/cgroup`; the bwraps mount `/nix`,
-the store, the host's `/etc` files, nixpak's own and what the launcher adds for the journal and the brokers.
+the store, nixpak's own and what the launcher adds for the journal and the brokers.
 
 - L12. The app never runs without every configured mount at its destination, from its source, unhidden. The block
   read returns on EOF too, and a crashing process can't kill the child first, so the init of the FHS env exits unless
@@ -388,9 +390,9 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | L1 | `launch.als`, `launch-fhs.als` | |
 | L4, L9 | `launch-fhs.als` | L9: `TestShareTooLate` |
 | L5, L6, L7 | `launch-reentry.als` | |
-| L8, L10 | `launch-host.als` | L10: `testNestedBinds` (nix-unit) |
+| L8, L10 | `launch-host.als` | L10: `testNestedBinds` (nix-unit), `TestReadInside`; `vm-launch`: "identity" |
 | L11 | `launch-pid.als` | |
-| L12-L16 | `launch-attach.als` | L12: `TestHoldKillsBeforeRelease`, `TestBwrapHoldRefused`, `TestHoldAttaches`, `TestAttachOrder`, `TestAttachFailedKeepsRootWritable`, the `claude-desktop` check (ChildCheck, NoBwrapRemount); L13: `TestAuthorizeHold`, `TestHoldServedOnce`, `TestHoldRefusedUsesItUp`; L14: `TestAttachOrder`, `TestHoldAttaches`; L15: `TestOpen`, `TestOpenMakes`, `TestOpenMagicLink`, `TestAttachSourceLinks`, `TestAttachRefused`, `TestAttachOptional`, `TestAttachDestLinks`, `TestAttachRename`; L16: `TestAttachOrder`, `TestAttachReadOnlyTree`, `TestCloneFlags`; `vm-launch`: L12, L15 in "launch" (a link in the middle of a source in the home: the launch fails, the launcher says why, and no app runs; one at the last name is mounted as the link), L12, L14, L16 in "the root is read-only, the mounts on it aren't" and "the launcher's mounts land where the config says" (/tmp, /etc, rw below ro, links at sources, bind parents read-only); `vm-work`: a folder grant beside the attached mounts |
+| L12-L16 | `launch-attach.als` | L12: `TestHoldKillsBeforeRelease`, `TestBwrapHoldRefused`, `TestHoldAttaches`, `TestAttachOrder`, `TestAttachFailedKeepsRootWritable`, the `claude-desktop` check (ChildCheck, NoBwrapRemount); L13: `TestAuthorizeHold`, `TestHoldServedOnce`, `TestHoldRefusedUsesItUp`; L14: `TestAttachOrder`, `TestHoldAttaches`; L15: `TestOpen`, `TestOpenMakes`, `TestOpenMagicLink`, `TestAttachSourceLinks`, `TestAttachRefused`, `TestAttachOptional`, `TestAttachDestLinks`, `TestAttachOntoEtcLink`, `TestAttachRename`; L16: `TestAttachOrder`, `TestAttachReadOnlyTree`, `TestCloneFlags`; `vm-launch`: L12, L15 in "launch" (a link in the middle of a source in the home: the launch fails, the launcher says why, and no app runs; one at the last name is mounted as the link), L12, L14, L16 in "the root is read-only, the mounts on it aren't" and "the launcher's mounts land where the config says" (/tmp, /etc, rw below ro, links at sources, bind parents read-only); `vm-work`: a folder grant beside the attached mounts |
 | L17 | `launch-create.als` | `TestOwnDir`, `TestBindsCreateExists`; `vm-launch`: "launch" (a folder of another user at the name of the scratchpad refuses the launch), "Claude Code's temp dir is bound from the host" |
 | N1-N14 (N8 and N9 as `M1` and `M2`) | `network.als` | |
 | D1, D2, D4, D5 | `proxy-checks.als` | D1, D2: `TestJudgeMachine`; D1, D2, D4: `TestProxyMachine` |

@@ -59,14 +59,26 @@ let
   clean = src: if src == "/" then "/" else lib.removeSuffix "/" src;
   binds = lib.filterAttrs (_: m: m.type == "bind") config.permissions.mounts;
   writable = lib.mapAttrsToList (_: b: clean b.src) (lib.filterAttrs (_: b: b.enable && b.rw) binds);
-  # The binds the bwrap of nixpak mounts in M1, which the bwrap of the FHS env passes on to M2:
-  # the /etc files of the host, because the FHS env shows the /etc of M1 at /.host-etc, behind links at /etc/<name>;
-  # /nix and /nix/store, because nixpak binds the store paths of the closure over them.
+  # nixpak binds the store paths of the closure over these, so its bwrap mounts them in M1, which the FHS env passes on
+  # to M2
   bwrapBinds = [
     "/nix"
     "/nix/store"
-  ]
-  ++ map (e: "/etc/${e}") sl.hostEtc;
+  ];
+  # The /etc/hosts of the host points at its loopback and at networks the netns doesn't reach
+  hosts = pkgs.writeText "${ids.sandbox}-hosts" ''
+    127.0.0.1 localhost
+    ::1 localhost
+    127.0.0.2 ${ids.sandbox}
+  '';
+  # The launcher writes the ones in ids.etc before every launch, the machine id once
+  identity = {
+    "/etc/hostname" = "${pkgs.writeText "${ids.sandbox}-hostname" "${ids.sandbox}\n"}";
+    "/etc/hosts" = "${hosts}";
+    "/etc/machine-id" = "${ids.etc}/machine-id";
+    "/etc/passwd" = "${ids.etc}/passwd";
+    "/etc/group" = "${ids.etc}/group";
+  };
   devices = lib.attrNames (lib.filterAttrs (_: d: d.enable) config.permissions.devices);
   mounts = pkgs.writeText "${ids.sandbox}-mounts.json" (
     builtins.toJSON {
@@ -191,7 +203,6 @@ in
       // {
         # nixpak binds /etc/localtime as a file, so ICU can't read the zone name from the link target
         TZ.value = osConfig.time.timeZone;
-        # Not the login shell from /etc/passwd
         SHELL = "/run/current-system/sw/bin/bash";
         NIXOS_OZONE_WL = "1";
         AGENT_SANDBOX_NOTIFY.value = "\${XDG_RUNTIME_DIR}/agent-sandbox-notify.sock";
@@ -211,13 +222,13 @@ in
         rw = true;
       };
     }
-    // lib.genAttrs (map (e: "/etc/${e}") sl.hostEtc) (_: { missing = "skip"; });
+    // lib.mapAttrs (_: src: { src = lib.mkDefault src; }) identity;
     build.coreMounts = [
       "/sys"
       "/tmp"
       hm.home.homeDirectory
     ]
-    ++ map (e: "/etc/${e}") sl.hostEtc;
+    ++ lib.attrNames identity;
 
     build.devices = devices;
     build.mounts = mounts;

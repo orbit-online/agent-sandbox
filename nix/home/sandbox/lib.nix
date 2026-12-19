@@ -144,6 +144,7 @@ rec {
       permissions = "${sandbox}-permissions";
       displayName = "${app.displayName}${lib.optionalString (name != null) " (${name})"}";
       home = "${stateDir}/home";
+      etc = "${stateDir}/etc";
       opt = "agent-sandbox.${app.name}: ${lib.optionalString (name != null) "launchers.${name}."}";
     };
 
@@ -187,12 +188,6 @@ rec {
     "--hold=${lib.getExe' packages.subid-broker "sandbox-hold"}"
   ];
 
-  # Written by the activation of the host, so bound from its /etc
-  hostEtc = [
-    "passwd"
-    "group"
-    "machine-id"
-  ];
   sandboxResolvConf = "${hm.home.homeDirectory}/.config/resolv.conf";
   nixRoot = "/nix-root";
   nixConf = pkgs.writeTextDir "nix.conf" ''

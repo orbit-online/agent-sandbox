@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/orbit-online/agent-sandbox/internal/attach"
 )
 
 // From 20 up, clear of the fds nixpak's launcher passes (3 and 4) and the FHS env's (22 and 23)
@@ -103,13 +105,11 @@ func runBwrap(o bwrapOpts, args []string) error {
 			return err
 		}
 		pass = append(pass, "--bind", sock, "/run/subid-broker.sock")
-		// journalctl inside reads the namespace of the sandbox as the journal of the machine, and the host side's under
-		// its own name. Missing until the tmpfiles rules of the NixOS module ran
-		if mid, err := os.ReadFile("/etc/machine-id"); err == nil && o.units.Journal != "" {
-			dir := "/var/log/journal/" + strings.TrimSpace(string(mid))
-			pass = append(pass, "--ro-bind-try", dir+"."+o.units.Sandbox, dir,
-				"--ro-bind-try", dir+"."+o.units.Journal, dir+"."+o.units.Journal)
+		mounts, err := attach.Load(o.mounts)
+		if err != nil {
+			return err
 		}
+		pass = append(pass, identityArgs(mounts, o.units)...)
 		pass = append(pass, rest...)
 		spec.Net = o.net
 		spec.Hooks = o.hooks

@@ -12,23 +12,6 @@ let
   inherit (lib) escapeShellArg;
   ids = sl.idsOf launcherName;
   app = sl.app.name;
-  # The entries of the /etc/hosts of the host point at its loopback or at networks the netns doesn't reach.
-  # The hostname line is the one NixOS writes: the UTS namespace starts with the hostname of the host
-  hosts =
-    let
-      inherit (osConfig.networking) hostName domain;
-      # FQDN first, as in nixos/modules/config/networking.nix
-      hostNames =
-        lib.optional (hostName != "" && domain != null) "${hostName}.${domain}"
-        ++ lib.optional (hostName != "") hostName;
-    in
-    pkgs.writeText "${app}-hosts" (
-      ''
-        127.0.0.1 localhost
-        ::1 localhost
-      ''
-      + lib.optionalString (hostNames != [ ]) "127.0.0.2 ${toString hostNames}\n"
-    );
   # /run/current-system links into the system closure: the PATH tools, bash (SHELL) and the fallback locale archive
   # of glibc come from this instead
   currentSystemSw = pkgs.buildEnv {
@@ -37,22 +20,20 @@ let
   };
   # No shadow, sudoers, nix (NIX_CONF_DIR) or shell rc files: the shell of the sandbox is bash with the /etc/profile of
   # the FHS env
-  etcEntries =
-    sl.hostEtc
-    ++ [
-      "nsswitch.conf"
-      "localtime"
-      "zoneinfo"
-      "os-release"
-      "fonts"
-      "ssl/certs"
-      "pki"
-    ]
-    ++ lib.optional config.features.audio.enable "alsa"
-    # The EGL of NVIDIA looks for its external platforms in /etc/egl/egl_external_platform.d alone, which the nvidia
-    # module of nixpkgs links to /run/opengl-driver/share/egl/egl_external_platform.d/. Bound as the directory, that
-    # link resolves to the drivers the gpu feature bundles, never into the system closure of the host
-    ++ lib.optional config.features.gpu.enable "egl";
+  etcEntries = [
+    "nsswitch.conf"
+    "localtime"
+    "zoneinfo"
+    "os-release"
+    "fonts"
+    "ssl/certs"
+    "pki"
+  ]
+  ++ lib.optional config.features.audio.enable "alsa"
+  # The EGL of NVIDIA looks for its external platforms in /etc/egl/egl_external_platform.d alone, which the nvidia
+  # module of nixpkgs links to /run/opengl-driver/share/egl/egl_external_platform.d/. Bound as the directory, that
+  # link resolves to the drivers the gpu feature bundles, never into the system closure of the host
+  ++ lib.optional config.features.gpu.enable "egl";
   # Bound from here: the /etc of the host links into the store paths of its generation, which a host GC empties under
   # a running sandbox. A source in /etc links within the tree, as in /etc/static (localtime to zoneinfo)
   under = d: target: target == d || lib.hasPrefix "${d}/" target;
@@ -184,9 +165,8 @@ in
         extraBwrapArgs = args.extraBwrapArgs or [ ] ++ config.build.fhsBwrapArgs;
         profile = args.profile or "" + builtins.readFile ./fhs-profile.sh;
         extraBuildCommands = args.extraBuildCommands or "" + ''
-          # Links win over the binds of the pasta module of nixpak, and a bind breaks once the host replaces the file
+          # A link wins over the bind of the pasta module of nixpak, and a bind would break once the host replaces the file
           ln -s ${sl.sandboxResolvConf} $out/etc/resolv.conf
-          ln -s ${hosts} $out/etc/hosts
           # The shims of subid-broker, for tools that run them by path: setuid can't work under no_new_privs
           for f in {bin,sbin}/new{u,g}idmap; do
             ln -sf ${sl.packages.subid-broker}/bin/''${f#*/} $out/usr/$f

@@ -103,6 +103,22 @@ func TestAttachDestLinks(t *testing.T) {
 	}
 }
 
+// The /etc of the FHS env: a tmpfs with a link at passwd to /.host-etc/passwd, which nothing mounts. The bind goes on top
+// of the dangling link, and the sandbox reads its source there
+func TestAttachOntoEtcLink(t *testing.T) {
+	d := fixture(t, "passwd")
+	pid := held(t, t.TempDir())
+	if err := os.Symlink("/.host-etc/passwd", "/proc/"+strconv.Itoa(pid)+"/root/etc/passwd"); err != nil {
+		t.Fatal(err)
+	}
+	if err := into(t, pid, &List{Mounts: []Mount{{Type: TypeBind, Source: d + "/passwd", Dest: "/etc/passwd"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(pid, "/etc/passwd"); got != "passwd" {
+		t.Errorf("/etc/passwd holds %q, want the bind on top of the link", got)
+	}
+}
+
 // L15, VerifyAfterMount: a sandbox sharing a read-write bind's source renames a mount point the host made there between
 // the walk and the move, and puts a directory of its own in its place
 func TestAttachRename(t *testing.T) {

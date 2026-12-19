@@ -235,6 +235,9 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 	if out, err := root.CombinedOutput(); err != nil {
 		return fmt.Errorf("Root the sandbox closure: %w: %s", err, out)
 	}
+	if err := writeIdentity(cfg.Etc, cfg.Shell); err != nil {
+		return err
+	}
 	if err := prepareBinds(cfg.Binds); err != nil {
 		return err
 	}

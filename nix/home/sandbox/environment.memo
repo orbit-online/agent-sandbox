@@ -188,6 +188,9 @@ filter=topic=agent-sandbox component=namespaces environment.container=agent-sand
 @heading=## Namespaces
 -- namespaces-own/instructions --
 Own PID, user, UTS and IPC namespaces (pid 1 is `bwrap`), new session.
+The hostname is the one in `/etc/hostname`, by default the name of the
+sandbox, `<app>[-<name>]`, and `/etc/machine-id` is an id of the sandbox
+alone, unless the launcher binds the files of the host there.
 Portals see the app as Flatpak `<appId>`, or `<appId>.<name>` for a named
 launcher (nixpak's `/.flatpak-info`, which the FHS env's inner bwrap
 doesn't bind).
@@ -201,6 +204,10 @@ with your own uid and gid kept as themselves, so rootless tools (podman,
 `unshare --map-auto`) work. What you create in the binds under any other id
 belongs to a subuid on the host, where the user may not be able to change or
 remove it.
+
+By default `/etc/passwd` and `/etc/group` hold root, the account of the
+user, nobody and the groups of the user: no other account of the host
+resolves here.
 -- dbus-proxy/pragmas --
 filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox
 -- dbus-proxy/annotations --

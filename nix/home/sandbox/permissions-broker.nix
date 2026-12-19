@@ -114,7 +114,7 @@ let
           ++ lib.optional nixpak.gpu.enable "GPU: /dev/dri, with the host's graphics drivers (${nixpak.gpu.provider})"
           ++ [
             "From the Nix store, read-only: the app's closure, the PATH packages at /run/current-system/sw, /etc's ${
-              lib.concatStringsSep ", " (lib.filter (e: !lib.elem e sl.hostEtc) config.build.etcEntries)
+              lib.concatStringsSep ", " config.build.etcEntries
             }${
               lib.concatMapStrings (f: ", ${f}") (lib.attrNames (lib.filterAttrs (_: f: f.enable) config.files))
             }"

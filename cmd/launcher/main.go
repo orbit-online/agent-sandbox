@@ -83,6 +83,8 @@ type config struct {
 	AppPid         int          `json:"appPid"`
 	StateDir       string       `json:"stateDir"`
 	Home           string       `json:"home"` // The sandbox's home on the host
+	Etc            string       `json:"etc"`  // Where the launcher writes the identity files the core mounts
+	Shell          string       `json:"shell"`
 	HomeDirs       []string     `json:"homeDirs"`
 	Binds          []bindSource `json:"binds"`
 	State          string       `json:"state"` // <sandbox>-state

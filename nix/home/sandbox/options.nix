@@ -71,8 +71,11 @@ in
         default = { };
         description = ''
           What the sandbox mounts, keyed by the path in the sandbox, where `{uid}` stands for the uid of the user.
-          The core sets `/tmp` (a tmpfs), `/sys` (a sysfs), the home, the store and the `/etc` files below: change
-          one by its path, e.g. `"/sys".type = "bind";` for the host's `/sys`.
+          The core sets `/tmp` (a tmpfs), `/sys` (a sysfs), the home, the store and `/etc/hostname`, `hosts`,
+          `machine-id`, `passwd` and `group`: change one by its path, e.g. `"/sys".type = "bind";` for the host's
+          `/sys` or `"/etc/passwd".src = "/etc/passwd";` for every account of the host. The launch reads
+          `/etc/hostname` and `/etc/machine-id` from their sources, following no link, for the hostname and the
+          journal folder of the sandbox.
 
           The source of a bind is an absolute path in its clean form (no `.`, `..` or empty segments; one trailing
           slash is fine). It may not hold or lie in `$XDG_DATA_HOME/agent-sandbox`, where every launcher keeps its
@@ -93,8 +96,8 @@ in
           Every mount is `nosuid`, and `nodev` unless it binds a device node; a sysfs is `noexec` too. The launch
           mounts `/sys/fs/cgroup`, the cgroup of the sandbox, on top of what `/sys` is.
 
-          bwrap binds `/nix`, `/nix/store` and `/etc/passwd`, `group` and `machine-id`, and follows links: a source of
-          one of them beneath the source of a read-write bind fails an assertion.
+          bwrap binds `/nix` and `/nix/store`, and follows links: a source of either beneath the source of a
+          read-write bind fails an assertion.
 
           Where two launchers bind one folder read-write and one of them binds something below it, the other can
           detach that bind by renaming or removing its mount point; the first then sees what the folder itself holds

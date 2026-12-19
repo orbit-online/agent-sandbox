@@ -186,6 +186,11 @@ let
           launchers.offline = {
             package = stub;
             permissions.network.enable = false;
+            features.audio.enable = true;
+            files."/etc/agent-sandbox-test/audio".source = pkgs.writeShellScript "audio" ''
+              ${pkgs.pulseaudio}/bin/pactl info
+              head -c 88200 /dev/zero | ${pkgs.pulseaudio}/bin/pacat --raw --format=s16le --rate=44100 --channels=1 "$@"
+            '';
             # A /sys of parts.
             permissions.mounts = {
               "/sys".type = "tmpfs";
@@ -201,6 +206,8 @@ let
               broker.enable = true;
               # The host's /sys.
               mounts."/sys".type = "bind";
+              mounts."/etc/passwd".src = "/etc/passwd";
+              mounts."/etc/group".src = "/etc/group";
               # Made by the test script.
               folders = {
                 "/srv/notes" = { };
@@ -251,6 +258,10 @@ let
       # The programs on the netkit pairs must block the sandbox on their own.
       networking.firewall.enable = false;
       networking.hosts."127.0.0.1" = [ "host-only.test" ];
+      services.pipewire = {
+        enable = true;
+        pulse.enable = true;
+      };
       # The test instrumentation sets 2, which panics on the OOM of a cgroup too, and the scope subtest makes one.
       boot.kernel.sysctl."vm.panic_on_oom" = 0;
       users.users.alice.linger = true;

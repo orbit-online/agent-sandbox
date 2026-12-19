@@ -1027,6 +1027,66 @@ let
           failed = [ ];
         };
       };
+    # The identity files are core mounts a config overrides by path. The launcher writes the state dir ones
+    testIdentityMounts =
+      let
+        paths = [
+          "/etc/group"
+          "/etc/hostname"
+          "/etc/hosts"
+          "/etc/machine-id"
+          "/etc/passwd"
+        ];
+        name = src: if lib.hasPrefix "${builtins.storeDir}/" src then lib.substring 33 (-1) (baseNameOf src) else src;
+        of = l: {
+          srcs = lib.mapAttrs (_: m: {
+            inherit (m) type rw;
+            src = name m.src;
+          }) (lib.getAttrs paths l.permissions.mounts);
+          inherit (l.build.launcherConfig) etc shell;
+          core = lib.filter (p: lib.elem p paths) l.build.coreMounts;
+        };
+        sys = nixos (
+          lib.recursiveUpdate enabled {
+            permissions.mounts."/etc/passwd".src = "/etc/passwd";
+          }
+        );
+        cd = sys.config.home-manager.users.alice.agent-sandbox.claude-desktop;
+        state = "/home/alice/.local/share/agent-sandbox/claude-desktop";
+        bind = src: {
+          type = "bind";
+          rw = false;
+          inherit src;
+        };
+      in
+      {
+        expr = {
+          default = of alice.agent-sandbox.claude-desktop;
+          passwd = (of cd).srcs."/etc/passwd";
+          work = { inherit ((of cd.launchers.work).srcs) "/etc/hosts" "/etc/machine-id"; };
+          failed = map (a: a.message) (failedAssertions sys);
+        };
+        expected = {
+          default = {
+            srcs = {
+              "/etc/group" = bind "${state}/etc/group";
+              "/etc/hostname" = bind "claude-desktop-hostname";
+              "/etc/hosts" = bind "claude-desktop-hosts";
+              "/etc/machine-id" = bind "${state}/etc/machine-id";
+              "/etc/passwd" = bind "${state}/etc/passwd";
+            };
+            etc = "${state}/etc";
+            shell = "/run/current-system/sw/bin/bash";
+            core = paths;
+          };
+          passwd = bind "/etc/passwd";
+          work = {
+            "/etc/hosts" = bind "claude-desktop-work-hosts";
+            "/etc/machine-id" = bind "${state}-work/etc/machine-id";
+          };
+          failed = [ ];
+        };
+      };
     testUnitsOwnNames = {
       expr = map (a: a.message) (
         failedAssertions (nixos (enabled // { units."claude-desktop-store-gc.timer" = "[Timer]"; }))
@@ -3444,7 +3504,6 @@ in
           need --unshare-net
           # nixpak adds it when pasta, the slot of the netns setup, is off, and it wins over --unshare-net.
           ! has --share-net || { echo "bwrap args share the host's network" >&2; exit 1; }
-          need --ro-bind-try /etc/passwd /etc/passwd
           need --bind-try /home/alice/.local/share/agent-sandbox/claude-desktop/nix /nix
           # The store is bound on its own after /nix, so the sandbox can't rename it.
           need --bind-try /home/alice/.local/share/agent-sandbox/claude-desktop/nix/store /nix/store
@@ -3475,6 +3534,17 @@ in
           attached bind rw /srv/claude /home/alice/.claude
           attached sysfs ro "" /sys
           attached tmpfs rw "" /tmp
+          for f in passwd group machine-id; do
+            attached bind ro /home/alice/.local/share/agent-sandbox/claude-desktop/etc/$f /etc/$f
+          done
+          # nixpak binds the hosts of the host in M1, where the FHS env leaves it unused at /.host-etc/hosts.
+          for f in hostname hosts; do
+            src=$(jq -r --arg d /etc/$f '.mounts[] | select(.dest == $d and .type == "bind" and .rw == false) | .source' "$mounts")
+            [[ $src == /nix/store/*-claude-desktop-$f ]] || { echo "the mount list lacks /etc/$f from the store: $src" >&2; exit 1; }
+            declare "$f=$src"
+          done
+          [[ $(<"$hostname") == claude-desktop ]] || { echo "$hostname doesn't hold the name of the sandbox" >&2; exit 1; }
+          grep -qx '127.0.0.2 claude-desktop' "$hosts" || { echo "$hosts doesn't name the sandbox" >&2; exit 1; }
           for d in /dev/kvm /dev/nvidiactl /dev/nvidia0 /dev/nvidia-modeset; do
             attached bind rw "$d" "$d" skip
           done

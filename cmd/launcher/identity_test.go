@@ -1,0 +1,147 @@
+package main
+
+import (
+	"os"
+	"os/user"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/orbit-online/agent-sandbox/internal/attach"
+)
+
+// root, the user with the uid, primary group and home of the host, nobody; each group of the user once, the primary one
+// without members, those of root and nobody not twice
+func TestAccounts(t *testing.T) {
+	u := &user.User{Username: "u", Uid: "1000", Gid: "100", HomeDir: "/home/u", Name: "Real Name"}
+	groups := []*user.Group{{Gid: "100", Name: "users"}, {Gid: "1", Name: "wheel"}, {Gid: "1", Name: "wheel"},
+		{Gid: "0", Name: "root"}, {Gid: "65534", Name: "nogroup"}}
+	passwd, group := accounts(u, groups, "/bin/sh")
+	wantPasswd := "root:x:0:0::/root:/bin/sh\nu:x:1000:100::/home/u:/bin/sh\n" +
+		"nobody:x:65534:65534::/var/empty:/run/current-system/sw/bin/nologin\n"
+	if passwd != wantPasswd {
+		t.Errorf("passwd:\n%s\nwant:\n%s", passwd, wantPasswd)
+	}
+	if want := "root:x:0:\nusers:x:100:\nwheel:x:1:u\nnogroup:x:65534:\n"; group != want {
+		t.Errorf("group:\n%s\nwant:\n%s", group, want)
+	}
+}
+
+// The machine id is a version 4 UUID, made once and kept; passwd and group are rewritten, as files of mode 644
+func TestWriteIdentity(t *testing.T) {
+	d := t.TempDir() + "/etc"
+	if err := writeIdentity(d, "/bin/sh"); err != nil {
+		t.Fatal(err)
+	}
+	id, err := os.ReadFile(d + "/machine-id")
+	if err != nil || !regexp.MustCompile(`^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}\n$`).Match(id) {
+		t.Fatalf("machine-id %q %v", id, err)
+	}
+	os.WriteFile(d+"/passwd", []byte("stale"), 0o600)
+	if err := writeIdentity(d, "/bin/sh"); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := os.ReadFile(d + "/machine-id"); string(again) != string(id) {
+		t.Errorf("The machine id changed: %q, was %q", again, id)
+	}
+	for _, f := range []string{"passwd", "group", "machine-id"} {
+		fi, err := os.Stat(d + "/" + f)
+		if err != nil || fi.Mode().Perm() != 0o644 {
+			t.Errorf("%s: %v %v", f, fi, err)
+		}
+	}
+	if p, _ := os.ReadFile(d + "/passwd"); !strings.HasPrefix(string(p), "root:x:0:0:") {
+		t.Errorf("passwd wasn't rewritten: %q", p)
+	}
+	if entries, _ := os.ReadDir(d); len(entries) != 3 {
+		t.Errorf("Left behind: %v", entries)
+	}
+}
+
+// A value ">target" makes a link, "/" a directory
+func writeFiles(t *testing.T, d string, files map[string]string) {
+	for name, data := range files {
+		var err error
+		if target, ok := strings.CutPrefix(data, ">"); ok {
+			err = os.Symlink(target, d+"/"+name)
+		} else if data == "/" {
+			err = os.Mkdir(d+"/"+name, 0o755)
+		} else {
+			err = os.WriteFile(d+"/"+name, []byte(data), 0o644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// L10: the file comes from the deepest bind that holds it, below one left out for a missing source, the rest of the
+// path walked in its source; a tmpfs holds none; a link anywhere in the source is not read, at the last name either
+func TestReadInside(t *testing.T) {
+	d := t.TempDir()
+	writeFiles(t, d, map[string]string{"etc": "/", "deep": "/", "secret": "s"})
+	writeFiles(t, d, map[string]string{"etc/hostname": "outer\n", "deep/hostname": "inner\n", "etc/link": ">" + d + "/secret",
+		"midlink": ">" + d + "/etc"})
+	bind := func(src, dest, missing string) attach.Mount {
+		return attach.Mount{Type: attach.TypeBind, Source: src, Dest: dest, Missing: missing}
+	}
+	for _, c := range []struct {
+		name   string
+		mounts []attach.Mount
+		path   string
+		want   string
+		err    string
+	}{
+		{"deepest", []attach.Mount{bind(d+"/etc", "/etc", ""), bind(d+"/deep/hostname", "/etc/hostname", "")},
+			"/etc/hostname", "inner\n", ""},
+		{"skipped", []attach.Mount{bind(d+"/etc", "/etc", ""), bind(d+"/gone", "/etc/hostname", attach.MissingSkip)},
+			"/etc/hostname", "outer\n", ""},
+		{"tmpfs", []attach.Mount{bind(d+"/etc", "/etc", ""), {Type: attach.TypeTmpfs, Dest: "/etc/x"}},
+			"/etc/x/hostname", "", "lies in a tmpfs"},
+		{"none", []attach.Mount{bind(d+"/etc", "/etc", "")}, "/srv/hostname", "", "No mount puts"},
+		{"leaf link", []attach.Mount{bind(d+"/etc/link", "/etc/machine-id", "")}, "/etc/machine-id", "", "is a link, which the sandbox resolves"},
+		{"leaf link below", []attach.Mount{bind(d+"/etc", "/etc", "")}, "/etc/link", "", "is a link, which the sandbox resolves"},
+		{"middle link", []attach.Mount{bind(d+"/midlink", "/etc", "")}, "/etc/hostname", "", "is a link"},
+	} {
+		got, err := readInside(&attach.List{Mounts: c.mounts}, c.path)
+		if c.err == "" && (err != nil || string(got) != c.want) {
+			t.Errorf("%s: %q %v, want %q", c.name, got, err, c.want)
+		}
+		if c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)) {
+			t.Errorf("%s: %q %v, want an error with %q", c.name, got, err, c.err)
+		}
+	}
+}
+
+// The first line that isn't empty or a comment, a hostname by the rules of systemd; the machine id 32 lowercase hex
+// digits
+func TestIdentityIn(t *testing.T) {
+	d := t.TempDir()
+	list := func(file, data string) *attach.List {
+		writeFiles(t, d, map[string]string{file: data})
+		return &attach.List{Mounts: []attach.Mount{{Type: attach.TypeBind, Source: d + "/" + file, Dest: "/etc/" + file}}}
+	}
+	for i, c := range []struct{ data, want string }{
+		{"# a comment\n\n  box.example  \nnext\n", "box.example"},
+		{"bad name\n", ""},
+		{strings.Repeat("a", 65) + "\n", ""},
+		{"# only\n", ""},
+	} {
+		os.Remove(d + "/hostname")
+		got, err := hostnameIn(list("hostname", c.data))
+		if got != c.want || (c.want == "") != (err != nil) {
+			t.Errorf("%d: %q %v, want %q", i, got, err, c.want)
+		}
+	}
+	for i, c := range []struct{ data, want string }{
+		{"0123456789abcdef0123456789abcdef\n", "0123456789abcdef0123456789abcdef"},
+		{"0123456789ABCDEF0123456789ABCDEF\n", ""},
+		{"../../../../etc\n", ""},
+	} {
+		os.Remove(d + "/machine-id")
+		got, err := machineIDIn(list("machine-id", c.data))
+		if got != c.want || (c.want == "") != (err != nil) {
+			t.Errorf("%d: %q %v, want %q", i, got, err, c.want)
+		}
+	}
+}

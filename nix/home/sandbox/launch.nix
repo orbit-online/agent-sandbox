@@ -103,6 +103,7 @@ in
       appPid
       stateDir
       home
+      etc
       ;
     inherit (ids) sandbox;
     inherit (config.build) appArgs;
@@ -111,6 +112,7 @@ in
     unit = ids.appUnit;
     inherit (ids) journal sandboxJournal;
     homeDirs = lib.unique config.build.homeDirs;
+    shell = config.env.SHELL.value;
     # As the mount list: no missing is fail
     binds = lib.mapAttrsToList (
       _: b: { inherit (b) src; } // lib.optionalAttrs (b.missing != "fail") { inherit (b) missing; }

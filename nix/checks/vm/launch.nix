@@ -100,6 +100,29 @@
       assert app_caps == "0000000000000000", f"the app has capabilities {app_caps}"
       assert app_netns != as_alice("/run/current-system/sw/bin/readlink /proc/self/ns/net").strip(), "the app runs in the host's netns"
 
+  with subtest("identity: the hostname, machine id, passwd and group of the sandbox, the last two over the links of the FHS env"):
+      host_id = workstation.succeed("cat /etc/machine-id").strip()
+      own_id = in_sandbox("cat /etc/machine-id").strip()
+      assert own_id == workstation.succeed("cat ${stateDir}/etc/machine-id").strip() and own_id != host_id, (own_id, host_id)
+      assert in_sandbox("cat /proc/sys/kernel/hostname").strip() == "claude-desktop"
+      tops = top_mounts(in_sandbox)
+      for f in ["hostname", "hosts", "machine-id", "passwd", "group"]:
+          assert "ro" in tops[f"/etc/{f}"]["opts"], (f, tops.get(f"/etc/{f}"))
+      in_sandbox("test -f /etc/passwd -a ! -L /etc/passwd -a -f /etc/group -a ! -L /etc/group")
+      passwd = in_sandbox("cat /etc/passwd").splitlines()
+      assert passwd == [
+          "root:x:0:0::/root:/run/current-system/sw/bin/bash",
+          "alice:x:1000:100::/home/alice:/run/current-system/sw/bin/bash",
+          "nobody:x:65534:65534::/var/empty:/run/current-system/sw/bin/nologin",
+      ], passwd
+      group = in_sandbox("cat /etc/group").splitlines()
+      assert group[0] == "root:x:0:" and "users:x:100:" in group and group[-1] == "nogroup:x:65534:", group
+      assert in_sandbox("id -un").strip() == "alice" and in_sandbox("id -gn").strip() == "users"
+      workstation.fail(sandbox_cmd("id bob"))
+      # D-Bus through the proxy with a machine id other than the host's.
+      in_sandbox(f"{gdbus} call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop"
+                 " --method org.freedesktop.portal.Settings.ReadOne org.freedesktop.appearance color-scheme")
+
   with subtest("D-Bus through our proxy reaches the portal's notifications and OpenURI and the tray's calls, nothing else"):
       def bus_call(dest, path, method, *args):
           q = " ".join(shlex.quote(a) for a in args)
@@ -188,7 +211,7 @@
       # The sandbox reads the namespace of the host side through the ACL of the user journal file.
       assert "member=getClipboardContents" in in_sandbox("journalctl --namespace=claude-desktop --no-pager -o cat -t dbus-proxy -p warning")
       out = sorted(in_sandbox("ls /var/log/journal").split())
-      assert len(out) == 2 and out[1] == out[0] + ".claude-desktop", out
+      assert out == [own_id, own_id + ".claude-desktop"], out
       cgroup = workstation.succeed(
           "journalctl --namespace=claude-desktop_sandbox --no-pager -o cat --output-fields=_SYSTEMD_CGROUP -t probe-in -n 1").strip()
       assert cgroup.endswith("/claude-desktop-app.service/sandbox/app"), cgroup
@@ -939,7 +962,7 @@
       workstation.succeed("grep -qw host-only.test /etc/hosts")
       hosts = in_sandbox("cat /etc/hosts")
       assert "host-only.test" not in hosts, hosts
-      assert {"127.0.0.1 localhost", "127.0.0.2 workstation"} <= set(hosts.splitlines()), hosts
+      assert set(hosts.splitlines()) == {"127.0.0.1 localhost", "::1 localhost", "127.0.0.2 claude-desktop"}, hosts
 
   with subtest("A file from the store, with what it references"):
       for d in ["/etc", "/home/alice/.config"]:
@@ -948,16 +971,17 @@
   with subtest("A host GC leaves the sandbox's store paths and /etc alone"):
       root = "/run/user/1000/agent-sandbox/claude-desktop-store-roots"
       workstation.succeed(f"nix-store -q --roots $(readlink -e {root}) | grep -q '^{root} '")
-      # hosts and resolv.conf are links in the rootfs of the FHS env, so the nixpak binds of the host files go unused.
+      # hosts is a mount and resolv.conf a link in the rootfs of the FHS env, so the nixpak binds of the host files go
+      # unused.
       for f in ["hosts", "resolv.conf"]:
           assert not in_sandbox(f"readlink -f /etc/{f}").startswith("/.host-etc/"), f
-      # By the root of each mount: of the /etc of the host, only what activation writes.
+      # By the root of each mount: nothing of the /etc of the host.
       mounts = {f[4]: f[3] for f in map(str.split, in_sandbox("cat /proc/self/mountinfo").splitlines())}
       from_host = {
           m for m, r in mounts.items()
           if m.startswith("/.host-etc/") and r.startswith("/etc/") and m not in ["/.host-etc/hosts", "/.host-etc/resolv.conf"]
       }
-      assert from_host == {f"/.host-etc/{e}" for e in ["passwd", "group", "machine-id"]}, from_host
+      assert not from_host, from_host
       in_sandbox("test -s /etc/ssl/certs/ca-certificates.crt")
 
   with subtest("nettest.sh"):
@@ -1082,4 +1106,10 @@
       assert status == 0 and "version" in out, f"Properties.GetAll without notifications: {status} {out}"
       status, out = offline_portal("org.freedesktop.portal.Settings.ReadOne", "org.freedesktop.appearance", "color-scheme")
       assert status == 0, f"Settings.ReadOne without the features: {status} {out}"
+
+  with subtest("audio from a sandbox with a machine id of its own: the PulseAudio server of PipeWire takes its stream"):
+      assert workstation.succeed(offline_cmd("cat /etc/machine-id")) != workstation.succeed("cat /etc/machine-id")
+      as_alice("${pkgs.pulseaudio}/bin/pactl load-module module-null-sink sink_name=probe")
+      out = workstation.succeed(offline_cmd("/etc/agent-sandbox-test/audio --device=probe"))
+      assert "Server Name: PulseAudio (on PipeWire" in out, out
 ''

@@ -1,15 +1,17 @@
 /*
  * Step 4, the host side around the sandbox (README.md, L8 and L10): what
  * ends with the sandbox, and what the host-side launcher does with files
- * in the sandbox's home and store.
+ * in the sandbox's home and store and with the sources of the mounts it
+ * reads the identity of the sandbox from.
  *
  * Lifetimes are abstract: each helper is alive or not, with the kernel's
  * and systemd's rules for ending them. Host helpers react with weak
  * fairness, so "eventually" claims hold on lasso traces.
  *
  * Files are abstract too: a path the launcher touches in the sandbox's
- * home or store (stateDir/home and stateDir/nix, bound rw) can be a link
- * the sandbox planted, to any host file the user can read or write.
+ * home or store (stateDir/home and stateDir/nix, bound rw), or a mount
+ * source a config puts there, can be a link the sandbox planted, to any
+ * host file the user can read or write.
  */
 module launch_host
 
@@ -274,8 +276,10 @@ one sig
   ResolvConf, // .config/resolv.conf, touched at launch
   Keyfile,    // .config/glib-2.0/settings/keyfile, which the theme watcher
               // writes while the sandbox runs
-  StoreDir    // stateDir/nix/store: Nix imports into it at launch, and
+  StoreDir,   // stateDir/nix/store: Nix imports into it at launch, and
               // nixpak binds it on its own at /nix/store
+  IdentitySrc // the source of a mount at /etc/hostname or /etc/machine-id,
+              // where a config puts it in a directory the sandbox writes
   extends Path {}
 // A host file the user can read and write: ~/.claude/.credentials.json,
 // ~/.claude.json, another launcher's state
@@ -290,11 +294,14 @@ one sig
   Confined,
   // launcher store.go:24-26: a store dir that's a link stops the launch, before
   // nixpak's bind would follow it on the host
-  StoreLinkRefused
+  StoreLinkRefused,
+  // launcher identity.go readInside: internal/nofollow on the source, a
+  // link before the last name fails and one at the last name isn't read
+  NoLinkRead
   extends Guard {}
 // Where the launcher is
 abstract sig Stage {}
-one sig BeforeDirs, BeforeMerge, BeforeStore, Done, Refused extends Stage {}
+one sig BeforeDirs, BeforeMerge, BeforeStore, BeforeIdentity, Done, Refused extends Stage {}
 one sig Cur { var at: one Stage }
 
 pred filesKeep { Leaked' = Leaked and Clobbered' = Clobbered }
@@ -344,11 +351,21 @@ pred store[g: set Guard] {
   (StoreLinkRefused in g and some StoreDir.(Links.link)) implies {
     Cur.at' = Refused and filesKeep
   } else {
-    Cur.at' = Done
+    Cur.at' = BeforeIdentity
     Clobbered' = Clobbered + StoreDir.(Links.link)
     Leaked' = Leaked + StoreDir.(Links.link)
   }
   Links.link' = Links.link
+}
+
+// The launcher's bwrap reads /etc/hostname and /etc/machine-id from the
+// sources of their mounts and puts what it reads into the sandbox, as its
+// hostname and the name of its journal folder (identity.go identityArgs).
+// Reading the source as written, it would follow a link there
+pred readIdentity[g: set Guard] {
+  Cur.at = BeforeIdentity and Cur.at' = Done
+  Leaked' = Leaked + (NoLinkRead in g implies none else IdentitySrc.(Links.link))
+  Clobbered' = Clobbered and Links.link' = Links.link
 }
 
 // The theme watcher's gsettings, at any time: before the fix it read the
@@ -367,14 +384,14 @@ pred theme[g: set Guard] {
 
 pred launchFiles[g: set Guard] {
   no Links.link and no Leaked + Clobbered and Cur.at = BeforeDirs
-  always (plant or writeDirs[g] or merge[g] or store[g] or theme[g]
+  always (plant or writeDirs[g] or merge[g] or store[g] or readIdentity[g] or theme[g]
     or (Links.link' = Links.link and Cur.at' = Cur.at and filesKeep))
 }
 
 // L10: no host-side step reads a host file into the sandbox, or writes
 // one, through a path the sandbox can write. Holds.
 pred l10 { always no Leaked + Clobbered }
-assert L10 { launchFiles[Confined + StoreLinkRefused] implies l10 }
+assert L10 { launchFiles[Confined + StoreLinkRefused + NoLinkRead] implies l10 }
 check L10 for 3 but 1..8 steps expect 0
 
 // L10, revert: the launcher as it was, confirmed against its bash and
@@ -391,10 +408,16 @@ check L10revert for 3 but 1..8 steps expect 1
 // L10, revert: confined alone, Nix writes nothing of the host's, but
 // nixpak's bind of a store dir that's a link still gives the sandbox the
 // host directory it names.
-assert L10storeRevert { launchFiles[Confined] implies l10 }
+assert L10storeRevert { launchFiles[Confined + NoLinkRead] implies l10 }
 check L10storeRevert for 3 but 1..8 steps expect 1
+
+// L10, revert: a read that followed a link at the source of
+// /etc/hostname or /etc/machine-id would put what the host file holds
+// into the hostname or the journal folder name of the sandbox.
+assert L10readRevert { launchFiles[Confined + StoreLinkRefused] implies l10 }
+check L10readRevert for 3 but 1..8 steps expect 1
 
 // Vacuity: links planted, launch done.
 run filesRun {
-  launchFiles[Confined + StoreLinkRefused] and eventually (Cur.at = Done and some Links.link)
+  launchFiles[Confined + StoreLinkRefused + NoLinkRead] and eventually (Cur.at = Done and some IdentitySrc.(Links.link))
 } for 3 but 1..8 steps expect 1

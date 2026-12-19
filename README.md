@@ -57,6 +57,22 @@ permissions.mounts."/sys/devices/system/cpu" = { };
 The launch mounts the cgroup of the sandbox at `/sys/fs/cgroup` on top of either. With `gpu` on, such a `/sys` takes
 `/sys/dev/char` and `/sys/devices/pci0000:00` too, the parts nixpak binds for the GPU drivers.
 
+The identity the sandbox shows is five more entries, in `/etc`: `hostname` holds the name of the sandbox,
+`claude-desktop[-<name>]`, and `hosts` names it; `machine-id` is an id the launcher makes once and keeps in the state
+dir; `passwd` and `group`, which the launcher writes before every launch, hold root, your account (its name, uid,
+primary group and home as on the host), nobody and your groups. Give one another source to change it, for example
+every account of the host:
+
+```nix
+permissions.mounts."/etc/passwd".src = "/etc/passwd";
+permissions.mounts."/etc/group".src = "/etc/group";
+```
+
+The launcher reads `/etc/hostname` and `/etc/machine-id` from the sources their mounts give them, following no link,
+so an override counts: it sets the hostname of the sandbox to the first line of the one, and names the journal folder
+of the sandbox after the other. Without a hostname it can read the sandbox keeps the hostname of the host, and without
+a machine id its `journalctl` finds no journal.
+
 Features bundle such entries behind a switch, `features.<name>.enable`, with a `description` and a `note` that the
 Permissions window and the environment doc show while it is on:
 
@@ -372,8 +388,9 @@ whole; allow it once to see each request before it's sent, or for a time to let 
 
 Everything the sandbox keeps lives in
 `~/.local/share/agent-sandbox/claude-desktop` on the host (a named launcher in
-`claude-desktop-<name>` beside it): `home/` (the sandbox's `$HOME`) and `nix/`
-(its store, at `/nix`). Claude Code's temp dir with the session scratchpads,
+`claude-desktop-<name>` beside it): `home/` (the sandbox's `$HOME`), `nix/`
+(its store, at `/nix`) and `etc/` (the machine id, `passwd` and `group` of the
+sandbox). Claude Code's temp dir with the session scratchpads,
 `/tmp/claude-<uid>`, is bound from `/tmp/agent-sandbox-<user>-claude-desktop[-<name>]`
 in the `/tmp` of the host: it survives restarts of the sandbox, not of the host.
 The rest of `/tmp` is a tmpfs, as are `/etc`, `/run` and `/var`: what the

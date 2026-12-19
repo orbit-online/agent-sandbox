@@ -24,6 +24,12 @@
       assert work_bus == "1" and work_pid != app_pid, f"work is pid {work_pid}, the default {app_pid}: {work_bus}"
 
       assert in_work("readlink /proc/self/ns/net").strip() == work_netns
+      assert in_work("cat /proc/sys/kernel/hostname").strip() == "claude-desktop-work"
+      ids = {f("cat /etc/machine-id") for f in [in_sandbox, in_work]}
+      assert len(ids) == 2 and workstation.succeed("cat /etc/machine-id") not in ids, ids
+      # The accounts of the host, by its config.
+      in_work("id bob")
+      workstation.fail(sandbox_cmd("id bob"))
       # Its /sys is the host's, with the network devices of the host.
       assert top_mounts(in_work)["/sys"]["type"] == "sysfs"
       assert sorted(in_work("ls /sys/class/net").split()) == sorted(workstation.succeed("ls /sys/class/net").split())
@@ -393,7 +399,7 @@
       again = {g["capability"]: g["id"] for g in state["grants"] if g["lease"] == "standing"}
       assert sorted(again) == ["echo", "port", "test"] and len(state["grants"]) == 3, f"grants after a restart: {state}"
       assert not set(again.values()) & set(standing.values()), f"the same ids after a restart: {again}"
-      assert state["overview"]["network"] and any(b["path"] == "/home/alice" for b in state["overview"]["binds"]), state["overview"]
+      assert state["overview"]["network"] and any(b["path"] == "/home/alice" for b in state["overview"]["mounts"]), state["overview"]
       out = in_work(f"sh -c {shlex.quote('echo ping | timeout 10 ' + connect)}")
       assert out.strip() == "ping", f"the standing grant back after a restart: {out!r}"
       workstation.succeed(curl(work4, 8081))

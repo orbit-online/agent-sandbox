@@ -51,6 +51,8 @@ func newWorld(t *testing.T) *world {
 		Slice:          "app-test.slice",
 		StateDir:       filepath.Join(dir, "state"),
 		Home:           filepath.Join(dir, "state/home"),
+		Etc:            filepath.Join(dir, "state/etc"),
+		Shell:          "/bin/sh",
 		HomeDirs:       []string{filepath.Join(dir, "state/home")},
 		StoreRoots:     "/nix/store/roots",
 		StoreRootsLink: "store-roots",
