@@ -65,7 +65,7 @@ in
             call = mkOption {
               type = types.listOf types.str;
               default = [ ];
-              description = "Calls the app may make, each `[METHOD][@PATH]`: METHOD `*`, `IFACE.*` or `IFACE.MEMBER`, PATH an object path, ending in `/*` for its subtree too.";
+              description = "Calls the app may make, each `[METHOD][@PATH]`: METHOD `*`, `IFACE.*` or `IFACE.MEMBER`, PATH an object path, ending in `/*` for its subtree too. No rule filters what comes back: the replies to these calls, and the signals and calls a peer sends to the app directly (the `Response` of a portal request, say). A rule gives the app all that the method hands out.";
             };
             broadcast = mkOption {
               type = types.listOf types.str;
