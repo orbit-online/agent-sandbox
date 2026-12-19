@@ -15,16 +15,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// What a sandbox name, <app>[-<launcher>], may be (the module's assertions: at most 47 characters, sandboxNameMax in
-// nix/home/sandbox/lib.nix), so it makes a pin name
+// The module caps names at 47 characters too
 var SandboxName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,46}$`)
 
-// SandboxNameRule says what SandboxName takes, for refusals
 const SandboxNameRule = "[a-z][a-z0-9-]*, at most 47 characters"
 
-// Human refuses callers outside group users: the setuid and setgid wrappers (netns-netkit, sandbox-hooks) take the
-// group of the file, so the group can't limit who runs them. Whoever runs netns-netkit gives their own namespaces a
-// network outside the host firewall
+// Human refuses callers outside group users: the setgid wrappers take the group of the file, so the group can't limit
+// who runs them. Whoever runs netns-netkit gives their own namespaces a network outside the host firewall
 func Human() error {
 	g, err := user.LookupGroup("users")
 	if err != nil {

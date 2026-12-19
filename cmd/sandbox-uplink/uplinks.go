@@ -11,13 +11,11 @@ import (
 	"strings"
 )
 
-// What an uplink name may hold: kernel and udev names do, and it goes into the einat TOML unescaped
+// Kernel and udev names fit, and a name goes into the einat TOML unescaped
 var ifName = regexp.MustCompile(`^[A-Za-z0-9_.@-]{1,15}$`)
 
-// uplinks returns names when given, or else the physical NICs under sysNet (/sys/class/net) that carry Ethernet
-// frames (type 1, ARPHRD_ETHER: Ethernet and Wi-Fi), whose header the programs parse, each as the master it is
-// enslaved to (a bridge or bond, which carries its traffic), past those with a name ifName refuses. Sorted. None is no
-// error: einat idles until udev restarts it for a NIC
+// Type 1 is ARPHRD_ETHER, whose header the programs parse. A NIC counts as the bridge or bond it is enslaved to, which
+// carries its traffic. None is no error: einat idles until udev restarts it for a NIC
 func uplinks(sysNet string, names []string) ([]string, error) {
 	for _, n := range names {
 		if !ifName.MatchString(n) {
@@ -60,10 +58,10 @@ func uplinks(sysNet string, names []string) ([]string, error) {
 	return slices.Compact(names), nil
 }
 
-// einatConfig is the einat config for the uplinks: NAT44 and NAT66 of the sandbox blocks alone (snat_internals), on
-// ports above the ephemeral range of the kernel (32768-60999) and below 64xxx listeners. Link-local and ULA addresses on
-// an uplink are never external: neither routes off the link or site. Hairpinning stays off (the einat default).
-// Cilium NATs over 32768-65535, so it may rewrite a port einat chose when the two collide, which is rare
+// The ports lie above the ephemeral range of the kernel (32768-60999) and below 64xxx listeners. Cilium NATs over
+// 32768-65535, so it may rewrite a port einat chose when the two collide, which is rare.
+// Link-local and ULA addresses on an uplink are never external: neither routes off the link or site. Hairpinning
+// stays off, the einat default
 func einatConfig(uplinks []string, v4, v6 netip.Prefix) string {
 	var b strings.Builder
 	b.WriteString("# Written by sandbox-uplink einat-config\n[defaults]\n" +

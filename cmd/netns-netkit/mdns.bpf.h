@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT OR GPL-2.0-only
-// The mDNS code of `peer` (netkit.bpf.c), which includes it after its maps and helpers
+// Part of netkit.bpf.c, which includes it after the maps and helpers it uses
 #pragma once
 
-// The labels and questions peer walks in an mDNS query, all questions together: a query with more isn't copied out
+// Labels and questions walked in a query, all questions together: a query with more isn't copied out
 #define MDNS_STEPS 128
 
-// Whether p goes to the mDNS group, 224.0.0.251 or ff02::fb, port 5353
 static __always_inline int to_mdns(const struct pkt *p)
 {
 	if (p->proto != IPPROTO_UDP || !p->ports || p->dport != MDNS_PORT)
@@ -21,26 +20,19 @@ struct dnshdr {
 	__be16 qd, an, ns, ar;
 };
 
-// Copies an mDNS query of the sandbox out of the einat uplink with the default route of its family, as the uplink sends
-// one: from the uplink address and port 5353, which einat leaves alone (an external source, a port outside its range),
-// so responders answer to the group (RFC 6762 section 6); from another port it is a legacy unicast query, whose answer
-// goes to the port alone. Not a response, nor a probe (an authority section, section 8.2): the sandbox claims no name
-// on the LAN. Nor with an additional section, which RFC 6762 gives a query no use for: Apple's mDNSResponder reads an
-// EDNS0 Owner option there as the host of that MAC being back from sleep, and a sleep proxy then drops the records it
-// answers with for it (mDNS.c, ProcessQuery and ClearProxyRecords). Known-answer records may come along, and only keep
-// responders from repeating them (section 7.1); avahi and mDNSResponder hold an answer back from the address that
-// knows it, which the host and every sandbox share here, so one sandbox can keep an answer from the others. The
-// questions lose the unicast-response bit (QU, section 5.4), so the answer comes by multicast, which pre copies in. At
-// most MDNS_RATE a second, MDNS_BURST at once. Only a single datagram that ends where its IP header says: a GSO packet
-// (UDP_SEGMENT) would leave as several, the first a query and the rest anything, a response too. Packet data is read
-// through helpers: a variable offset into it is pointer arithmetic the verifier refuses without CAP_PERFMON. Rewrites
-// the packet, which peer drops after
+// The copy leaves as a query of the uplink would: from its address and port 5353, which einat leaves alone, so
+// responders answer to the group (RFC 6762 section 6). From another port it would be a legacy unicast query, answered
+// to that port alone.
+// Known limit: avahi and mDNSResponder hold an answer back from an address that lists it as a known answer (section
+// 7.1), and the host and every sandbox share that address, so one sandbox can keep an answer from the others.
 static __always_inline void query_out(struct __sk_buff *skb, const struct pkt *p)
 {
 	__u32 fam = p->family == AF_INET6;
 	struct gateway *gw = default_gw(fam);
 	if (!gw || zero(&gw->src))
 		return;
+	// One datagram that ends where its IP header says: a GSO packet (UDP_SEGMENT) would leave as several, and only the
+	// first is checked
 	if (skb->gso_size || skb->gso_segs > 1)
 		return;
 	// parse found the ports right after a fixed IP header
@@ -54,7 +46,9 @@ static __always_inline void query_out(struct __sk_buff *skb, const struct pkt *p
 	struct dnshdr h;
 	if (bpf_skb_load_bytes(skb, off, &h, sizeof(h)))
 		return;
-	// QR 0 and opcode 0: a standard query, with questions and neither an authority nor an additional section
+	// A standard query: no response, and no probe (an authority section, section 8.2), as the sandbox claims no name
+	// on the LAN. No additional section either: mDNSResponder reads an EDNS0 Owner option there as the host of that MAC
+	// back from sleep, and a sleep proxy then drops the records it holds for it (mDNS.c, ClearProxyRecords)
 	if (h.flags[0] & 0xf8 || h.ns || h.ar || !h.qd)
 		return;
 	off += sizeof(h);
@@ -74,6 +68,7 @@ static __always_inline void query_out(struct __sk_buff *skb, const struct pkt *p
 		__be16 cls, qm;
 		if (bpf_skb_load_bytes(skb, off + 2, &cls, 2))
 			return;
+		// The QU bit cleared (section 5.4), so the answer comes by multicast, which pre copies in
 		qm = cls & bpf_htons(0x7fff);
 		if (qm != cls &&
 		    (bpf_l4_csum_replace(skb, csum, cls, qm, BPF_F_MARK_MANGLED_0 | 2) ||

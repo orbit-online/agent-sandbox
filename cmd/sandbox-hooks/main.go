@@ -58,10 +58,9 @@ func main() {
 	}
 }
 
-// The check of the caller's group; tests run outside group users
+// Tests run outside group users
 var human = caller.Human
 
-// run checks what the caller names, then runs the hooks of the phase from config, which owner must own
 func run(opts docopt.Opts, config string, owner uint32) error {
 	name, _ := opts.String("--name")
 	if !caller.SandboxName.MatchString(name) {

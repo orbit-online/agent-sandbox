@@ -40,8 +40,7 @@ func TestUplinks(t *testing.T) {
 		"docker0": {"1", false},
 		"sbx-1":   {"1", false},
 		"wg0":     {"65534", false},
-		// A name the einat config can't hold: skipped, the others still taken
-		`en"p4`: {"1", true},
+		`en"p4`:   {"1", true},
 	})
 	got, err := uplinks(sys, nil)
 	if err != nil {
@@ -50,11 +49,9 @@ func TestUplinks(t *testing.T) {
 	if want := []string{"enp3s0", "wlp2s0"}; !slices.Equal(got, want) {
 		t.Errorf("uplinks = %v, want %v", got, want)
 	}
-	// Named ones replace the search, whatever sysfs says
 	if got, _ := uplinks(sys, []string{"wg0", "eth1", "eth1"}); !slices.Equal(got, []string{"eth1", "wg0"}) {
 		t.Errorf("named uplinks = %v", got)
 	}
-	// None: no error, einat idles
 	if got, err := uplinks(fakeSysNet(t, nil), nil); err != nil || len(got) != 0 {
 		t.Errorf("no physical NIC: %v, %v", got, err)
 	}
@@ -65,7 +62,6 @@ func TestUplinks(t *testing.T) {
 	}
 }
 
-// A NIC enslaved to a bridge (or a bond in a bridge) is the bridge, its master
 func TestUplinksMaster(t *testing.T) {
 	sys := fakeSysNet(t, map[string]struct {
 		typ      string

@@ -117,7 +117,6 @@ func run(opts docopt.Opts) error {
 	defer reg.Close()
 	primary := primaryName(uplink.PrimaryPrefix, uid, name)
 	if opts["down"] == true {
-		// Gone with the sandbox netns already, unless the sandbox still runs
 		if err := delPrimary(primary); err != nil {
 			return err
 		}
@@ -136,8 +135,7 @@ func up(reg *ebpf.Map, uid, pid int, name, primary, dir string, mdns bool) (err 
 		return err
 	}
 	defer unix.Close(netnsFd)
-	// What a sandbox of this launcher that ended without down left: its primary too while the kernel still tears its
-	// netns down. Of the caller, by the uid in the name
+	// The primary can outlive the netns while the kernel tears it down. It belongs to the caller, by the uid in its name
 	if err := delPrimary(primary); err != nil {
 		return err
 	}
@@ -195,8 +193,7 @@ func up(reg *ebpf.Map, uid, pid int, name, primary, dir string, mdns bool) (err 
 	return nil
 }
 
-// lock takes an exclusive flock on lock-<uid> in pinDir, a dir of uid it creates on first use (bpffs holds no files),
-// until the returned func runs
+// A dir, as bpffs holds no files
 func lock(pinDir string, uid int) (func(), error) {
 	dir := filepath.Join(pinDir, "lock-"+strconv.Itoa(uid))
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
@@ -218,9 +215,8 @@ func lock(pinDir string, uid int) (func(), error) {
 	return func() { unix.Close(fd) }, nil
 }
 
-// sandboxCount counts the sandboxes of uid: its dirs in pinDir (uplink.SandboxDir), which sandbox-uplink removes once
-// their primary is gone, and among devices its primaries without one (an up killed before it pinned), which
-// sandbox-uplink deletes after a while
+// sandboxCount also counts the primaries of uid without a dir (an up killed before it pinned), which sandbox-uplink
+// deletes after a while
 func sandboxCount(pinDir string, uid int, devices []string) (int, error) {
 	entries, err := os.ReadDir(pinDir)
 	if err != nil {
@@ -242,7 +238,6 @@ func sandboxCount(pinDir string, uid int, devices []string) (int, error) {
 	return len(primaries), nil
 }
 
-// delPrimary deletes the primary of that name, and with it the peer, when it's there
 func delPrimary(name string) error {
 	l, err := netlink.LinkByName(name)
 	var nf netlink.LinkNotFoundError
@@ -258,7 +253,6 @@ func delPrimary(name string) error {
 	return nil
 }
 
-// addresses picks the addresses of the sandbox, past those of the host and the other sandboxes
 func addresses(reg *ebpf.Map, uid int, name string) (netip.Addr, netip.Addr, error) {
 	v6Block, err := uplink.ULABlock()
 	if err != nil {

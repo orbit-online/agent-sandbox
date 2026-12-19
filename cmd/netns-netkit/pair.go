@@ -10,9 +10,8 @@ import (
 	"github.com/vishvananda/netlink/nl"
 )
 
-// addPair creates the netkit pair of a sandbox: the primary in the host netns, the peer eth0 straight in the sandbox
-// netns. L3, and both ends drop while no program is attached (NETKIT_POLICY_BLACKHOLE is NETKIT_DROP in the kernel).
-// The primary keeps skb->mark and priority for its program, which reads the mark of mDNS copies and clears both
+// Both ends drop while no program is attached (NETKIT_POLICY_BLACKHOLE is NETKIT_DROP in the kernel). The primary
+// scrubs nothing: its program reads the mark of mDNS copies and clears mark and priority itself
 func addPair(primary string, netnsFd int) (netlink.Link, error) {
 	nk := &netlink.Netkit{
 		LinkAttrs:  netlink.LinkAttrs{Name: primary},
@@ -38,9 +37,8 @@ func addPair(primary string, netnsFd int) (netlink.Link, error) {
 	return link, nil
 }
 
-// routePair readies the host end: routes to the sandbox addresses, which the host needs to reach a forwarded port and
-// to take its replies past rp_filter, and forwarding on the primary alone, without which bpf_fib_lookup refuses
-// (FWD_DISABLED). sandbox-uplink puts forwarding back when a change of all.forwarding resets it
+// The host needs the routes to reach a granted port and to take the replies past rp_filter. Forwarding goes on for the
+// primary alone
 func routePair(link netlink.Link, addrs ...netip.Addr) error {
 	// Up first: IPv4 refuses a route through a device that's down
 	if err := netlink.LinkSetUp(link); err != nil {
@@ -61,8 +59,7 @@ func prefixNet(p netip.Prefix) *net.IPNet {
 	return &net.IPNet{IP: p.Addr().AsSlice(), Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen())}
 }
 
-// hostAddrs are the addresses on the devices of the host and those it has a host route to (a primary that an up
-// killed before it pinned keeps its routes until sandbox-uplink deletes it), which no sandbox may take
+// With host routes: a primary that an up killed before it pinned keeps its routes until sandbox-uplink deletes it
 func hostAddrs() (map[netip.Addr]bool, error) {
 	addrs, err := netlink.AddrList(nil, netlink.FAMILY_ALL)
 	if err != nil {
@@ -84,7 +81,6 @@ func hostAddrs() (map[netip.Addr]bool, error) {
 	return m, nil
 }
 
-// hostRoutes are the destinations of the routes to a single address, /32 or /128
 func hostRoutes(routes []netlink.Route) []netip.Addr {
 	var as []netip.Addr
 	for _, r := range routes {

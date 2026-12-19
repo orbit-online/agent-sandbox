@@ -16,18 +16,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// A hook gets this long before it is killed
 var hookTimeout = 30 * time.Second
 
-// errHooks: a hook failed, the others ran. main exits with 3 for it, so the launcher starts the sandbox anyway and
-// says so
+// main exits 3 for it, so the launcher starts the sandbox anyway and says so
 var errHooks = errors.New("A hook failed")
 
-// runHooks runs each hook of phase in order, on one locked thread whose credentials each child copies: the wrapper's
-// group as real, effective and saved gid (bash without -p drops an effective gid other than the real one), and per
-// hook its capabilities alone as inheritable and ambient, so that is all it holds after the exec. Every hook runs; a
-// failed one is logged, reported on stdout for the launcher's splash (hookout.Report, a blank line between two) and
-// makes errHooks
+// Each child copies the credentials of this locked thread: the group of the wrapper as real, effective and saved gid
+// (bash without -p drops an effective gid other than the real one), and per hook its capabilities alone as inheritable
+// and ambient, so that is all it holds after the exec
 func runHooks(list []hook, phase string, uid int, name string, files []*os.File) error {
 	runtime.LockOSThread()
 	// Never unlocked: the thread's credentials stay changed, so it goes when the goroutine ends
@@ -52,11 +48,9 @@ func runHooks(list []hook, phase string, uid int, name string, files []*os.File)
 	return nil
 }
 
-// What a process the hook left running may still write after it exited before its output is closed: it no longer
-// reaches the journal, and its next write gets EPIPE
+// Past it, a process the hook left running writes to a closed pipe (EPIPE), and nothing reaches the journal
 var hookOutputDelay = time.Second
 
-// runHook runs h with its output through out
 func runHook(h hook, phase string, uid int, name string, files []*os.File, out *hookout.Tail) error {
 	if err := capsFor(h.caps); err != nil {
 		return err
@@ -85,8 +79,8 @@ func runHook(h hook, phase string, uid int, name string, files []*os.File, out *
 	return err
 }
 
-// capsFor makes caps the inheritable set of the thread and clears its ambient set; the child raises them as ambient.
-// A capability the thread doesn't hold is an error: the wrapper holds the union of the hooks' (the NixOS module)
+// The child raises the inheritable set as ambient. The wrapper holds the union of what the hooks declare, so a
+// capability it doesn't hold is an error
 func capsFor(caps []uintptr) error {
 	if err := unix.Prctl(unix.PR_CAP_AMBIENT, unix.PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0); err != nil {
 		return fmt.Errorf("Clear the ambient capabilities: %w", err)

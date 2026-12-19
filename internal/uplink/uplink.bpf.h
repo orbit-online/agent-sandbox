@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT OR GPL-2.0-only
-// What the programs of cmd/netns-netkit/netkit.bpf.c and cmd/sandbox-uplink/uplink.bpf.c share
+// Shared by the programs of netns-netkit and sandbox-uplink. Both load with CAP_BPF and CAP_NET_ADMIN alone, and without
+// CAP_PERFMON the verifier refuses pointer arithmetic with a variable offset into packet data: each header length is
+// handled apart, or the data is read through helpers.
 #pragma once
 
 #define MDNS_PORT 5353
-// The mark of the mDNS responses pre copies to the primaries, whose `primary` program passes them
+// Set by pre on the mDNS responses it copies to the primaries, for the `primary` program
 #define MDNS_MARK 0x5a6d0002
 
-// An address in network order, IPv4 mapped into ::ffff:0:0/96 (netip.Addr.As16)
+// In network order, IPv4 mapped into ::ffff:0:0/96, as netip.Addr.As16 has it
 struct addr {
 	union {
 		__u8 b[16];
@@ -14,9 +16,7 @@ struct addr {
 	};
 };
 
-// A value of the gateways map (internal/uplink.Gateway), which sandbox-uplink keeps per family (0 IPv4, 1 IPv6): the
-// einat uplink with the default route and its gateway. Ifindex 0: none. src and mac are what mDNS queries leave the
-// uplink with: the first IPv4 address of the uplink or its IPv6 link-local one (zero: none), and the MAC
+// Mirrors uplink.Gateway
 struct gateway {
 	__u32 ifindex;
 	struct addr gw, src;

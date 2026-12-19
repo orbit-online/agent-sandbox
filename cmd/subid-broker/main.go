@@ -76,7 +76,6 @@ func main() {
 	}
 }
 
-// Parses newuidmap's arguments into the map file's lines
 func parseMap(args []string) (int, string, error) {
 	if len(args) < 4 || (len(args)-1)%3 != 0 {
 		return 0, "", fmt.Errorf("Usage: <pid> <inner> <outer> <count> [<inner> <outer> <count>]...")
@@ -178,7 +177,7 @@ func serve(socket string, pid int) error {
 	}
 }
 
-// Returns once the pidfd's process has exited: the pidfd turns readable then
+// A pidfd turns readable once its process has exited
 func waitExit(pidfd int) {
 	fds := []unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}
 	for {
@@ -253,9 +252,7 @@ func handle(conn *net.UnixConn) error {
 	return nil
 }
 
-// Checks that the client may have the target's map written: both belong to uid, the client is in a user namespace
-// other than the broker's, and the target's is below the client's. Returns the target's parent user namespace, its
-// /proc directory and its pid
+// Returns the parent user namespace of the target, its /proc directory and its pid
 func authorize(clientPidfd, uid, targetPidfd int) (*os.File, *os.File, int, error) {
 	clientNs, _, err := openUserns(clientPidfd, uid)
 	if err != nil {
@@ -294,8 +291,7 @@ func authorize(clientPidfd, uid, targetPidfd int) (*os.File, *os.File, int, erro
 	return parentF, dirF, pid, nil
 }
 
-// Writes stdin to the uid_map or gid_map of the process whose /proc directory is fd 4, in the single write the
-// kernel accepts
+// fd 4 is the /proc directory of the target. The kernel takes a map in a single write
 func writeMap(kind string) error {
 	idMap, err := io.ReadAll(os.Stdin)
 	if err != nil {
@@ -312,7 +308,6 @@ func writeMap(kind string) error {
 	return nil
 }
 
-// Opens the user namespace of the process behind pidfd after checking it belongs to uid
 func openUserns(pidfd, uid int) (int, int, error) {
 	pid, err := proc.PidOf(pidfd)
 	if err != nil {

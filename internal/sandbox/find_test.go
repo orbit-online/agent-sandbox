@@ -11,8 +11,7 @@ import (
 	"time"
 )
 
-// tree starts sh as the init of a pid namespace of its own (the sandbox's), running script, and returns its pid as we
-// see it once script wrote its ready file
+// The init of a pid namespace of its own, as the one of the sandbox
 func tree(t *testing.T, script string) int {
 	t.Helper()
 	dir := t.TempDir()
@@ -39,7 +38,6 @@ func tree(t *testing.T, script string) int {
 	return 0
 }
 
-// The app is the process at the app's pid one pid namespace below the sandbox's init, not one further down
 func TestAppPid(t *testing.T) {
 	// A pid namespace below the init, its first process at pid 1, and one more below that, at pid 1 too
 	init := tree(t, "unshare --pid --fork sh -c 'unshare --pid --fork sleep 100 & sleep 100' & sleep 0.5")
@@ -57,7 +55,6 @@ func TestAppPid(t *testing.T) {
 	}
 }
 
-// Two pid namespaces next to each other below the init each have a pid 1: which is the app isn't known
 func TestAppPidAmbiguous(t *testing.T) {
 	init := tree(t, "unshare --pid --fork sleep 100 & unshare --pid --fork sleep 100 & sleep 0.5")
 	if _, err := AppPid(init, 1); !errors.Is(err, ErrAmbiguous) {

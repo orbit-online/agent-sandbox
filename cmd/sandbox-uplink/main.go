@@ -43,7 +43,7 @@ to the sandboxes (netns-netkit) the uplinks with all three programs attached,
 and removes what sandboxes that are gone left.
 `
 
-// Set by the package to the compiled uplink.bpf.c
+// The path of the compiled uplink.bpf.c, set by the Nix package with -X
 var object string
 
 const sysNet = "/sys/class/net"

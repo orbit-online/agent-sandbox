@@ -17,9 +17,8 @@ import (
 	"github.com/cilium/ebpf/link"
 )
 
-// The programs on each uplink: pre at the head of tcx ingress, ahead of einat and everything else; post and egress
-// right after the einat link of tcx ingress and egress, so ahead of Cilium, which attaches at the tail and ends the
-// chain (TC_ACT_OK)
+// pre goes at the head of tcx ingress; post and egress right after einat, so ahead of Cilium, which attaches at the
+// tail and ends the chain (TC_ACT_OK)
 type hook struct {
 	prog   string
 	attach ebpf.AttachType
@@ -31,10 +30,8 @@ var hooks = []hook{
 	{"egress", ebpf.AttachTCXEgress},
 }
 
-// loader holds the programs, each loaded twice (tcx refuses a program twice on one hook, and place attaches the other
-// instance before it detaches the one in place), and per uplink the ifindex they're attached on and their links, pinned
-// in dir (pinName) so they stay attached while sandbox-uplink isn't running (failing closed), per link the instance in
-// it, and per link of post and egress the einat program it follows (einatProg)
+// Each program is loaded twice: tcx refuses a program twice on one hook, and place attaches the other instance before
+// it detaches the one in place. The links are pinned, so they stay attached while sandbox-uplink isn't running
 type loader struct {
 	dir     string
 	progs   map[string][2]*ebpf.Program
@@ -47,8 +44,6 @@ type loader struct {
 	mdns    *mdnsGroups
 }
 
-// load loads the programs with the sandbox blocks, reusing the pinned registration map, which the per-launcher helper
-// writes as group sandbox-uplink
 func load(object, dir string, v4, v6 netip.Prefix) (*loader, error) {
 	spec, err := ebpf.LoadCollectionSpec(object)
 	if err != nil {
@@ -84,7 +79,7 @@ func load(object, dir string, v4, v6 netip.Prefix) (*loader, error) {
 		}
 	}
 	coll := colls[0]
-	// Pinned 0600
+	// The kernel pins 0600
 	for _, m := range []string{"sandboxes", "mdns"} {
 		if err := os.Chmod(filepath.Join(dir, m), 0o660); err != nil {
 			return nil, fmt.Errorf("Open the %s map to its group: %w", m, err)
@@ -112,19 +107,16 @@ func load(object, dir string, v4, v6 netip.Prefix) (*loader, error) {
 	return &loader{dir, progs, map[string]int{}, ids, map[string]link.Link{}, map[string]int{}, map[string]ebpf.ProgramID{}, sbx, groups}, nil
 }
 
-// pinName is where the link of a program on an uplink is pinned: <program>-<uplink>, its dots as colons, which no device
-// name holds. bpffs refuses names with a dot (EPERM, bpf_lookup)
+// Dots as colons, which no device name holds: bpffs refuses names with a dot (EPERM, bpf_lookup)
 func pinName(uplink, prog string) string {
 	return prog + "-" + strings.ReplaceAll(uplink, ".", ":")
 }
 
-// pinOf parses a pinName
 func pinOf(name string) (uplink, prog string, ok bool) {
 	prog, uplink, ok = strings.Cut(name, "-")
 	return strings.ReplaceAll(uplink, ":", "."), prog, ok
 }
 
-// unpinOthers detaches what an earlier run attached on devices that are no longer uplinks
 func (l *loader) unpinOthers(uplinks []string) error {
 	entries, err := os.ReadDir(l.dir)
 	if err != nil {
@@ -155,9 +147,8 @@ func unpin(path string) error {
 	return nil
 }
 
-// sync attaches the programs on the current device of the uplink and puts them back in order around einat, which takes
-// the head of tcx ingress and egress whenever it (re)attaches: after a restart and on link up. Until pre is ahead again
-// it drops the replies einat rewrote to a sandbox address, so a wrong order fails closed (network.als N5)
+// einat takes the head of tcx ingress and egress whenever it (re)attaches, after a restart and on link up. Behind
+// einat, pre drops the replies einat rewrote to a sandbox address, so a wrong order fails closed (network.als N5)
 func (l *loader) sync(uplink string) error {
 	iface, err := net.InterfaceByName(uplink)
 	if err != nil {
@@ -184,7 +175,6 @@ func (l *loader) sync(uplink string) error {
 	return nil
 }
 
-// adopt takes over the pinned link when it is on this device, with the program just loaded; place attaches the others
 func (l *loader) adopt(uplink string, ifindex int, h hook) error {
 	key := pinName(uplink, h.prog)
 	path := filepath.Join(l.dir, key)
@@ -215,10 +205,9 @@ func (l *loader) adopt(uplink string, ifindex int, h hook) error {
 	return nil
 }
 
-// place attaches the program where it belongs on its hook, or moves it back there: pre at the head, post and egress
-// right after einat. A move attaches the other instance in place before it detaches the old link, so the hook never
-// lacks the program (network.als MakeBeforeBreak). Without einat on the hook post and egress stay where they are, or
-// go right after pre and at the head: einat comes ahead of them when it attaches
+// A move attaches the other instance before it detaches the old link, so the hook never lacks the program (network.als
+// MakeBeforeBreak). Without einat on the hook, post and egress stay where they are, or go right after pre and at the
+// head: einat comes ahead of them when it attaches
 func (l *loader) place(uplink string, ifindex int, h hook) error {
 	key := pinName(uplink, h.prog)
 	q, err := link.QueryPrograms(link.QueryOptions{Target: ifindex, Attach: h.attach})
@@ -298,17 +287,16 @@ func (l *loader) place(uplink string, ifindex int, h hook) error {
 	return nil
 }
 
-// einatProg finds the einat program among the programs of a hook (ids, in order; ours those of sandbox-uplink, mine
-// the one to follow it, 0 when not attached, head the program of ours that holds the head of the hook, pre on tcx
-// ingress and none on egress), knowing what the last round found (known; first when there was none). Its programs
-// have no name to go by: reading one takes CAP_SYS_ADMIN (BPF_PROG_GET_FD_BY_ID). einat attaches at the head
-// whenever it (re)attaches, so it is the known program while that is there, else a program of another at the head.
-// In a first round einat attached ahead of what it found: the last program of another ahead of mine, or with mine
-// not attached the first one. 0: einat isn't there
+// The programs of others have no name to go by: reading one takes CAP_SYS_ADMIN (BPF_PROG_GET_FD_BY_ID). einat
+// attaches at the head whenever it (re)attaches, so it is the known program while that is there, else a program of
+// another at the head. In a first round einat attached ahead of what it found: the last program of another ahead of
+// mine, or with mine not attached the first one. 0: einat isn't there.
+// mine is the program to follow einat, 0 when not attached; head the program of ours at the head of the hook, pre on
+// ingress and 0 on egress
 func einatProg(ids []ebpf.ProgramID, ours map[ebpf.ProgramID]bool, mine, known, head ebpf.ProgramID, first bool) ebpf.ProgramID {
 	// einat sits where it attached, at the head: right after pre once that is back there, or at the head of egress.
-	// A known program elsewhere was never einat but what a first round without einat took for it (Cilium alone on
-	// the hook, at the tail, where post and egress then follow it behind Cilium), so revise
+	// A known program elsewhere was never einat but what a first round without einat took for it, such as Cilium
+	// alone on the hook
 	if known != 0 && len(ids) > 0 {
 		if head != 0 && ids[0] == head {
 			if len(ids) > 1 && !ours[ids[1]] && ids[1] != known {
@@ -342,7 +330,6 @@ func einatProg(ids []ebpf.ProgramID, ours map[ebpf.ProgramID]bool, mine, known, 
 	return e
 }
 
-// attached says whether pre, post and egress are all attached on the uplink
 func attached(links map[string]link.Link, uplink string) bool {
 	for _, h := range hooks {
 		if links[pinName(uplink, h.prog)] == nil {
@@ -352,7 +339,6 @@ func attached(links map[string]link.Link, uplink string) bool {
 	return true
 }
 
-// keep syncs every uplink and tends the sandboxes until ctx ends, every interval; ready runs after the first round.
 // Only an uplink with all its programs attached is published: without egress a sandbox packet would leave it un-NATed
 // while einat restarts
 func (l *loader) keep(ctx context.Context, uplinks []string, interval time.Duration, ready func()) {

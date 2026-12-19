@@ -1,6 +1,5 @@
-// Package journal is how the helpers log: slog's text to stderr, which systemd-cat connects to the launcher's journal
-// namespace (Wrap). There each line starts with the <N> priority prefix journald reads, so `journalctl -p warning`
-// finds the warnings
+// Package journal is how the helpers log: the text of slog on stderr. In a journal stream each line starts with the
+// <N> priority prefix journald reads, so `journalctl -p warning` finds the warnings
 package journal
 
 import (
@@ -14,14 +13,12 @@ import (
 	"syscall"
 )
 
-// Setup makes slog's default logger write to stderr, with priority prefixes and without slog's time when stderr is a
-// journal stream: journald stamps the time
+// No time in a journal stream: journald stamps it
 func Setup() {
 	slog.SetDefault(slog.New(Handler(os.Stderr, IsStream(os.Stderr))))
 }
 
-// IsStream says whether f is the journal stream $JOURNAL_STREAM names (its device and inode), as systemd and
-// systemd-cat set it. Inherited by a process whose stderr goes elsewhere, it no longer matches
+// A process whose stderr goes elsewhere may inherit $JOURNAL_STREAM, so its device and inode must be those of f
 func IsStream(f *os.File) bool {
 	var dev, ino uint64
 	if _, err := fmt.Sscanf(os.Getenv("JOURNAL_STREAM"), "%d:%d", &dev, &ino); err != nil {
@@ -35,7 +32,6 @@ func IsStream(f *os.File) bool {
 	return ok && uint64(st.Dev) == dev && uint64(st.Ino) == ino
 }
 
-// Handler writes slog's text lines to w, each prefixed with its syslog priority when prefixed is set
 func Handler(w io.Writer, prefixed bool) slog.Handler {
 	if !prefixed {
 		return slog.NewTextHandler(w, nil)
@@ -55,13 +51,11 @@ func Handler(w io.Writer, prefixed bool) slog.Handler {
 	return h
 }
 
-// slog's levels and syslog's priorities: error 3, warning 4, info 6, debug 7
 var priorities = [...]struct {
 	level  slog.Level
 	prefix string
 }{{slog.LevelError, "<3>"}, {slog.LevelWarn, "<4>"}, {slog.LevelInfo, "<6>"}, {slog.LevelDebug, "<7>"}}
 
-// One text handler per priority, the record going to the first whose level it reaches
 type prefixHandler [len(priorities)]slog.Handler
 
 func (h prefixHandler) pick(l slog.Level) slog.Handler {
@@ -93,7 +87,7 @@ func (h prefixHandler) WithGroup(name string) slog.Handler {
 	return h
 }
 
-// Writes each line slog hands it with the prefix in front, in one write under the lock all priorities share
+// One write under the lock all priorities share, so lines don't mix
 type prefixWriter struct {
 	w      io.Writer
 	mu     *sync.Mutex
@@ -109,8 +103,6 @@ func (p *prefixWriter) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// Wrap is the command line that runs argv with its stdout and stderr in the journal namespace under identifier, through
-// systemd-cat; argv as it is without a namespace
 func Wrap(systemdCat, namespace, identifier string, argv ...string) []string {
 	if systemdCat == "" || namespace == "" {
 		return argv
@@ -118,9 +110,8 @@ func Wrap(systemdCat, namespace, identifier string, argv ...string) []string {
 	return append([]string{systemdCat, "--namespace=" + namespace, "--identifier=" + identifier, "--"}, argv...)
 }
 
-// Cat starts systemd-cat, which logs the lines written to w into the journal namespace under identifier, with their
-// priority prefixes. Writes are whole lines, under a lock, so lines from several writers don't mix. end closes w and
-// waits for systemd-cat
+// Each write to w goes whole, under a lock, so the lines of several writers don't mix. end closes w and waits for
+// systemd-cat
 func Cat(systemdCat, namespace, identifier string) (w io.Writer, end func(), err error) {
 	cmd := exec.Command(systemdCat, "--namespace="+namespace, "--identifier="+identifier)
 	in, err := cmd.StdinPipe()

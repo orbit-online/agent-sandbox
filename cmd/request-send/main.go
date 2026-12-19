@@ -48,39 +48,34 @@ Prints {"status", "content_type", "body"}: the answer, refused when it's over
 8 MiB or not UTF-8. Exits 2 on input it refuses, 1 when sending fails.
 `
 
-// What the broker hands a host command on stdin. Unknown fields are left alone, the broker may add some
+// Unknown fields are left alone: the broker may add some
 type call struct {
 	Command   string                     `json:"command"`
 	Bounding  map[string]json.RawMessage `json:"bounding"`
 	Arguments map[string]json.RawMessage `json:"arguments"`
 }
 
-// Exit codes
 const (
 	exitFailed  = 1
 	exitRefused = 2
 )
 
-// An error from input the binary refuses, as opposed to sending failing
 type refused struct{ error }
 
 func refuse(format string, a ...any) error { return refused{fmt.Errorf(format, a...)} }
 
-// The limits the Nix module declares, checked again here: the broker's checks are the module's, not this binary's
+// The limits of the Nix module, checked again here: the broker enforces them for the module, not for this binary
 const (
-	maxPath = 2048
-	maxBody = 262144
-	// The most of an answer passed on
+	maxPath   = 2048
+	maxBody   = 262144
 	maxAnswer = 8 << 20
 )
 
 var (
-	// A path and query: printable ASCII, no spaces, from the root
 	pathPattern = regexp.MustCompile(`^/[!-~]*$`)
 	methods     = map[string][]string{"read": {"GET"}, "write": {"GET", "POST"}}
 )
 
-// How long a request may take
 const requestTime = 60 * time.Second
 
 func main() {
@@ -88,7 +83,6 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-// run is main for the tests: the exit code for args, the call on stdin
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	help := false
 	parser := &docopt.Parser{HelpHandler: func(err error, _ string) { help = err == nil }}
@@ -133,25 +127,21 @@ type sender struct {
 	origins map[string]target
 }
 
-// target is an origin's proxy and the CAs the certificates must chain to
 type target struct {
 	proxy, ca string
 }
 
-// request is what a call asks to send
 type request struct {
 	origin, method, path, body string
 	target
 }
 
-// answer is what the binary prints
 type answer struct {
 	Status      int    `json:"status"`
 	ContentType string `json:"content_type"`
 	Body        string `json:"body"`
 }
 
-// do sends the request of the call on stdin
 func (s sender) do(stdin io.Reader) (string, error) {
 	if _, ok := methods[s.scope]; !ok {
 		return "", refuse("--scope is read or write, not %q", s.scope)
@@ -180,8 +170,6 @@ func (s sender) do(stdin io.Reader) (string, error) {
 	return string(out), err
 }
 
-// read checks the call: the command, an origin of the module's, exactly the arguments of the scope, each in its
-// bounds
 func (s sender) read(c call) (request, error) {
 	var r request
 	if c.Command != "send" {
@@ -230,13 +218,10 @@ func (s sender) read(c call) (request, error) {
 	return r, nil
 }
 
-// str decodes a JSON string, false if raw is none
 func str(raw json.RawMessage, v *string) bool {
 	return len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, v) == nil
 }
 
-// send sends the request to its origin through its proxy, and only there: TLS 1.3 to the proxy and the origin, both
-// with certificates from the origin's CAs
 func (s sender) send(r request) (*answer, error) {
 	pemCAs, err := os.ReadFile(r.ca)
 	if err != nil {

@@ -17,7 +17,6 @@ func write(t *testing.T, path, content string, mode os.FileMode) {
 	os.Chmod(path, mode)
 }
 
-// A regular file of the owner (root but in tests), links followed
 func TestRootOwned(t *testing.T) {
 	dir := t.TempDir()
 	me := uint32(os.Getuid())
@@ -46,7 +45,6 @@ func TestRootOwned(t *testing.T) {
 	}
 }
 
-// No config is no hooks; the phases with their hooks and capabilities; anything else refused
 func TestLoadHooks(t *testing.T) {
 	dir := t.TempDir()
 	me := uint32(os.Getuid())

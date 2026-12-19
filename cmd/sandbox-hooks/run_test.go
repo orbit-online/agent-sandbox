@@ -15,7 +15,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/hookout"
 )
 
-// captured runs f with what it writes to stdout in stdout and to stderr in stderr
 func captured(t *testing.T, stdout, stderr *string, f func() error) error {
 	t.Helper()
 	outR, outW, _ := os.Pipe()
@@ -51,8 +50,7 @@ func tools(t *testing.T, names ...string) map[string]string {
 	return tool
 }
 
-// short runs f with *limit lowered to d. Only the calls that wait for a limit get one this short: on a busy builder it
-// cuts off any hook
+// Only the calls that wait for a limit get one this short: on a busy builder it cuts off any hook
 func short(limit *time.Duration, d time.Duration, f func()) {
 	saved := *limit
 	*limit = d
@@ -60,8 +58,6 @@ func short(limit *time.Duration, d time.Duration, f func()) {
 	f()
 }
 
-// A hook gets its arguments, the files on fd 3 on, an empty environment, / and stdin from /dev/null, its stdout on
-// stderr; every hook runs, and one failing or running past the timeout makes errHooks
 func TestRunHooks(t *testing.T) {
 	t.Setenv("LEAK", "1")
 	dir := t.TempDir()
@@ -74,7 +70,7 @@ echo to-stdout
 `, 0o755)
 	write(t, dir+"/fail", "#!/bin/sh\necho 'RTNETLINK answers: File exists' >&2\nexit 1\n", 0o755)
 	write(t, dir+"/refuse", "#!/bin/sh\nexit 2\n", 0o755)
-	// Leaves a process holding its output, which doesn't hold it up or make it fail
+	// Leaves a process holding its output
 	write(t, dir+"/daemon", "#!/bin/sh\n"+tool["sleep"]+" 30 &\n", 0o755)
 	write(t, dir+"/slow", "#!/bin/sh\n"+tool["sleep"]+" 30\n", 0o755)
 	netns, err := os.Open("/proc/self/ns/net")
@@ -127,7 +123,6 @@ echo to-stdout
 	err = captured(t, &report, &journal, func() error {
 		return runHooks([]hook{{Path: dir + "/fail"}, {Path: dir + "/refuse"}, {Path: dir + "/ok"}}, "stop", 1000, "", nil)
 	})
-	// The failed hooks on stdout, named, why and the last of their output; their output whole on stderr
 	if want := "fail: exit status 1\nRTNETLINK answers: File exists\n\nrefuse: exit status 2\n"; report != want {
 		t.Errorf("report %q, want %q", report, want)
 	}
@@ -140,7 +135,7 @@ echo to-stdout
 	if got, _ := os.ReadFile(out); !strings.Contains(string(got), "args=stop 1000 \n") {
 		t.Errorf("hook after the failing ones didn't run: %q", got)
 	}
-	// A capability the process doesn't hold: the hook doesn't run
+	// A capability the test process doesn't hold
 	err = captured(t, &report, &journal, func() error {
 		return runHooks([]hook{{Path: dir + "/ok", caps: []uintptr{capNames["CAP_SYS_ADMIN"]}}}, "stop", 1000, "", nil)
 	})
@@ -149,7 +144,6 @@ echo to-stdout
 	}
 }
 
-// run checks what the caller names before any hook runs, and runs only the hooks of the phase
 func TestRun(t *testing.T) {
 	dir := t.TempDir()
 	me := uint32(os.Getuid())

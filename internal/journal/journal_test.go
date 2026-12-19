@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// Each record gets its priority's prefix and no time; attrs and groups reach every priority
 func TestPrefixes(t *testing.T) {
 	var buf bytes.Buffer
 	l := slog.New(Handler(&buf, true)).With("c", 1).WithGroup("g")

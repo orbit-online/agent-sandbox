@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT OR GPL-2.0-only
-// Built by nix/packages/netns-netkit, not by go build:
+// Built by its Nix package; go build skips it:
 //go:build ignore
 
-// The programs on the netkit pair of a sandbox (models/network.als), attached through the primary in the host netns:
-// `peer` runs when the sandbox sends, `primary` when the host sends to it. Both ends have policy drop, and neither
-// program ends on NETKIT_NEXT, which netkit counts as pass. netkit in L3 mode still carries a 14-byte Ethernet header
-// (zero MACs), so both parse past one. With mdns set, peer copies the mDNS queries of the sandbox out of the uplink
-// with the default route, and primary passes the mDNS responses pre (cmd/sandbox-uplink/uplink.bpf.c) copies in.
+// The programs on the netkit pair of a sandbox (models/network.als): `peer` runs when the sandbox sends, `primary` when
+// the host sends to it. Both ends have policy drop, and neither program returns NETKIT_NEXT, which netkit counts as
+// pass. netkit in L3 mode still carries a 14-byte Ethernet header of zero MACs.
 #include <linux/bpf.h>
 #include <linux/if_ether.h>
 #include <linux/if_link.h>
@@ -21,26 +19,23 @@
 
 #define AF_INET 2
 #define AF_INET6 10
-// The flags byte of the TCP header
 #define TCP_FIN 0x01
 #define TCP_SYN 0x02
 #define TCP_RST 0x04
 #define TCP_ACK 0x10
-// How long a flow of a granted port lives without a packet of the host: TCP an hour, a TCP flow the host sent a FIN on
-// and UDP 2 minutes (roughly conntrack's established, fin_wait and udp_stream timeouts)
+// Roughly the established, fin_wait and udp_stream timeouts of conntrack
 #define IDLE_TCP (3600ULL * 1000000000)
 #define IDLE_SHORT (120ULL * 1000000000)
-// Per sandbox, sends a second and the burst: packets that make the host resolve a neighbour it doesn't know (each a
-// neighbour table entry), and mDNS queries copied out
 #define NEIGH_RATE 16
 #define NEIGH_BURST 64
 #define MDNS_RATE 10
 #define MDNS_BURST 20
 
-// bpf_fib_lookup and bpf_redirect_neigh want a GPL-compatible program, which the kernel takes this for (license.h)
+// bpf_fib_lookup and bpf_redirect_neigh want a GPL-compatible program, which the kernel takes this for
+// (include/linux/license.h)
 char LICENSE[] SEC("license") = "Dual MIT/GPL";
 
-// This sandbox (internal/uplink.Sandbox): its addresses, the ifindex of its primary and the uid of its owner
+// Mirrors uplink.Sandbox
 struct sandbox {
 	struct addr v4, v6;
 	__u32 primary, uid;
@@ -52,12 +47,9 @@ struct {
 	__type(value, struct sandbox);
 } sandbox SEC(".maps");
 
-// Set at load by netns-netkit up --mdns
 volatile const __u8 mdns;
 
-// The einat uplinks, which sandbox-uplink keeps current and netns-netkit puts in place of this one
-// (internal/uplink.UplinksMap). A sandbox packet leaves through the one in gateways alone: what the host routes through
-// another is dropped
+// Replaced at load by uplink.UplinksMap, which sandbox-uplink keeps current
 struct {
 	__uint(type, BPF_MAP_TYPE_HASH);
 	__uint(max_entries, 64);
@@ -65,8 +57,7 @@ struct {
 	__type(value, __u8);
 } uplinks SEC(".maps");
 
-// Per family (0 IPv4, 1 IPv6) the einat uplink with the default route and its gateway, kept by sandbox-uplink like
-// uplinks (internal/uplink.GatewaysMap; struct gateway of uplink.bpf.h)
+// Replaced at load by uplink.GatewaysMap, likewise
 struct {
 	__uint(type, BPF_MAP_TYPE_ARRAY);
 	__uint(max_entries, 2);
@@ -74,7 +65,7 @@ struct {
 	__type(value, struct gateway);
 } gateways SEC(".maps");
 
-// The ports granted for forwarding from the host: protocol << 16 | port
+// Key: protocol << 16 | port
 struct {
 	__uint(type, BPF_MAP_TYPE_HASH);
 	__uint(max_entries, 256);
@@ -82,13 +73,12 @@ struct {
 	__type(value, __u8);
 } ports SEC(".maps");
 
-// Flows the host opened to a granted port, as the replies of the sandbox carry them. Ports in host order
+// Flows the host opened to a granted port, keyed as the replies of the sandbox carry them. Ports in host order
 struct flow {
 	struct addr host;
 	__u16 port, host_port;
 	__u8 proto, pad[3];
 };
-// When a packet of the host on the flow last passed (bpf_ktime_get_boot_ns), and whether the host sent a FIN on it
 struct seen {
 	__u64 at;
 	__u8 fin, pad[7];
@@ -100,8 +90,6 @@ struct {
 	__type(value, struct seen);
 } flows SEC(".maps");
 
-// The rate limits of this sandbox (allow): per limit (LIMIT_NEIGH, LIMIT_MDNS) when the next send is due, in
-// bpf_ktime_get_boot_ns
 enum { LIMIT_NEIGH, LIMIT_MDNS };
 struct {
 	__uint(type, BPF_MAP_TYPE_ARRAY);
@@ -110,8 +98,7 @@ struct {
 	__type(value, __u64);
 } limits SEC(".maps");
 
-// Whether a send fits the limit of rate a second with burst: GCRA, a token bucket in one word that a compare and swap
-// updates, so two CPUs can't both take the last token. Losing the race four times in a row counts as over the limit
+// GCRA: a token bucket in one word that a compare and swap updates, so two CPUs can't both take the last token
 static __always_inline int allow(__u32 limit, __u64 rate, __u64 burst)
 {
 	__u64 *due = bpf_map_lookup_elem(&limits, &limit);
@@ -140,8 +127,8 @@ struct pkt {
 	__u16 sport, dport;
 };
 
-// Parses an IPv4 or IPv6 packet past the Ethernet header, its TCP or UDP ports when they follow the IP header
-// directly (not for fragments, IPv4 options or IPv6 extension headers) in the linear part. 0 for anything else
+// Ports only when TCP or UDP follows the IP header directly in the linear part: none for fragments, IPv4 options or
+// IPv6 extension headers. 0 for anything but IPv4 and IPv6
 static __always_inline int parse(struct __sk_buff *skb, struct pkt *p)
 {
 	void *data = (void *)(long)skb->data + ETH_HLEN, *end = (void *)(long)skb->data_end;
@@ -155,8 +142,7 @@ static __always_inline int parse(struct __sk_buff *skb, struct pkt *p)
 		p->dst = (struct addr){.w = {0, 0, bpf_htonl(0xffff), ip->daddr}};
 		p->flowinfo = ip->tos;
 		p->proto = ip->protocol;
-		// Ports only without IP options: a variable offset is pointer arithmetic the verifier refuses without
-		// CAP_PERFMON, and Linux sends none
+		// IP options would put the ports at a variable offset, and Linux sends none
 		if (ip->ihl != 5 || ip->frag_off & bpf_htons(0x3fff))
 			return 1;
 		l4 = ip + 1;
@@ -167,7 +153,7 @@ static __always_inline int parse(struct __sk_buff *skb, struct pkt *p)
 		p->family = AF_INET6;
 		__builtin_memcpy(p->src.b, &ip6->saddr, 16);
 		__builtin_memcpy(p->dst.b, &ip6->daddr, 16);
-		// IPv4-mapped addresses are IPv4's here
+		// IPv4-mapped addresses are IPv4 here
 		if (mapped(&p->src) || mapped(&p->dst))
 			return 0;
 		p->flowinfo = *(__be32 *)ip6 & bpf_htonl(0x0fffffff);
@@ -176,8 +162,8 @@ static __always_inline int parse(struct __sk_buff *skb, struct pkt *p)
 	} else {
 		return 0;
 	}
-	// TCP ports only with the whole TCP header in the linear part, its flags included: port-less, it reaches no flow
-	// (peer) and no port (primary), so a SYN whose flags lie past the linear part can't pass as a reply
+	// TCP ports only with the whole TCP header, flags included, in the linear part. Port-less, a packet reaches no flow
+	// and no port, so a SYN whose flags lie past the linear part can't pass as a reply
 	if (p->proto == IPPROTO_TCP) {
 		struct tcphdr *t = l4;
 		if ((void *)(t + 1) > end)
@@ -201,16 +187,15 @@ static __always_inline int same(const struct addr *a, const struct addr *b)
 	return a->w[0] == b->w[0] && a->w[1] == b->w[1] && a->w[2] == b->w[2] && a->w[3] == b->w[3];
 }
 
-// Whether a is an address of sb. Both compared, as parse leaves IPv4-mapped addresses to IPv4: picking one by the
-// family is a pointer the verifier refuses without CAP_PERFMON
+// Both compared, as parse leaves IPv4-mapped addresses to IPv4: a pointer picked by the family is one the verifier
+// refuses without CAP_PERFMON
 static __always_inline int own(const struct sandbox *sb, const struct addr *a)
 {
 	return same(a, &sb->v4) || same(a, &sb->v6);
 }
 
-// Where cloud metadata services listen: link-local addresses, 169.254.0.0/16 (169.254.169.254) and fe80::/10, the
-// CGNAT one of Alibaba, 100.100.100.200, the public one of the Azure WireServer, 168.63.129.16, which only a VM there
-// reaches, and the ULAs of AWS (fd00:ec2::254), GCP (fd20:ce::254), OCI (fd00:c1::a9fe:a9fe) and Scaleway
+// Cloud metadata services: link-local 169.254.0.0/16 and fe80::/10, 100.100.100.200 (Alibaba), 168.63.129.16 (the
+// Azure WireServer), and the ULAs of AWS (fd00:ec2::254), GCP (fd20:ce::254), OCI (fd00:c1::a9fe:a9fe) and Scaleway
 // (fd00:42::42)
 static __always_inline int metadata(const struct addr *a)
 {
@@ -226,7 +211,7 @@ static __always_inline int metadata(const struct addr *a)
 	return a->b[0] == 0xfe && (a->b[1] & 0xc0) == 0x80;
 }
 
-// Multicast (224.0.0.0/4, ff00::/8) and the IPv4 limited broadcast, which match the default route in the lookup
+// Multicast and the IPv4 limited broadcast match the default route in the lookup
 static __always_inline int multi(const struct pkt *p)
 {
 	if (p->family == AF_INET)
@@ -239,7 +224,6 @@ static __always_inline int zero(const struct addr *a)
 	return !a->w[0] && !a->w[1] && !a->w[2] && !a->w[3];
 }
 
-// The einat uplink with the default route of the family (0 IPv4, 1 IPv6), while it is in the uplinks map
 static __always_inline struct gateway *default_gw(__u32 fam)
 {
 	struct gateway *gw = bpf_map_lookup_elem(&gateways, &fam);
@@ -248,10 +232,9 @@ static __always_inline struct gateway *default_gw(__u32 fam)
 	return gw;
 }
 
-// Whether the host socket a UDP reply of the sandbox goes to is connected to the sandbox address and port it comes
-// from, as the one that started the flow is (primary): a flow outlives its socket, and a socket bound to its port after
-// it closed gets nothing unless it connected to the sandbox itself (bpf_sock has no uid to compare). The lookup runs in
-// the netns of skb->dev, the primary
+// A flow outlives its socket: a UDP reply goes only to a host socket connected to the sandbox, as the one that started
+// the flow is, so a socket bound to the port later gets nothing unless it connected itself (bpf_sock has no uid to
+// compare). The lookup runs in the netns of skb->dev, the primary
 static __always_inline int connected(struct __sk_buff *skb, const struct pkt *p)
 {
 	struct bpf_sock_tuple t = {};
@@ -284,7 +267,6 @@ static __always_inline int connected(struct __sk_buff *skb, const struct pkt *p)
 
 #include "mdns.bpf.h"
 
-// Sandbox to host: leaves only through an einat uplink, reaches the host only as a reply on a recorded flow
 SEC("tc")
 int peer(struct __sk_buff *skb)
 {
@@ -307,7 +289,7 @@ int peer(struct __sk_buff *skb)
 	if (metadata(&p.dst))
 		return NETKIT_DROP;
 	// tot_len stays 0: GSO packets exceed the MTU otherwise (FRAG_NEEDED). skb->ifindex is the primary, so the lookup
-	// runs in the host netns, which needs forwarding on the primary (FWD_DISABLED otherwise)
+	// runs in the host netns
 	struct bpf_fib_lookup fib = {.family = p.family, .l4_protocol = p.proto, .ifindex = skb->ifindex};
 	if (p.ports) {
 		fib.sport = bpf_htons(p.sport);
@@ -346,8 +328,7 @@ int peer(struct __sk_buff *skb)
 		return NETKIT_DROP;
 	struct bpf_redir_neigh nh = {.nh_family = fib.family};
 	if (bpf_map_lookup_elem(&uplinks, &fib.ifindex)) {
-		// Only through the uplink with the default route, as the macvlan did: never onto the subnets of the other
-		// NICs (storage, BMC, point-to-point links)
+		// Never onto the subnets of the other NICs (storage, BMC, point-to-point links)
 		if (fib.ifindex != gw->ifindex)
 			return NETKIT_DROP;
 		// The lookup left the next hop in the destination
@@ -368,8 +349,8 @@ int peer(struct __sk_buff *skb)
 		// TC_ACT_REDIRECT, or TC_ACT_SHOT (NETKIT_DROP) when it fails
 		return bpf_redirect_neigh(fib.ifindex, &nh, sizeof(nh), 0);
 	}
-	// The host routes it through another device: a full-tunnel VPN, a bridge, a mesh. Never into it: out through the
-	// einat uplink with the default route, to its gateway, as a host on the LAN of that uplink would send it
+	// The host routes it through another device (a full-tunnel VPN, a bridge, a mesh): never into it, but to the
+	// gateway, as a host on the LAN of that uplink would send it
 	if (zero(&gw->gw))
 		return bpf_redirect_neigh(gw->ifindex, NULL, 0, 0);
 	if (p.family == AF_INET)
@@ -379,19 +360,17 @@ int peer(struct __sk_buff *skb)
 	return bpf_redirect_neigh(gw->ifindex, &nh, sizeof(nh), 0);
 }
 
-// Host to sandbox: only what processes of the owner of the sandbox send (a socket of theirs attached; forwarded packets
-// and the replies of the kernel's control sockets have none) over TCP or UDP to a granted port. A flow starts only with
-// a TCP SYN without ACK or a datagram of a connected UDP socket, and is recorded for the replies; anything else passes
-// only on a recorded flow, which it renews. So a packet from a sandbox address that reached the host some other way (a
-// bridge without rp_filter) and that a listener answers starts nothing. A TCP RST ends the flow. With mdns set, also
-// the mDNS responses pre copied here
+// Forwarded packets and the replies of the control sockets of the kernel carry no socket, so they never pass as the
+// owner. A flow starts only with a TCP SYN without ACK or a datagram of a connected UDP socket, so a packet from a
+// sandbox address that reached the host some other way (a bridge without rp_filter) starts nothing when a listener
+// answers it
 SEC("tc")
 int primary(struct __sk_buff *skb)
 {
 	__u32 key = 0;
 	struct sandbox *sb = bpf_map_lookup_elem(&sandbox, &key);
 	struct pkt p = {};
-	// The primary leaves both to this program (NETKIT_SCRUB_NONE, pair.go), for the mark; the sandbox gets neither
+	// The primary scrubs neither (NETKIT_SCRUB_NONE), for the mark; the sandbox gets neither
 	__u32 mark = skb->mark;
 	skb->mark = 0;
 	skb->priority = 0;
@@ -419,7 +398,6 @@ int primary(struct __sk_buff *skb)
 	}
 	int start = p.proto == IPPROTO_TCP ? (fl & (TCP_SYN | TCP_ACK)) == TCP_SYN : 0;
 	if (p.proto == IPPROTO_UDP) {
-		// A connected UDP socket is in TCP_ESTABLISHED
 		sk = bpf_sk_fullsock(sk);
 		start = sk && sk->state == BPF_TCP_ESTABLISHED;
 	}

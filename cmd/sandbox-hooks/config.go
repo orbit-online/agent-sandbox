@@ -12,25 +12,21 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The hooks, which only root configures (agent-sandbox.hooks of the NixOS module). They run with capabilities on the
-// host, so the file and every hook must be root's. Only root writes /etc and /nix/store, where they are, so that is
-// all to check
+// Hooks run with capabilities on the host, so the file and every hook must belong to root. Only root writes /etc and
+// /nix/store, where they are, so ownership is all to check
 var hooksConfig = "/etc/agent-sandbox/hooks.json"
 
-// A hook of a phase: what to run, and the capabilities it gets
 type hook struct {
 	Path         string   `json:"path"`
 	Capabilities []string `json:"capabilities"`
 	caps         []uintptr
 }
 
-// The phases and their hooks
 type hooks map[string][]hook
 
 var phases = []string{"start", "stop"}
 
-// loadHooks reads config, none when it is missing, after checking that owner (root but in tests) owns it and every
-// hook in it, and that the hooks name capabilities that exist
+// owner is root but in tests
 func loadHooks(config string, owner uint32) (hooks, error) {
 	h := hooks{}
 	err := rootOwned(config, owner)
@@ -72,7 +68,6 @@ func loadHooks(config string, owner uint32) (hooks, error) {
 	return h, nil
 }
 
-// rootOwned checks that the file path names, links followed, is a regular file of owner
 func rootOwned(path string, owner uint32) error {
 	var st unix.Stat_t
 	if err := unix.Stat(path, &st); err != nil {
@@ -96,7 +91,6 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// The capabilities by the names capabilities(7) gives them
 var capNames = map[string]uintptr{
 	"CAP_CHOWN": unix.CAP_CHOWN, "CAP_DAC_OVERRIDE": unix.CAP_DAC_OVERRIDE,
 	"CAP_DAC_READ_SEARCH": unix.CAP_DAC_READ_SEARCH, "CAP_FOWNER": unix.CAP_FOWNER, "CAP_FSETID": unix.CAP_FSETID,

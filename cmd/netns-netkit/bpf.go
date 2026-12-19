@@ -14,21 +14,17 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Set by the package to the compiled netkit.bpf.c
+// The path of the compiled netkit.bpf.c, set by the Nix package with -X
 var object string
 
-// The pins in a sandbox dir besides uplink.SandboxMap: the links of the programs and the port-forwarding maps
 var (
 	attachments = map[string]ebpf.AttachType{"peer": ebpf.AttachNetkitPeer, "primary": ebpf.AttachNetkitPrimary}
 	pinnedMaps  = []string{uplink.SandboxMap, "ports", "flows"}
 )
 
-// The protocols a port is granted for
 var protocols = map[string]uint8{"tcp": unix.IPPROTO_TCP, "udp": unix.IPPROTO_UDP}
 
-// attach loads the programs for the sandbox sb, with mDNS or without, attaches them through its primary and pins them
-// and their maps in dir, where they stay attached after this process ends. The uplinks and gateways maps are the ones
-// sandbox-uplink keeps current
+// The pins keep the programs attached after this process ends
 func attach(dir string, sb uplink.Sandbox, mdns bool) error {
 	spec, err := ebpf.LoadCollectionSpec(object)
 	if err != nil {
@@ -91,7 +87,6 @@ func attach(dir string, sb uplink.Sandbox, mdns bool) error {
 	return nil
 }
 
-// registered reads the registration map: the addresses of every sandbox
 func registered(reg *ebpf.Map) (map[netip.Addr]bool, error) {
 	m := map[netip.Addr]bool{}
 	var k [16]byte
@@ -106,8 +101,6 @@ func registered(reg *ebpf.Map) (map[netip.Addr]bool, error) {
 	return m, nil
 }
 
-// register hands the addresses of sb to the uplink programs, which deliver the replies to them, and with mdns its
-// primary, which pre copies mDNS responses to
 func register(reg *ebpf.Map, sb uplink.Sandbox, mdns bool) error {
 	for _, k := range [][16]byte{sb.V4, sb.V6} {
 		if err := reg.Update(k, sb.Primary, ebpf.UpdateNoExist); err != nil {
@@ -120,7 +113,6 @@ func register(reg *ebpf.Map, sb uplink.Sandbox, mdns bool) error {
 	return withMdns(func(m *ebpf.Map) error { return m.Put(sb.Primary, uint8(1)) })
 }
 
-// withMdns runs f on the pinned map of the primaries with mDNS
 func withMdns(f func(*ebpf.Map) error) error {
 	m, err := ebpf.LoadPinnedMap(uplink.MdnsMap, nil)
 	if err != nil {
@@ -133,9 +125,7 @@ func withMdns(f func(*ebpf.Map) error) error {
 	return nil
 }
 
-// remove ends what dir describes: the registration of its addresses, where they still name its primary, of its primary
-// for mDNS, and its pins, which detaches the programs when the primary is still there (both ends then drop
-// everything). Nothing there is fine
+// Removing the pins detaches the programs: a primary still there then drops everything at both ends
 func remove(reg *ebpf.Map, dir string) error {
 	sb, err := uplink.ReadSandbox(dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -171,7 +161,6 @@ func removePins(dir string) error {
 	return nil
 }
 
-// grant lets the host reach port over proto in the sandbox of dir; revoke ends that and the flows recorded on it
 func grant(dir, proto string, port uint16, on bool) error {
 	key := uint32(protocols[proto])<<16 | uint32(port)
 	ports, err := ebpf.LoadPinnedMap(filepath.Join(dir, "ports"), nil)
@@ -191,7 +180,7 @@ func grant(dir, proto string, port uint16, on bool) error {
 	return clearFlows(dir, func(f flow, _ [16]byte) bool { return f.Proto == protocols[proto] && f.Port == port })
 }
 
-// The key of the flows map (struct flow); its value, struct seen, is 16 bytes
+// Mirrors struct flow of the programs. The value, struct seen, is 16 bytes
 type flow struct {
 	Host           [16]byte
 	Port, HostPort uint16
@@ -199,7 +188,7 @@ type flow struct {
 	_              [3]uint8
 }
 
-// clearFlows deletes the flows on which drop says yes, after the grant is gone, so none comes back
+// Called once the grant is gone, so no flow comes back
 func clearFlows(dir string, drop func(flow, [16]byte) bool) error {
 	flows, err := ebpf.LoadPinnedMap(filepath.Join(dir, "flows"), nil)
 	if err != nil {
@@ -212,7 +201,6 @@ func clearFlows(dir string, drop func(flow, [16]byte) bool) error {
 	return nil
 }
 
-// printAddr prints the addresses of the sandbox of dir, as up did
 func printAddr(dir string) error {
 	sb, err := uplink.ReadSandbox(dir)
 	if err != nil {
@@ -222,8 +210,7 @@ func printAddr(dir string) error {
 	return nil
 }
 
-// printUplinks prints the uplink of each family from the gateways map, which the launcher picks DNS servers by and the
-// caller can't read itself
+// For the launcher, which picks DNS servers by the uplinks and can't read the map itself
 func printUplinks() error {
 	m, err := ebpf.LoadPinnedMap(uplink.GatewaysMap, &ebpf.LoadPinOptions{ReadOnly: true})
 	if err != nil {
@@ -240,8 +227,7 @@ func printUplinks() error {
 	return nil
 }
 
-// revokeAll ends every port grant of the sandbox of dir and the flows recorded on them: the ports first, so no flow is
-// recorded again meanwhile
+// The ports first, so no flow is recorded again meanwhile
 func revokeAll(dir string) error {
 	ports, err := ebpf.LoadPinnedMap(filepath.Join(dir, "ports"), nil)
 	if err != nil {

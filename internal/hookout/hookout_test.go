@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// The output passes on whole; the report keeps the last lines, a line cut by the byte limit left out
 func TestTail(t *testing.T) {
 	var journal strings.Builder
 	tail := NewTail(&journal)

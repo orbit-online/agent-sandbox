@@ -1,5 +1,5 @@
-// Package sandbox finds a launcher's running sandbox and the app in it, as the launcher and the permissions broker
-// both need them
+// Package sandbox finds the running sandbox of a launcher and the app in it, for the launcher and the permissions
+// broker
 package sandbox
 
 import (
@@ -17,13 +17,12 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/proc"
 )
 
-// ErrAmbiguous: more than one process sits at the app's pid, at the app's level
 var ErrAmbiguous = errors.New("Several processes in the sandbox sit at the app's pid")
 
-// Find returns the running sandbox of appID and a pidfd of it: the outer bwrap's child, which the nixpak instance
-// whose info names appID reports in its bwrapinfo.json. A stale instance directory names a pid another process may
-// hold by now, in a nested pid namespace or another sandbox: the pid must still be in the namespaces bwrap reported,
-// and its parent, the outer bwrap, a process of ours. The pidfd, taken first, keeps the answers about the one process
+// Find returns the child of the outer bwrap and a pidfd of it. A stale instance directory names a pid another process
+// may hold by now, in a nested pid namespace or another sandbox: the pid must still be in the namespaces bwrap
+// reported, and its parent, the outer bwrap, a process of ours. The pidfd, taken first, keeps the answers about the
+// one process
 func Find(runtime, appID string) (pid, pidfd int, err error) {
 	dirs, _ := filepath.Glob(filepath.Join(runtime, ".flatpak", "nixpak-app-*"))
 	for _, d := range dirs {
@@ -48,7 +47,7 @@ func Find(runtime, appID string) (pid, pidfd int, err error) {
 	return 0, -1, errors.New("Not running")
 }
 
-// What bwrap's --info-fd wrote: its child's pid and the inodes of the namespaces it made
+// What --info-fd of bwrap wrote
 type bwrapInfo struct {
 	ChildPid int    `json:"child-pid"`
 	Mnt      uint64 `json:"mnt-namespace"`
@@ -67,22 +66,19 @@ func readBwrapInfo(path string) (bwrapInfo, error) {
 	return info, nil
 }
 
-// names reports whether pid is in the mount and pid namespaces bwrap made
 func (i bwrapInfo) names(pid int) bool {
 	return proc.NsIno(pid, "mnt") == i.Mnt && proc.NsIno(pid, "pid") == i.Pid
 }
 
-// parentIsOurs reports whether pid's parent is in our user namespace
 func parentIsOurs(pid int) bool {
 	ppid, _, err := proc.Parent(pid)
 	return err == nil && ppid > 0 && proc.SameNs(ppid, "user")
 }
 
-// AppPid returns the app's main process below the sandbox's init at sandboxPid: the one at appPid in the FHS env's
-// pid ns, one level below the sandbox's (see app-pid.sh). The level counts: the sandbox can put a process at appPid
-// in a pid ns of its own further down, nearer to its init in the tree than the app. Two at that level (a pid ns it
-// made next to the FHS env's) leave the app unknown: ErrAmbiguous. Re-entries come in through nsenter, so they aren't
-// the init's descendants
+// AppPid returns the process at appPid in the pid ns of the FHS env, one level below the init of the sandbox at
+// sandboxPid. The level counts: the sandbox can put a process at appPid in a pid ns of its own further down, nearer to
+// its init in the tree than the app. Two at that level (a pid ns it made next to the one of the FHS env) leave the app
+// unknown. Re-entries come in through nsenter, so they aren't descendants of the init
 func AppPid(sandboxPid, appPid int) (int, error) {
 	top, err := nsPids(sandboxPid)
 	if err != nil {
@@ -110,7 +106,7 @@ func AppPid(sandboxPid, appPid int) (int, error) {
 	return 0, fmt.Errorf("%w %d: %v", ErrAmbiguous, appPid, found)
 }
 
-// nsPids is pid's NSpid line: its pid in each pid namespace it is in, outermost first
+// Outermost first
 func nsPids(pid int) ([]int, error) {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
 	if err != nil {

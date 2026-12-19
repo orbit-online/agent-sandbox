@@ -22,12 +22,10 @@ import (
 	"time"
 )
 
-// got is a request the origin received
 type got struct {
 	Method, URI, ContentType, Body string
 }
 
-// world is an origin and an HTTPS proxy that tunnels to it, both with httptest's certificate, which caFile holds.
 // No real authenticating proxy (kmsproxy) is tested
 type world struct {
 	server, proxy *httptest.Server
@@ -82,12 +80,11 @@ func newWorld(t *testing.T) *world {
 
 type a = map[string]any
 
-// send runs the binary as the broker does, with the module's argv for scope and the call on stdin, to the server
+// As the broker runs the binary, with the argv of the module for scope
 func (w *world) send(scope string, arguments any) (int, string, string) {
 	return w.sendTo(scope, a{"origin": w.server.URL}, arguments)
 }
 
-// sendTo is send with the call bounded by bounding, and another origin configured
 func (w *world) sendTo(scope string, bounding, arguments any) (int, string, string) {
 	call, _ := json.Marshal(a{"capability": "request-send", "command": "send", "grant": "g-test",
 		"bounding": bounding, "arguments": arguments, "validity": "PT1H"})
@@ -153,7 +150,7 @@ func TestSend(t *testing.T) {
 	}
 }
 
-// Calls the module's schema already keeps out are refused again, exit 2, before the proxy hears of them
+// The schema of the module keeps these out already: they are refused again before the proxy hears of them
 func TestRefusals(t *testing.T) {
 	long := "/" + strings.Repeat("x", maxPath)
 	for _, tt := range []struct {
@@ -216,7 +213,6 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
-// The answer as it came: an error status, a redirect not followed
 func TestAnswers(t *testing.T) {
 	w := newWorld(t)
 	w.handler = func(rw http.ResponseWriter, r *http.Request) {
@@ -241,7 +237,6 @@ func TestAnswers(t *testing.T) {
 	}
 }
 
-// Sending fails, exit 1: an answer too big or not UTF-8, certificates the CAs don't vouch for, no proxy
 func TestSendingFails(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
@@ -271,7 +266,6 @@ func TestSendingFails(t *testing.T) {
 	}
 }
 
-// anotherCA is a CA certificate, DER
 func anotherCA(t *testing.T) []byte {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

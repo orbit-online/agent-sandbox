@@ -11,7 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// PidOf returns the pid behind pidfd, in our pid namespace, from the pidfd's fdinfo
+// PidOf returns the pid in our pid namespace
 func PidOf(pidfd int) (int, error) {
 	f, err := os.Open("/proc/self/fdinfo/" + strconv.Itoa(pidfd))
 	if err != nil {
@@ -31,8 +31,8 @@ func PidOf(pidfd int) (int, error) {
 	return 0, fmt.Errorf("No pid in pidfd info")
 }
 
-// Alive reports whether a pidfd's process still runs: a pidfd turns readable when it exits. A poll a signal interrupts
-// (Go's runtime sends them to preempt goroutines) is no answer, so it's asked again
+// A pidfd turns readable when its process exits. A poll a signal interrupts (the Go runtime sends them to preempt
+// goroutines) is no answer, so it's asked again
 func Alive(pidfd int) bool {
 	fds := []unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}
 	for {

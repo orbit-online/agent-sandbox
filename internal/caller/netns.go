@@ -9,8 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Opens the network namespace of pid after checking that the caller, of uid in user namespace ownUserns (a path),
-// may give it a netkit pair
+// ownUserns is the path of the user namespace of the caller
 func OpenNetns(pid, uid int, ownUserns string) (int, error) {
 	pidfd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
@@ -60,8 +59,8 @@ func OpenNetns(pid, uid int, ownUserns string) (int, error) {
 	return netnsFd, nil
 }
 
-// openAsCaller opens path with the caller's own gid as the filesystem gid: the wrapper is setgid sandbox-uplink, and
-// the kernel's ptrace check on /proc/<pid>/ns/* compares that gid with the target's. fsgid is per thread
+// The wrappers are setgid, and the ptrace check of the kernel on /proc/<pid>/ns/* compares the filesystem gid with the
+// gid of the target, so it is the gid of the caller here. fsgid is per thread
 func openAsCaller(path string) (int, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -73,10 +72,9 @@ func openAsCaller(path string) (int, error) {
 	return unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC, 0)
 }
 
-// Checks that the user namespace usernsFd lies below ownUserns, and that the one right below ownUserns on the way
-// there is owned by uid. By the owner rule that uid then holds every capability in it and in everything below, whoever
-// owns those: the immediate owner alone would pass a user namespace of the caller's below one a privileged process
-// made and mapped the caller's uid into
+// The user namespace right below ownUserns on the way must be owned by uid. By the owner rule, uid then holds every
+// capability in it and in everything below, whoever owns those. The immediate owner alone would pass a user namespace
+// of the caller below one that a privileged process made and mapped the uid of the caller into
 func ownedBelow(usernsFd int, ownUserns string, uid int) error {
 	var own unix.Stat_t
 	if err := unix.Stat(ownUserns, &own); err != nil {
@@ -114,7 +112,6 @@ func ownedBelow(usernsFd int, ownUserns string, uid int) error {
 	return fmt.Errorf("is nested deeper than the kernel allows")
 }
 
-// Whether fd is the namespace st describes
 func same(fd int, st unix.Stat_t) bool {
 	var fst unix.Stat_t
 	return unix.Fstat(fd, &fst) == nil && fst.Dev == st.Dev && fst.Ino == st.Ino

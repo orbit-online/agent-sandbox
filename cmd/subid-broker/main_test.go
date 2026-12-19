@@ -45,7 +45,7 @@ func ownUserns() *syscall.SysProcAttr {
 	}
 }
 
-// Starts /proc/self/exe as a wait process in a user namespace of its own. Close the returned stdin to end it
+// Close the returned stdin to end the process
 func start() (*exec.Cmd, io.WriteCloser, error) {
 	cmd := exec.Command("/proc/self/exe")
 	cmd.Env = append(os.Environ(), "SUBID_BROKER_TEST=wait")
@@ -144,7 +144,6 @@ func TestAuthorize(t *testing.T) {
 	}
 }
 
-// The broker exits once the process it serves does, and refuses to start for one that's gone
 func TestServeEndsWithPid(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "sock")
 	if err := serve(sock, 1<<22); err == nil || !strings.Contains(err.Error(), "Open pidfd") {

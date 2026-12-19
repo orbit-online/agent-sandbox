@@ -12,7 +12,6 @@ import (
 	"github.com/vishvananda/netlink"
 )
 
-// The default route of the lowest metric through an uplink, whatever holds a lower one elsewhere (a full-tunnel VPN)
 func TestGateway(t *testing.T) {
 	ups := map[uint32]bool{2: true, 3: true}
 	routes := []netlink.Route{
@@ -37,8 +36,6 @@ func TestGateway(t *testing.T) {
 	}
 }
 
-// A sandbox dir goes only while it names the gone primary it named when read first: an up of the same launcher may
-// have put a new sandbox there meanwhile
 func TestRemoveGone(t *testing.T) {
 	gone := func(p uint32) bool { return p == 5 }
 	for _, tc := range []struct {
@@ -69,7 +66,6 @@ func TestRemoveGone(t *testing.T) {
 	}
 }
 
-// A primary without pins goes once it has been without them past orphanGrace, a pinned one or one pinned meanwhile never
 func TestOrphaned(t *testing.T) {
 	since, t0 := map[uint32]time.Time{}, time.Unix(1000, 0)
 	pinned := map[uint32]bool{7: true}

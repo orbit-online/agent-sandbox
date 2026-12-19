@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// NsIno returns the inode of pid's namespace of kind, 0 when it can't be read
+// NsIno returns 0 when the namespace can't be read
 func NsIno(pid int, kind string) uint64 {
 	var st unix.Stat_t
 	if unix.Stat(fmt.Sprintf("/proc/%d/ns/%s", pid, kind), &st) != nil {
@@ -18,7 +18,6 @@ func NsIno(pid int, kind string) uint64 {
 	return st.Ino
 }
 
-// SameNs reports whether pid is in our namespace of kind
 func SameNs(pid int, kind string) bool {
 	var a, b unix.Stat_t
 	if unix.Stat(fmt.Sprintf("/proc/%d/ns/%s", pid, kind), &a) != nil || unix.Stat("/proc/self/ns/"+kind, &b) != nil {
@@ -27,7 +26,7 @@ func SameNs(pid int, kind string) bool {
 	return a.Ino == b.Ino && a.Dev == b.Dev
 }
 
-// Parent returns pid's parent and whether pid is the init of its pid namespace (its innermost NSpid is 1)
+// Parent also says whether pid is the init of its pid namespace: its innermost NSpid is 1
 func Parent(pid int) (int, bool, error) {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
 	if err != nil {

@@ -9,7 +9,6 @@ import (
 	"github.com/vishvananda/netlink"
 )
 
-// Addresses with a host route are taken: the routes of a primary an up left without pins
 func TestHostRoutes(t *testing.T) {
 	route := func(cidr string) netlink.Route {
 		_, n, _ := net.ParseCIDR(cidr)
@@ -39,7 +38,6 @@ func TestPick(t *testing.T) {
 	if b, _ := pick(block, seed(1001, ""), none); b == a {
 		t.Error("Same address for two users")
 	}
-	// Taken: the next one
 	b, err := pick(block, seed(1000, ""), func(x netip.Addr) bool { return x == a })
 	if err != nil || b != a.Next() {
 		t.Errorf("pick past %v = %v, %v", a, b, err)

@@ -7,9 +7,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// mdnsGroups holds the mDNS groups, 224.0.0.251 and ff02::fb, joined on every uplink, so the NIC takes the responses
-// pre copies to the sandboxes (its multicast filter drops groups nobody joined) and IGMP and MLD snooping switches
-// forward them. The sockets bind no port: the host stack receives nothing through them
+// Joined on every uplink, so the NIC takes the responses pre copies to the sandboxes (its multicast filter drops groups
+// nobody joined) and IGMP and MLD snooping switches forward them. The sockets bind no port: the host stack receives
+// nothing through them
 type mdnsGroups struct{ v4, v6 int }
 
 func openMdnsGroups() (*mdnsGroups, error) {
@@ -24,7 +24,7 @@ func openMdnsGroups() (*mdnsGroups, error) {
 	return &mdnsGroups{v4, v6}, nil
 }
 
-// join joins both groups on the uplink of ifindex; a family the uplink lacks only logs
+// A family the uplink lacks only logs
 func (g *mdnsGroups) join(uplink string, ifindex int) {
 	err := unix.SetsockoptIPMreqn(g.v4, unix.IPPROTO_IP, unix.IP_ADD_MEMBERSHIP,
 		&unix.IPMreqn{Multiaddr: [4]byte{224, 0, 0, 251}, Ifindex: int32(ifindex)})

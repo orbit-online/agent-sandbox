@@ -20,25 +20,20 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// sandboxes is what sandbox-uplink keeps for the netkit pairs of the sandboxes (cmd/netns-netkit): the uplinks map
-// their `peer` programs redirect to and the gateways map they fall back to, forwarding on their primaries, and the
-// registrations (mdns too) and pins of those that are gone
 type sandboxes struct {
 	dir      string
 	uplinks  *ebpf.Map
 	gateways *ebpf.Map
 	reg      *ebpf.Map
 	mdns     *ebpf.Map
-	// Since when each primary without a pinned sandbox has been seen without one
+	// Since when each primary has gone without a pinned sandbox
 	orphans map[uint32]time.Time
 }
 
-// How long a primary may go without a pinned sandbox before collect deletes it: far longer than an up takes from
-// creating the pair to pinning, so only one whose up was killed (or stopped by its user) in between
+// Far longer than an up takes from creating the pair to pinning, so only a primary whose up was killed (or stopped by
+// its user) in between goes
 const orphanGrace = 30 * time.Second
 
-// openSandboxes pins the uplinks and gateways maps in dir (netkit.bpf.c and uplink.bpf.h have their shapes), or takes
-// over the ones pinned there, readable by the group. load adds the registration maps of the programs
 func openSandboxes(dir string) (*sandboxes, error) {
 	ups, err := pinMap(dir, &ebpf.MapSpec{
 		Name: filepath.Base(uplink.UplinksMap), Type: ebpf.Hash, KeySize: 4, ValueSize: 1, MaxEntries: uplink.MaxUplinks,
@@ -75,7 +70,6 @@ func pinMap(dir string, spec *ebpf.MapSpec) (*ebpf.Map, error) {
 	return m, nil
 }
 
-// tend runs after every sync of the uplinks
 func (s *sandboxes) tend(uplinks []string) {
 	if err := s.publish(uplinks); err != nil {
 		slog.Error("Publish the uplinks", "err", err)
@@ -88,8 +82,6 @@ func (s *sandboxes) tend(uplinks []string) {
 	}
 }
 
-// publish puts the ifindexes of the uplinks there now in the uplinks map, and nothing else, and per family the one
-// among them with the default route of the lowest metric in the main table in the gateways map
 func (s *sandboxes) publish(uplinks []string) error {
 	want := map[uint32]bool{}
 	for _, u := range uplinks {
@@ -122,8 +114,7 @@ func (s *sandboxes) publish(uplinks []string) error {
 	return nil
 }
 
-// source fills in the address and MAC of the uplink of g that mDNS queries leave from: the first IPv4 address, or the
-// IPv6 link-local one, which RFC 6762 answers on the link
+// IPv6: the link-local address, which RFC 6762 answers on the link
 func source(g *uplink.Gateway, family int) error {
 	if g.Ifindex == 0 {
 		return nil
@@ -147,7 +138,6 @@ func source(g *uplink.Gateway, family int) error {
 	return nil
 }
 
-// gateway picks the default route of the lowest metric through one of uplinks
 func gateway(routes []netlink.Route, uplinks map[uint32]bool) uplink.Gateway {
 	var best *netlink.Route
 	for i, r := range routes {
@@ -165,8 +155,7 @@ func gateway(routes []netlink.Route, uplinks map[uint32]bool) uplink.Gateway {
 	return g
 }
 
-// forward puts forwarding back on the primaries where it's off: setting all.forwarding resets it on every device, and
-// bpf_fib_lookup in their `peer` programs refuses without it (FWD_DISABLED, failing closed meanwhile)
+// Meanwhile, with forwarding off, the `peer` programs fail closed
 func (s *sandboxes) forward() error {
 	links, err := netlink.LinkList()
 	if err != nil {
@@ -195,14 +184,14 @@ func isPrimary(l netlink.Link) bool {
 	return l.Type() == "netkit" && strings.HasPrefix(l.Attrs().Name, uplink.PrimaryPrefix)
 }
 
-// gone says whether the device of ifindex is gone. Asked after reading what names it: ifindexes aren't reused soon
+// Asked after reading what names it: ifindexes aren't reused soon
 func gone(ifindex uint32) bool {
 	_, err := netlink.LinkByIndex(int(ifindex))
 	var nf netlink.LinkNotFoundError
 	return errors.As(err, &nf)
 }
 
-// notPrimary says whether the device of ifindex is gone or isn't a primary: another device got the ifindex
+// Or another device got the ifindex
 func notPrimary(ifindex uint32) bool {
 	l, err := netlink.LinkByIndex(int(ifindex))
 	if err != nil {
@@ -212,9 +201,7 @@ func notPrimary(ifindex uint32) bool {
 	return !isPrimary(l)
 }
 
-// collect removes the registrations whose primary is gone, the mdns ones whose ifindex names no primary, the pins
-// of sandboxes that ended without netns-netkit down (the launcher crashed), and primaries that went without pins for
-// orphanGrace (their up killed in between), which hold routes to their addresses
+// A primary without pins, its up killed in between, holds routes that keep its addresses from other sandboxes
 func (s *sandboxes) collect() error {
 	if err := uplink.DeleteIf(s.mdns, func(p uint32, _ uint8) bool { return notPrimary(p) }); err != nil {
 		return err
@@ -269,8 +256,6 @@ func (s *sandboxes) collect() error {
 	return nil
 }
 
-// orphaned returns the primaries that pinned names none of for longer than orphanGrace, keeping in since when each was
-// first seen so
 func orphaned(since map[uint32]time.Time, primaries []uint32, pinned map[uint32]bool, now time.Time) []uint32 {
 	var old []uint32
 	seen := map[uint32]bool{}
@@ -289,15 +274,14 @@ func orphaned(since map[uint32]time.Time, primaries []uint32, pinned map[uint32]
 	return old
 }
 
-// primaryOf reads the primary of the sandbox of dir. Missing while netns-netkit pins it, which it does once the
-// primary is there
+// Missing while netns-netkit pins it, which it does once the primary is there
 func primaryOf(dir string) (uint32, error) {
 	sb, err := uplink.ReadSandbox(dir)
 	return sb.Primary, err
 }
 
-// removeGone removes dir when the primary it names is gone, and still names it when read again right before: an up of
-// the same launcher may have put a new sandbox there meanwhile, whose pins hold its programs on
+// Read again right before the removal: an up of the same launcher may have put a new sandbox there meanwhile, whose
+// pins hold its programs on
 func removeGone(dir string, primaryOf func(string) (uint32, error), gone func(uint32) bool) (bool, error) {
 	p, err := primaryOf(dir)
 	if err != nil || !gone(p) {

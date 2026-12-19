@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Re-executed as the process whose netns openNetns inspects; blocks until stdin closes. With "nest", it runs in a user
+// Re-executed as the process whose netns OpenNetns inspects; blocks until stdin closes. With "nest", it runs in a user
 // namespace of its own and starts another such process below it, in a network namespace and, with
 // NETNS_NETKIT_TEST_USERNS=true, a user namespace of its own, and prints that one's pid
 func TestMain(m *testing.M) {
@@ -41,7 +41,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// Starts this test binary as a child in mode with clone flags, its uid map maps
 func start(flags uintptr, maps []syscall.SysProcIDMap, mode string) (*exec.Cmd, io.WriteCloser, error) {
 	child := exec.Command("/proc/self/exe")
 	child.Env = append(os.Environ(), "NETNS_NETKIT_TEST_CHILD="+mode)
@@ -57,8 +56,7 @@ func start(flags uintptr, maps []syscall.SysProcIDMap, mode string) (*exec.Cmd, 
 	return child, stdin, nil
 }
 
-// A child in a user namespace of its own (as root there) with a process below it, see TestMain. Returns the child,
-// the pid below it and a func that ends both
+// Returns the child, the pid below it and a func that ends both
 func nest(t *testing.T, userns bool) (*exec.Cmd, int, func()) {
 	t.Helper()
 	uid := unix.Getuid()
@@ -125,7 +123,6 @@ func TestOpenNetns(t *testing.T) {
 	}
 }
 
-// The user namespace chain from the netns up to the caller's
 func TestOpenNetnsChain(t *testing.T) {
 	uid := unix.Getuid()
 	self := "/proc/self/ns/user"
