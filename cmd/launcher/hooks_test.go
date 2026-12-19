@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// The start hooks: their arguments, and a warning for a hook that failed (exit 3), with what sandbox-hooks reported
-// of it on stdout, or for sandbox-hooks refusing
 func TestSandboxHooksStart(t *testing.T) {
 	w := newWorld(t)
 	report := "mesh-up: exit status 1\nRTNETLINK answers: File exists"
@@ -40,8 +38,6 @@ func TestSandboxHooksStart(t *testing.T) {
 	}
 }
 
-// A network hook that fails: its report, named, why and the last of its output, in the warning; its output still in
-// the journal
 func TestNetworkHookReport(t *testing.T) {
 	w := newWorld(t)
 	var journal strings.Builder
@@ -61,7 +57,6 @@ func TestNetworkHookReport(t *testing.T) {
 	}
 }
 
-// A network hook that leaves a process holding its output neither holds the start up nor counts as failed
 func TestNetworkHookLeavesProcess(t *testing.T) {
 	w := newWorld(t)
 	nsenter := w.script("nsenter", "sleep 5 &")

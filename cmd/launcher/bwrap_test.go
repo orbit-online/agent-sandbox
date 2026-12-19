@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// The test binary runs as the launcher with the arguments in LAUNCHER_TEST_MAIN, and as its helper when the launcher
-// starts it so, with its own
+// The launcher starts its helper from its own binary, so the test binary runs as the launcher too, with the arguments
+// in LAUNCHER_TEST_MAIN
 func TestMain(m *testing.M) {
 	if os.Getenv("LAUNCHER_TEST_MAIN") != "" {
 		if len(os.Args) < 2 || os.Args[1] != "bwrap-helper" {
@@ -24,7 +24,7 @@ func TestMain(m *testing.M) {
 }
 
 // A bwrap of the test's: it reports a child of its own on --info-fd, waits for the user namespace's block, then
-// records what it got (the block's line, fds 22 and 23) and its arguments in dir
+// records in dir that it got it, fds 22 and 23 and its arguments
 func fakeBwrap(t *testing.T, dir string) string {
 	t.Helper()
 	p := filepath.Join(dir, "bwrap")
@@ -44,7 +44,6 @@ kill "$child"
 	return p
 }
 
-// recorder writes a tool that records its arguments in dir/name and exits with status
 func recorder(t *testing.T, dir, name, status string) string {
 	t.Helper()
 	p := filepath.Join(dir, name)
@@ -80,8 +79,6 @@ func launch(t *testing.T, dir, newuidmap string) error {
 	return nil
 }
 
-// Mode parent: the helper writes the parent's ids as themselves once bwrap reported its child, then unblocks it, which
-// gets the subuid and subgid lines on fds 22 and 23 and its own arguments after the launcher's
 func TestBwrapParent(t *testing.T) {
 	dir := t.TempDir()
 	if err := launch(t, dir, recorder(t, dir, "newuidmap", "0")); err != nil {
@@ -107,7 +104,6 @@ func TestBwrapParent(t *testing.T) {
 	}
 }
 
-// A map that fails takes bwrap down before its child runs unmapped
 func TestBwrapMapFails(t *testing.T) {
 	dir := t.TempDir()
 	err := launch(t, dir, recorder(t, dir, "newuidmap", "1"))

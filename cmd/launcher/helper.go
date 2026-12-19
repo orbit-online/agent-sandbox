@@ -20,43 +20,32 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/proc"
 )
 
-// The helper bwrap.go starts before it execs into bwrap, with bwrap's info pipe on fd 3, its user namespace's block
-// pipe on fd 4 and, on the host, nixpak's info fd on 5. Unblocked without maps, bwrap's child would run as the
-// overflow uid: when anything fails, it takes bwrap and the child down instead
-
-// What the host sets up in the sandbox's netns, in nixpak's place of pasta (its slot is a no-op): the netkit pair
-// (netns-netkit --help) and, as the owner of the sandbox's user namespace, its addresses and routes, all before nixpak's
-// launcher hears the sandbox is there and lets the app start
+// In place of nixpak's pasta, whose slot is a no-op
 type netSetup struct {
-	NetnsNetkit string `json:"netnsNetkit"`
-	Nsenter     string `json:"nsenter"`
-	IP          string `json:"ip"`
-	Name        string `json:"name,omitempty"` // The launcher's, which its addresses derive from; empty for the default one
-	Mdns        bool   `json:"mdns,omitempty"` // mDNS queries out and responses in (permissions.network.mdns)
-	// permissions.network.hooks, in the order of their names: run in the netns as its owner, once eth0 is up
-	Hooks []string `json:"hooks,omitempty"`
+	NetnsNetkit string   `json:"netnsNetkit"`
+	Nsenter     string   `json:"nsenter"`
+	IP          string   `json:"ip"`
+	Name        string   `json:"name,omitempty"` // The launcher's, empty for the default one
+	Mdns        bool     `json:"mdns,omitempty"`
+	Hooks       []string `json:"hooks,omitempty"`
 }
 
-// The host's units for the sandbox's daemons, in the launcher's slice and bound to the app's unit, so they stop with
-// it and log to the journal as units of their own
 type hostUnits struct {
 	SystemdRun string `json:"systemdRun"`
 	Systemctl  string `json:"systemctl"`
 	App        string `json:"app"`    // The app's unit
-	Prefix     string `json:"prefix"` // Their names', the sandbox's name
+	Prefix     string `json:"prefix"` // The name of the sandbox
 	Slice      string `json:"slice"`
 	SystemdCat string `json:"systemdCat"`
-	Journal    string `json:"journal"`        // The host side's journal namespace, subid-broker's
-	Sandbox    string `json:"sandboxJournal"` // The sandbox's
+	Journal    string `json:"journal"` // The journal namespace of the host side
+	Sandbox    string `json:"sandboxJournal"`
 }
 
-// Stops the unit <prefix>-<name>, whatever it's doing
 func (u *hostUnits) stop(name string) {
 	_ = exec.Command(u.Systemctl, "--user", "stop", u.Prefix+"-"+name).Run()
 }
 
-// Starts the unit <prefix>-<name> running argv, logging to the journal namespace as identifier, and returns once it
-// started. Not After= the app's unit: that one is still starting, and waits for this
+// Not After= the app's unit, which is still starting and waits for this one
 func (u *hostUnits) start(name, namespace, identifier string, props []string, argv ...string) error {
 	args := []string{"--user", "--quiet", "--collect", "--unit=" + u.Prefix + "-" + name, "--slice=" + u.Slice,
 		"-p", "BindsTo=" + u.App}
@@ -73,12 +62,15 @@ func (u *hostUnits) start(name, namespace, identifier string, props []string, ar
 
 var childPidRe = regexp.MustCompile(`"child-pid":\s*([0-9]+)`)
 
+// fd 3 is the info pipe of bwrap, 4 the block pipe of its user namespace, 5 on the host nixpak's info fd, 6 with a hold
+// the write end of the block pipe of the child. Unblocked without maps, bwrap's child would run as the overflow uid:
+// when anything fails, the helper takes bwrap and the child down instead
 func runHelper(specJSON string) error {
 	var spec helperSpec
 	if err := json.Unmarshal([]byte(specJSON), &spec); err != nil {
 		return err
 	}
-	// Not for what the helper runs: holding nixpak's info fd, it would keep nixpak's launcher waiting for the info's end
+	// Holding nixpak's info fd, what the helper runs would keep nixpak's launcher waiting for the end of the info
 	for fd := 3; fd <= 5; fd++ {
 		unix.CloseOnExec(fd)
 	}
@@ -129,12 +121,11 @@ func helperSteps(spec helperSpec, info []byte, pid, bwrapPid int, block *os.File
 	if _, err := block.Write([]byte("\n")); err != nil {
 		return err
 	}
-	// The host's: the FHS env's bwrap inside runs this helper too
+	// On the host alone: the bwrap of the FHS env runs this helper too
 	if spec.Units != nil {
 		slog.Info("Step", "step", stepSandbox)
 	}
-	// What the sandbox starts without, which the user acknowledges on the splash: the hooks run in this order, each
-	// after what it builds on
+	// Each after what it builds on
 	var warnings []warning
 	if spec.Net != nil {
 		if err := spec.Net.run(pid); err != nil {
@@ -161,7 +152,6 @@ func helperSteps(spec helperSpec, info []byte, pid, bwrapPid int, block *os.File
 	return nil
 }
 
-// run joins the netns of pid to the network: the netkit pair, its addresses and default routes
 func (n *netSetup) run(pid int) error {
 	// bwrap's parent reports the pid while the child is still building the mount tree; nixpak binds /.flatpak-info
 	// last, so once it shows up the sandbox's root is final
@@ -206,7 +196,6 @@ func (n *netSetup) run(pid int) error {
 	return sandboxRoutes(n.NetnsNetkit, n.Nsenter, n.IP, ns)
 }
 
-// openSandbox opens the user and net namespaces of pid, see openNs
 func openSandbox(pid int) ([]*os.File, error) {
 	pidfd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
@@ -216,8 +205,7 @@ func openSandbox(pid int) ([]*os.File, error) {
 	return openNs(pid, pidfd)
 }
 
-// ipBatch is what eth0 in the sandbox gets: its addresses and up (sandboxRoutes adds the default routes). No
-// neighbours: netkit in L3 mode has no ARP
+// No neighbours: netkit in L3 mode has no ARP
 func ipBatch(v4, v6 string) string {
 	return "link set lo up\n" +
 		"addr add " + v4 + "/32 dev eth0\n" +
@@ -225,8 +213,7 @@ func ipBatch(v4, v6 string) string {
 		"link set eth0 up\n"
 }
 
-// defaultUplinks asks netns-netkit for the ifindexes of the uplinks with the default route of IPv4 and of IPv6, 0 for
-// none, which only its group reads
+// The pins of the uplinks open to the group of netns-netkit alone
 func defaultUplinks(netnsNetkit string) ([2]int, error) {
 	var ups [2]int
 	out, err := exec.Command(netnsNetkit, "uplinks").Output()
@@ -239,8 +226,7 @@ func defaultUplinks(netnsNetkit string) ([2]int, error) {
 	return ups, nil
 }
 
-// openNs opens the user and net namespaces of pid, the process of pidfd, which must still run after: a pid that was
-// reused in between would name the namespaces of another process
+// pidfd is checked after the opens: a pid reused in between would name the namespaces of another process
 func openNs(pid, pidfd int) ([]*os.File, error) {
 	var ns []*os.File
 	for _, kind := range []string{"user", "net"} {
@@ -264,8 +250,7 @@ func closeNs(ns []*os.File) {
 	}
 }
 
-// ipIn runs ip in ns (openNs) as the owner of the user namespace, which owns the netns. --keep-caps: exec would
-// otherwise drop the caps setns granted. On the host's mounts, so with no environment: see noEnv
+// --keep-caps: exec would drop the capabilities setns granted
 func ipIn(nsenter, ipTool string, ns []*os.File) *exec.Cmd {
 	ip := exec.Command(nsenter, "--user=/proc/self/fd/3", "--net=/proc/self/fd/4", "--preserve-credentials", "--keep-caps",
 		ipTool, "-batch", "-")
@@ -274,16 +259,14 @@ func ipIn(nsenter, ipTool string, ns []*os.File) *exec.Cmd {
 	return ip
 }
 
-// The environment of what the helper runs with capabilities in the sandbox's namespaces: none. The helper's own is
-// the sandbox's, which nixpak's launcher hands bwrap, and on the host's mounts its PATH names directories the sandbox
-// may write (extraPath in a read-write bind: ~/.claude/bin), so a hook that runs a command by name would run the
-// sandbox's, as the user on the host. As sandbox-hooks gives its hooks none
+// For what the helper runs with capabilities in the namespaces of the sandbox. The environment of the helper itself
+// is that of the sandbox, whose PATH may name a directory the sandbox writes (extraPath in a read-write bind): on the
+// host mounts, a hook that runs a command by name would run one of the sandbox, as the user on the host
 var noEnv = []string{}
 
-// sandboxRoutes gives eth0 in the netns of ns (openNs) a default route for each family the host has an uplink with a default
-// route of, and none for the others: peer drops what no uplink takes, and with a default route there a connection to a
-// dual-stack name would wait on IPv6, which glibc prefers, instead of failing over to IPv4 at once. As the owner of the
-// user namespace of the sandbox: netns-netkit has no CAP_SYS_ADMIN to enter its netns
+// No default route for a family without an uplink: peer drops it anyway, and with one a connection to a dual-stack
+// name would wait on IPv6, which glibc prefers, instead of failing over to IPv4 at once. Run here, as the owner of
+// the user namespace: netns-netkit has no CAP_SYS_ADMIN to enter the netns
 func sandboxRoutes(netnsNetkit, nsenter, ipTool string, ns []*os.File) error {
 	ups, err := defaultUplinks(netnsNetkit)
 	if err != nil {

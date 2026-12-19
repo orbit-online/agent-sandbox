@@ -10,12 +10,9 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// The DNS configuration of the host as systemd-resolved or NetworkManager has it, and which of it the sandbox gets in its
-// resolv.conf (dns.go follows it)
-
-// dnsServer is a DNS server of the host: on the link of ifindex, 0 for a global one, from a VPN by the word of
-// NetworkManager. split is a server for its routing domains alone (split DNS, `~corp.example`), which resolv.conf can't
-// say: a link that isn't a default route of resolved, or a scope with routing domains other than `~.`
+// ifindex is 0 for a global server, vpn the word of NetworkManager. split is a server for its routing domains alone
+// (`~corp.example`), which resolv.conf can't say: on a link that isn't a default route of resolved, or in a scope with
+// routing domains other than `~.`
 type dnsServer struct {
 	ifindex int
 	addr    netip.Addr
@@ -36,7 +33,7 @@ type dnsConfig struct {
 	domains []dnsDomain
 }
 
-// resolvedServer is an entry of Manager.DNSEx of resolved, a(iiayqs)
+// An entry of Manager.DNSEx of resolved, a(iiayqs)
 type resolvedServer struct {
 	Ifindex int32
 	Family  int32
@@ -45,18 +42,17 @@ type resolvedServer struct {
 	Name    string
 }
 
-// resolvedDomain is an entry of Manager.Domains of resolved, a(isb)
+// An entry of Manager.Domains of resolved, a(isb)
 type resolvedDomain struct {
 	Ifindex   int32
 	Name      string
 	RouteOnly bool
 }
 
-// fromResolved takes the servers on port 53 (resolv.conf has no ports) and the search domains (routing-only ones left
-// out). defaultRoute has the DefaultRoute of the links, a link missing from it is one. resolved sends every query the
-// routing domains don't match to the global servers too, whatever their domains; here a global scope with routing
-// domains other than `~.` is split DNS like a link of resolved with them (ops-cluster: CoreDNS of k3s, on an address
-// of Cilium the sandbox can't reach, for `~k3s.internal`)
+// Port 53 alone: resolv.conf has no ports. A link missing from defaultRoute counts as a default route.
+// resolved sends every query the routing domains don't match to the global servers too, whatever their domains; here
+// a global scope with routing domains other than `~.` is split DNS, as a link with them is (CoreDNS of k3s for
+// `~k3s.internal`, on an address the sandbox can't reach)
 func fromResolved(servers []resolvedServer, domains []resolvedDomain, defaultRoute map[int]bool) dnsConfig {
 	var c dnsConfig
 	globalSplit := slices.ContainsFunc(domains, func(d resolvedDomain) bool {
@@ -80,8 +76,7 @@ func fromResolved(servers []resolvedServer, domains []resolvedDomain, defaultRou
 	return c
 }
 
-// fromNM takes DnsManager.Configuration of NetworkManager, aa{sv}, highest priority (lowest value) first. ifindex maps
-// an interface name, empty for a global entry, to its ifindex, 0 for none
+// DnsManager.Configuration, aa{sv}, the lowest priority value first
 func fromNM(entries []map[string]dbus.Variant, ifindex func(string) int) dnsConfig {
 	entries = slices.Clone(entries)
 	slices.SortStableFunc(entries, func(a, b map[string]dbus.Variant) int {
@@ -118,16 +113,12 @@ func fromNM(entries []map[string]dbus.Variant, ifindex func(string) int) dnsConf
 	return c
 }
 
-// hostRoute is how the host routes to an address: the ifindex of the device, and whether the host delivers it
-// locally
 type hostRoute func(netip.Addr) (ifindex int, local bool, err error)
 
-// resolvConf is what the sandbox gets of c, given the ifindexes of the uplinks it leaves through: the servers on those
-// links, and the global ones the host routes through them or that are public. Never those of a VPN (the sandbox leaves
-// through the uplink, around the VPN) or of split DNS (resolv.conf would send every query there; a search domain of
-// such a scope goes with its servers, or every name under it would go to the LAN resolver), and nothing the sandbox can't reach: loopback, link-local and multicast
-// addresses and those of the host (the `peer` program drops local delivery). A global server with a private address the
-// host routes elsewhere is behind a VPN or on a host-only network. Empty when no server is left
+// Never the servers of a VPN, which the sandbox leaves around, or of split DNS: resolv.conf would send every query
+// there. A search domain of such a scope goes with its servers, or every name under it would go to the LAN resolver.
+// Nor addresses of the host, whose local delivery peer drops. A global server with a private address the host routes
+// elsewhere is behind a VPN or on a host-only network
 func resolvConf(c dnsConfig, uplinks map[int]bool, route hostRoute) string {
 	var b strings.Builder
 	seen := map[netip.Addr]bool{}
@@ -177,8 +168,7 @@ func hostname(name string) bool {
 // Shared address space (RFC 6598), which IsPrivate leaves out: carrier-grade NAT, and the addresses of Tailscale
 var sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
 
-// public is whether a is an address of the internet, which the sandbox reaches through its uplink whatever the host
-// does
+// The sandbox reaches an address of the internet through its uplink, whatever the host does
 func public(a netip.Addr) bool {
 	return a.IsGlobalUnicast() && !a.IsPrivate() && !sharedSpace.Contains(a)
 }

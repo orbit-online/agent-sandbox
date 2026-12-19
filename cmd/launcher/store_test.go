@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// A missing record deletes nix/ and copies the paths the store lacks, telling the progress up to 1 at most
 func TestSyncStoreFresh(t *testing.T) {
 	w := newWorld(t)
 	planted := filepath.Join(w.cfg.StateDir, "nix/store/planted")
@@ -48,7 +47,6 @@ func TestSyncStoreFresh(t *testing.T) {
 	}
 }
 
-// A store directory that is a link is refused before anything else, and one swapped for another deletes nix/
 func TestSyncStoreSwapped(t *testing.T) {
 	w := newWorld(t)
 	if err := syncStore(w.cfg, nil); err != nil {

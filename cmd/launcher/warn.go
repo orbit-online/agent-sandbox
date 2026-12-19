@@ -12,28 +12,18 @@ import (
 	"time"
 )
 
-// What goes wrong in the start that the sandbox can start without, a hook of the network say: bwrap's helper on the
-// host hands it to supervise over a socket in the host's runtime dir, which no sandbox reaches (binds there are refused),
-// and holds the start until supervise answers, once the user chose Continue on the splash. Without supervise listening,
-// or without a splash, the start goes on at once
-
-// warnSocket is where supervise listens for the warnings of the start of unit
 func warnSocket(unit string) string {
 	return filepath.Join(runtimeDir(), unit+".warn")
 }
 
-// The most the warnings of a start may be, as JSON
 const warnMax = 32 << 10
 
-// A warning: what the sandbox starts without, and what went wrong in the words of what failed (a hook's report,
-// hookout.Report), for the splash's box of the launcher's own lines
+// Text is what the sandbox starts without, Detail what went wrong in the words of what failed
 type warning struct {
 	Text   string `json:"text"`
 	Detail string `json:"detail,omitempty"`
 }
 
-// acknowledge has supervise of unit show warnings and returns once the user acknowledged them, or at once when no
-// supervise listens
 func acknowledge(unit string, warnings []warning) {
 	for _, w := range warnings {
 		slog.Warn("Warning", "text", w.Text, "detail", w.Detail)
@@ -54,13 +44,11 @@ func acknowledge(unit string, warnings []warning) {
 	io.Copy(io.Discard, c)
 }
 
-// warnings is supervise's end
 type warnings struct {
 	ln   net.Listener
 	path string
 }
 
-// listenWarnings serves the warnings of the start on sp until close
 func listenWarnings(cfg *config, sp *splash) *warnings {
 	w := &warnings{path: warnSocket(cfg.Unit)}
 	if err := os.MkdirAll(filepath.Dir(w.path), 0o700); err != nil {
@@ -86,7 +74,6 @@ func listenWarnings(cfg *config, sp *splash) *warnings {
 	return w
 }
 
-// serveWarning shows a warning on sp until the user goes on, or the splash is gone, then lets the helper go on
 func serveWarning(c net.Conn, sp *splash) {
 	defer c.Close()
 	c.SetReadDeadline(time.Now().Add(5 * time.Second))

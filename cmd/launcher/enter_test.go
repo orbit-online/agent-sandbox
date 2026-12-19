@@ -9,8 +9,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// A re-entry hands the sandbox none of the caller's descriptors past its standard streams: one left open across exec,
-// as a shell's 3<file is, reaches a child before closeInherited and none after
 func TestCloseInherited(t *testing.T) {
 	var p [2]int
 	if err := unix.Pipe(p[:]); err != nil {

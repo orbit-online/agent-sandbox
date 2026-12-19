@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// world is a launcher's config whose tools are scripts of the test's, logging their calls to log
 type world struct {
 	t   *testing.T
 	dir string
@@ -17,7 +16,6 @@ type world struct {
 	log string
 }
 
-// script writes an executable sh script to the world's bin/ and returns its path
 func (w *world) script(name, body string) string {
 	w.t.Helper()
 	p := filepath.Join(w.dir, "bin", name)
@@ -68,7 +66,6 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-// notifySocket listens where supervise sends sd_notify's messages and returns them as they come
 func notifySocket(t *testing.T) <-chan string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "notify")

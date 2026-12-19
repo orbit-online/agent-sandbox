@@ -11,7 +11,6 @@ import (
 	"time"
 )
 
-// The app's ready line closes the splash and tells systemd the unit started; the app's output goes on to the journal
 func TestSuperviseReady(t *testing.T) {
 	w := newWorld(t)
 	msgs := notifySocket(t)
@@ -37,7 +36,6 @@ func TestSuperviseReady(t *testing.T) {
 	}
 }
 
-// A refusal before nixpak's launcher runs goes to the result file, for start, before systemd hears the start ended
 func TestSuperviseRefusal(t *testing.T) {
 	w := newWorld(t)
 	msgs := notifySocket(t)
@@ -57,7 +55,6 @@ func TestSuperviseRefusal(t *testing.T) {
 	}
 }
 
-// An app that ends with an error before its window is up: its status, and its last output in the splash's error
 func TestSuperviseAppFails(t *testing.T) {
 	w := newWorld(t)
 	notifySocket(t)
@@ -75,7 +72,6 @@ func TestSuperviseAppFails(t *testing.T) {
 	}
 }
 
-// The tail keeps the last lines within its size, the newest whole
 func TestTail(t *testing.T) {
 	tl := &tail{max: 10}
 	for _, l := range []string{"one", "two", "three", "a very long line"} {
@@ -92,7 +88,6 @@ func TestTail(t *testing.T) {
 	}
 }
 
-// The splash missing doesn't stop a start
 func TestNoSplash(t *testing.T) {
 	w := newWorld(t)
 	msgs := notifySocket(t)
@@ -138,8 +133,6 @@ func (w *world) file(name, data string) {
 	}
 }
 
-// The host side's markers move the splash's step on, the estimate from earlier launches its bar; what the sandbox
-// gets quoted into a helper's line moves nothing
 func TestSuperviseSteps(t *testing.T) {
 	w := newWorld(t)
 	msgs := notifySocket(t)
@@ -175,7 +168,6 @@ func TestSuperviseSteps(t *testing.T) {
 	}
 }
 
-// A failed start shows the host side's warnings, labelled, apart from the sandbox's entries, which are the app's
 func TestSuperviseFailureLogs(t *testing.T) {
 	w := newWorld(t)
 	notifySocket(t)
@@ -198,8 +190,6 @@ func TestSuperviseFailureLogs(t *testing.T) {
 	}
 }
 
-// What the state script went on without (state.sh's merge leaving a config it couldn't merge) reaches the journal, and
-// the start goes on
 func TestSuperviseStateWarning(t *testing.T) {
 	w := newWorld(t)
 	msgs := notifySocket(t)

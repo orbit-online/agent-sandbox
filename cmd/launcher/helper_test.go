@@ -11,7 +11,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// openNs refuses a pid whose process isn't the one of the pidfd any more, as after a reuse of the pid
 func TestOpenNsGone(t *testing.T) {
 	self, err := unix.PidfdOpen(os.Getpid(), 0)
 	if err != nil {
@@ -39,8 +38,6 @@ func TestOpenNsGone(t *testing.T) {
 	}
 }
 
-// What the helper runs in the netns with capabilities, ip and the launcher's network hooks, gets nothing of the
-// helper's environment, which is the sandbox's: no PATH with a directory the sandbox writes ahead of the host's
 func TestNetnsEnvironment(t *testing.T) {
 	w := newWorld(t)
 	seen := filepath.Join(w.dir, "env")

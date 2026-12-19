@@ -11,18 +11,17 @@ import (
 	"time"
 )
 
-// What the splash learns from the launcher's journal namespaces through journalctl. The host side's is written by the
-// host's helpers alone, so its identifiers can label what the splash shows; the sandbox's holds whatever the sandbox
-// wrote there, which the splash shows only as the app's output (models/journal.als, S15)
+// Only the helpers on the host write the namespace of the host side, so its identifiers can label what the splash
+// shows. That of the sandbox holds whatever the sandbox wrote there, shown only as output of the app
+// (models/journal.als, S15)
 
-// An entry, with the fields the splash uses. journald wakes a follower on a timer, 250 ms to over 450 ms after an
-// entry and in batches, so a marker counts from at, when journald received it
+// journald wakes a follower on a timer, 250 ms to over 450 ms after an entry and in batches, so a marker counts from
+// at, when journald received it
 type entry struct {
 	ident, msg string
 	at         time.Time
 }
 
-// journalctl runs journalctl on the namespace with args, handing each entry to each, and returns once it ends
 func journalctl(cfg *config, namespace string, each func(entry), args ...string) error {
 	cmd := exec.Command(cfg.Tools.Journalctl, append([]string{"--namespace=" + namespace, "--no-pager", "-q",
 		"-o", "json", "--output-fields=MESSAGE,SYSLOG_IDENTIFIER"}, args...)...)
@@ -56,8 +55,8 @@ func readEntries(r io.Reader, each func(entry)) {
 	}
 }
 
-// field is a field's value: journalctl's JSON has a string, an array of bytes when it isn't UTF-8, or an array of
-// those when the field repeats, of which the first counts
+// journalctl's JSON has a string, an array of bytes when the value isn't UTF-8, or an array of those when the field
+// repeats, of which the first counts
 func field(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
@@ -80,7 +79,6 @@ func field(raw json.RawMessage) string {
 
 func since(t time.Time) string { return fmt.Sprintf("--since=@%d.%06d", t.Unix(), t.Nanosecond()/1000) }
 
-// followHost hands each entry of the host side's namespace since began to each until stop
 func followHost(cfg *config, began time.Time, each func(entry)) (stop func()) {
 	if cfg.Journal == "" || cfg.Tools.Journalctl == "" {
 		return func() {}
@@ -107,20 +105,17 @@ func followHost(cfg *config, began time.Time, each func(entry)) (stop func()) {
 	}
 }
 
-// readHost hands each entry of the host side's namespace since began to each, as the journal's files have them now
 func readHost(cfg *config, began time.Time, each func(entry)) {
 	if cfg.Journal != "" && cfg.Tools.Journalctl != "" {
 		journalctl(cfg, cfg.Journal, each, since(began))
 	}
 }
 
-// Started lines of earlier launches this many back at most, of supervise's lines this many back
 const (
 	historyLaunches = 5
 	historyLines    = 300
 )
 
-// history reads the durations to each step from supervise's Started lines of the latest launches, newest first
 func history(cfg *config) []map[string]time.Duration {
 	if cfg.Journal == "" || cfg.Tools.Journalctl == "" {
 		return nil
@@ -136,14 +131,11 @@ func history(cfg *config) []map[string]time.Duration {
 	return h
 }
 
-// Logs settle this long before a failure shows them: a helper's last lines may still be on their way to journald
+// A helper's last lines may still be on their way to journald when a failure shows them
 const settle = 300 * time.Millisecond
 
-// What a failed start shows of the host side's journal: its warnings and errors since began
 const hostLines = 50
 
-// failureLogs are the host side's warnings and errors since began, each labelled with its identifier, and the
-// sandbox's last entries, or tail without them
 func failureLogs(cfg *config, began time.Time, pumped *tail) (host, app string) {
 	if cfg.Tools.Journalctl == "" {
 		return "", pumped.String()

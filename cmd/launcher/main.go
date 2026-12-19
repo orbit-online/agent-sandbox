@@ -67,15 +67,14 @@ Options:
                        (helper.go, hostUnits)
 `
 
-// The launcher's config, as launch.nix writes it
 type config struct {
 	AppID          string   `json:"appId"`
-	Sandbox        string   `json:"sandbox"`        // The sandbox's name, <app>[-<launcher>]: its wrapper's, its units'
-	App            string   `json:"app"`            // The app's name for the user: "Starting <app>"
-	AppArgs        []string `json:"appArgs"`        // Ahead of the caller's, on every start and re-entry
-	Unit           string   `json:"unit"`           // The app's unit
-	Journal        string   `json:"journal"`        // The journal namespace the launcher's host side logs to
-	SandboxJournal string   `json:"sandboxJournal"` // The one the sandbox and the app's output log to
+	Sandbox        string   `json:"sandbox"` // <app>[-<launcher>]
+	App            string   `json:"app"`     // The app's name for the user
+	AppArgs        []string `json:"appArgs"`
+	Unit           string   `json:"unit"`
+	Journal        string   `json:"journal"` // The journal namespace of the host side
+	SandboxJournal string   `json:"sandboxJournal"`
 	Slice          string   `json:"slice"`
 	AppPid         int      `json:"appPid"`
 	StateDir       string   `json:"stateDir"`
@@ -83,15 +82,15 @@ type config struct {
 	Scratchpad     string   `json:"scratchpad"`
 	HomeDirs       []string `json:"homeDirs"`
 	RequiredBinds  []string `json:"requiredBinds"`
-	State          string   `json:"state"` // <sandbox>-state, see confine.sh
+	State          string   `json:"state"` // <sandbox>-state
 	StoreRoots     string   `json:"storeRoots"`
 	StoreRootsLink string   `json:"storeRootsLink"`
 	NixpakLauncher string   `json:"nixpakLauncher"`
-	Ready          string   `json:"ready"`       // The line the app prints on stdout when its first window is ready
-	Relaunch       int      `json:"relaunch"`    // The status the app exits with to be started again, 0 for none
-	Nameservers    []string `json:"nameservers"` // The sandbox's DNS servers, the host's (dns.go) when empty
-	Network        bool     `json:"network"`     // Off: lo alone in the netns of the sandbox, no netkit pair and no DNS
-	Hooks          bool     `json:"hooks"`       // sandbox-hooks has hooks: stop runs them when the unit ends
+	Ready          string   `json:"ready"`    // The line the app prints on stdout when its first window is ready
+	Relaunch       int      `json:"relaunch"` // The status the app exits with to be started again, 0 for none
+	Nameservers    []string `json:"nameservers"`
+	Network        bool     `json:"network"`
+	Hooks          bool     `json:"hooks"` // sandbox-hooks has hooks for this sandbox
 	Tools          struct {
 		IP         string `json:"ip"`
 		Journalctl string `json:"journalctl"`
@@ -102,16 +101,16 @@ type config struct {
 		SystemdRun string `json:"systemdRun"`
 		SystemdCat string `json:"systemdCat"`
 		Unshare    string `json:"unshare"`
-		WrapperDir string `json:"wrapperDir"` // newuidmap and newgidmap, for unshare, and netns-netkit
+		WrapperDir string `json:"wrapperDir"` // newuidmap, newgidmap, netns-netkit and sandbox-hooks
 	} `json:"tools"`
 	Permissions *struct {
 		Config string   `json:"config"`
 		Dir    string   `json:"dir"`
 		Unit   string   `json:"unit"`
 		Broker string   `json:"broker"`
-		Window []string `json:"window"` // The Permissions window's command, $XDG_RUNTIME_DIR expanded
+		Window []string `json:"window"` // Environment variables in it are expanded
 	} `json:"permissions"`
-	Splash []string `json:"splash"` // The splash's command, without --app-id
+	Splash []string `json:"splash"` // Without --app-id
 }
 
 func main() {
@@ -169,7 +168,6 @@ func run(cfg *config, path string, opts docopt.Opts) error {
 	return setTheme(cfg, scheme)
 }
 
-// runTool runs the subcommands that take no launcher config: bwrap and its helper
 func runTool(opts docopt.Opts) error {
 	if opts["bwrap-helper"] == true {
 		spec, _ := opts.String("<spec>")
@@ -204,10 +202,10 @@ func runTool(opts docopt.Opts) error {
 	return runBwrap(o, args)
 }
 
-// On the host, bwrap and its helper log to the host side's journal namespace once they know it (hostLog), not to the
-// stderr of nixpak's launcher, which supervise pumps into the sandbox's namespace with the app's output
+// On the host, bwrap and its helper log to the journal namespace of the host side once they know it: their stderr is
+// that of nixpak's launcher, which supervise pumps into the namespace of the sandbox with the output of the app
 var (
-	hostOut    io.Writer = os.Stderr // Where the commands they run print
+	hostOut    io.Writer = os.Stderr // For the commands they run
 	endHostLog           = func() {}
 )
 
@@ -231,13 +229,11 @@ func hostLog(u *hostUnits) {
 	}
 }
 
-// exitError ends the launcher with its status, having said why already
+// The launcher said why already
 type exitError int
 
 func (e exitError) Error() string { return "exit status " + strconv.Itoa(int(e)) }
 
-// progName is how the launcher names itself in messages and the journal: the sandbox's name, its wrapper's
-// (claude-desktop for Claude Desktop's default launcher)
 func progName(cfg *config) string {
 	if cfg != nil && cfg.Sandbox != "" {
 		return cfg.Sandbox
@@ -245,9 +241,8 @@ func progName(cfg *config) string {
 	return "agent-sandbox"
 }
 
-// runtimeDir is the directory in the host's runtime dir every app's launchers share, of mode 0700, which no sandbox
-// reaches: the module refuses a bind that holds it or lies in it (core.nix, sourceRefusal), the broker's ceiling denies
-// it and its host sockets refuse it, and vm-launch looks ("the host's runtime dir stays out of the sandbox")
+// Shared by the launchers of every app. No sandbox reaches it: the module refuses a bind that holds it or lies in it,
+// the ceiling of the permissions broker denies it and its host sockets refuse it
 func runtimeDir() string {
 	return filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "agent-sandbox")
 }
@@ -264,7 +259,6 @@ func loadConfig(path string) (*config, error) {
 	return &cfg, nil
 }
 
-// readVars reads the sandbox's environment the wrapper expanded in bash, NUL-separated, from --vars-fd or --vars-file
 func readVars(opts docopt.Opts) ([]string, error) {
 	var data []byte
 	if path, _ := opts.String("--vars-file"); path != "" {

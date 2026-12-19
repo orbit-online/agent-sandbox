@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// The user's subuid range, their own id kept as itself
 func TestSubidMap(t *testing.T) {
 	subuid := "bob:100000:65536\nalice:200000:65536\n"
 	m, err := subidMap(strings.NewReader(subuid), "alice", 1000)
@@ -25,7 +24,6 @@ func TestSubidMap(t *testing.T) {
 	}
 }
 
-// The parent's map as itself, and the subuid lines around the user's own id wherever it falls
 func TestIdentityMapAndLines(t *testing.T) {
 	m, err := identityMap(strings.NewReader("         0     200000       1000\n      1000       1000          1\n      1001     201001      64535\n"))
 	if err != nil {

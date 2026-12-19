@@ -16,15 +16,8 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/hookout"
 )
 
-// The hooks bwrap's helper runs once the sandbox's netns is set up: the NixOS module's start hooks through
-// sandbox-hooks, then the launcher's permissions.network.hooks. What fails becomes a warning on the splash, with the
-// failed hook's report (hookout.Report) in the box of the launcher's lines
-
-// A hook of permissions.network.hooks gets this long
 var netHookTimeout = 30 * time.Second
 
-// hooks runs permissions.network.hooks in the netns of pid as its owner, and says which failed, with why and the last
-// of its output
 func (n *netSetup) hooks(pid int) []warning {
 	if len(n.Hooks) == 0 {
 		return nil
@@ -49,18 +42,13 @@ func (n *netSetup) hooks(pid int) []warning {
 	return warnings
 }
 
-// The hooks of agent-sandbox.hooks (NixOS module), which sandbox-hooks runs with the capabilities each declares
 type sandboxHooks struct {
 	Exe  string `json:"exe"`            // The wrapper
 	Name string `json:"name,omitempty"` // The launcher's, empty for the default one
 }
 
-// The most the launcher keeps of the reports of the start hooks that failed
 const hookReportsMax = 16 << 10
 
-// start runs the start hooks for the sandbox of pid, and says what failed: sandbox-hooks reports each hook that
-// failed on its stdout (hookout.Report), its log and the hooks' output whole going to the journal on its stderr, a
-// journal stream it writes priorities to
 func (h *sandboxHooks) start(pid int) []warning {
 	args := []string{"start", strconv.Itoa(pid)}
 	if h.Name != "" {
@@ -83,7 +71,7 @@ func (h *sandboxHooks) start(pid int) []warning {
 	}
 }
 
-// limitedBuffer keeps the first max bytes written to it and drops the rest, never failing the writer
+// Never fails the writer
 type limitedBuffer struct {
 	max int
 	buf bytes.Buffer
@@ -98,7 +86,6 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 
 func (b *limitedBuffer) String() string { return b.buf.String() }
 
-// runIn runs a hook of permissions.network.hooks in ns (openNs) as the owner of the user namespace, as ipIn runs ip
 func runIn(nsenter, hook string, ns []*os.File, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), netHookTimeout)
 	defer cancel()
@@ -107,7 +94,7 @@ func runIn(nsenter, hook string, ns []*os.File, out io.Writer) error {
 	cmd.ExtraFiles = ns
 	cmd.Env = noEnv
 	cmd.Stdout, cmd.Stderr = out, out
-	// What it left running holding its output doesn't hold the start up, see hookout
+	// What it left running holding its output doesn't hold the start up
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	if ctx.Err() != nil {

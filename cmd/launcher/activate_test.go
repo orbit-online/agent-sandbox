@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-// A launch while the app's unit runs without a sandbox leaves its activation token for supervise and signals it,
-// starting nothing
 func TestStartActivates(t *testing.T) {
 	w := newWorld(t)
 	w.cfg.Tools.Systemctl = w.script("systemctl", `case "$*" in *ActiveState*) echo activating;; esac`)
@@ -29,7 +27,6 @@ func TestStartActivates(t *testing.T) {
 	}
 }
 
-// Without a token, as from a terminal, it says where the app is instead
 func TestStartRunningWithoutToken(t *testing.T) {
 	w := newWorld(t)
 	w.cfg.Tools.Systemctl = w.script("systemctl", `case "$*" in *ActiveState*) echo active;; esac`)
@@ -43,7 +40,6 @@ func TestStartRunningWithoutToken(t *testing.T) {
 	}
 }
 
-// A unit that doesn't run is started
 func TestStartInactive(t *testing.T) {
 	w := newWorld(t)
 	w.cfg.Tools.Systemctl = w.script("systemctl", `case "$*" in *ActiveState*) echo inactive;; esac`)
@@ -56,8 +52,6 @@ func TestStartInactive(t *testing.T) {
 	}
 }
 
-// SIGUSR1 hands the left token to the splash showing the error: a failed start's, and the one shown once the app
-// was up
 func TestSuperviseActivate(t *testing.T) {
 	for name, app := range map[string]string{
 		"start":   "exit 3",

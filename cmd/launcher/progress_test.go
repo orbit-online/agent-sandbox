@@ -12,8 +12,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/journal"
 )
 
-// Only a helper's own Step lines and the proxy's Listening line mark steps, not what the sandbox gets quoted into a
-// helper's line
 func TestMarker(t *testing.T) {
 	cfg := &config{Sandbox: "claude-desktop-work"}
 	for _, c := range []struct {
@@ -41,7 +39,6 @@ func secs(kv ...any) map[string]time.Duration {
 	return m
 }
 
-// Each step at its median share of the whole start, the bar creeping towards the next one and never past it
 func TestEstimate(t *testing.T) {
 	hist := []map[string]time.Duration{
 		secs(stepPrepared, 1.0, stepProxy, 2.0, stepSandbox, 3.0, stepNetwork, 6.0, stepReady, 10.0),
@@ -92,7 +89,6 @@ func TestEstimate(t *testing.T) {
 	}
 }
 
-// What started logs, history reads back
 func TestStartedLine(t *testing.T) {
 	var buf bytes.Buffer
 	prev := slog.Default()
@@ -124,7 +120,6 @@ func TestReadable(t *testing.T) {
 	}
 }
 
-// journalctl's JSON: a string, bytes when not UTF-8, the first of a repeated field
 func TestField(t *testing.T) {
 	var got []entry
 	readEntries(strings.NewReader(`{"MESSAGE":"a","SYSLOG_IDENTIFIER":"i","__REALTIME_TIMESTAMP":"1700000000123456"}
@@ -137,8 +132,6 @@ not json
 	}
 }
 
-// Each step counts from when journald got its marker; one that comes after the app's ready line still counts for the
-// durations, without moving the splash back
 func TestLateMarker(t *testing.T) {
 	began := time.Now()
 	p := newProgress(&splash{}, began, nil)
@@ -153,7 +146,6 @@ func TestLateMarker(t *testing.T) {
 	}
 }
 
-// The copy gets a segment of its own that only grows, from where the bar was to where the rest of the start goes on
 func TestCopySegment(t *testing.T) {
 	hist := []map[string]time.Duration{secs(stepPrepared, 1.0, stepReady, 4.0)}
 	p := newProgress(&splash{}, time.Now(), hist)
@@ -193,7 +185,6 @@ func TestCopySegment(t *testing.T) {
 	}
 }
 
-// The last step names the app, as the config has it
 func TestStepText(t *testing.T) {
 	i := slices.IndexFunc(steps, func(s struct{ name, text string }) bool { return s.name == stepNetwork })
 	if got := stepText("Paseo", i); got != "Starting Paseo" {

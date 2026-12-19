@@ -26,7 +26,6 @@ type fakeResolved struct {
 
 const fakeLinkPath = resolvedPath + "/link/_32"
 
-// fakeManager is the GetLink of fakeResolved
 type fakeManager struct{ f *fakeResolved }
 
 func (m fakeManager) GetLink(ifindex int32) (dbus.ObjectPath, *dbus.Error) {
@@ -38,7 +37,6 @@ func (m fakeManager) GetLink(ifindex int32) (dbus.ObjectPath, *dbus.Error) {
 	return fakeLinkPath, nil
 }
 
-// fakeLink is the properties of link 2 of fakeResolved
 type fakeLink struct{ f *fakeResolved }
 
 func (l fakeLink) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
@@ -69,8 +67,6 @@ func (f *fakeResolved) Get(iface, prop string) (dbus.Variant, *dbus.Error) {
 	return dbus.MakeVariant([]resolvedServer{{Ifindex: 2, Family: 2, Addr: a.AsSlice()}}), nil
 }
 
-// systemBus starts a dbus-daemon at dir/bus, the system bus of the test, with f as resolved on it, and returns how to
-// stop it
 func systemBus(t *testing.T, dir string, f *fakeResolved) func() {
 	t.Helper()
 	conf := filepath.Join(dir, "bus.conf")
@@ -119,8 +115,6 @@ func systemBus(t *testing.T, dir string, f *fakeResolved) func() {
 	return stop
 }
 
-// The DNS of the host followed: a read that fails keeps what the file holds, what changed before follow subscribed is
-// read once it did, and the system bus going away and coming back is followed again
 func TestDNSFollow(t *testing.T) {
 	w := newWorld(t)
 	out := filepath.Join(w.dir, "resolv.conf")
@@ -158,8 +152,6 @@ func TestDNSFollow(t *testing.T) {
 	waitFor("After the system bus came back", "nameserver 192.0.2.55\n")
 }
 
-// A server on a link resolved doesn't take as a default route is split DNS, left out; one on a link GetLink doesn't
-// know (gone meanwhile) is kept
 func TestDNSLinkDefaultRoute(t *testing.T) {
 	w := newWorld(t)
 	w.script("netns-netkit", "echo 2 0")

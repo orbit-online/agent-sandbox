@@ -25,12 +25,8 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/journal"
 )
 
-// supervise is the app's unit: it prepares the sandbox under a splash, runs nixpak's launcher, follows the desktop's
-// colour scheme and tells systemd (Type=notify) once the app is up, or why it didn't start, which it leaves for start
-// in the result file first. Its stdout and stderr are the unit's, the journal
 func supervise(cfg *config, vars, args []string) error {
-	// A launch while the unit runs without a sandbox asks for the splash at the front (activateUnit). First, as
-	// SIGUSR1 ends the process until it's caught
+	// First: SIGUSR1 ends the process until it is caught
 	usr1 := make(chan os.Signal, 1)
 	signal.Notify(usr1, syscall.SIGUSR1)
 	defer signal.Stop(usr1)
@@ -93,11 +89,10 @@ func supervise(cfg *config, vars, args []string) error {
 			return failStart(cfg, sp, err.Error(), began, &tail{max: tailMax})
 		}
 	case <-sp.aborted:
-		// What prepare still runs ends with the unit; a store sync cut off goes on at the next start (store.go)
+		// What prepare still runs ends with the unit; a store sync cut off goes on at the next start
 		return abortStart(cfg, sp, nil)
 	}
 	dns.follow()
-	// The GTK theme, now and on every change, until the app ends
 	if conn != nil {
 		if err := watchScheme(conn, func(s uint32) {
 			sp.dark(s == 1)
@@ -179,7 +174,6 @@ func supervise(cfg *config, vars, args []string) error {
 			slog.Info("The app asked to be started again")
 			return exitError(code)
 		}
-		// It ran: the error window on its own, as the app's
 		slog.Error("The app ended", "status", exit)
 		failed := showSplash(cfg)
 		shown.Store(failed)
@@ -198,18 +192,16 @@ func supervise(cfg *config, vars, args []string) error {
 	return exitError(code)
 }
 
-// prepare readies the sandbox's state where a refusal reaches the caller, before nixpak's launcher runs
+// A refusal here reaches the caller, before nixpak's launcher runs
 func prepare(cfg *config, p *progress, dns *dns) error {
-	// The sandbox can write its home and plant links there, so the files it expects (resolv.conf, user-dirs.dirs, the
-	// app's config) are written confined, see confine.sh. The directories themselves are bind sources, on paths it
-	// can't write
+	// The sandbox can write its home and plant links there, so the files in it are written confined, by cfg.State.
+	// These directories are bind sources, on paths it can't write
 	for _, d := range cfg.HomeDirs {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return err
 		}
 	}
-	// Bind source for Claude Code's temp dir, which it wants private. Its parent, the state dir, exists from the home's
-	// mkdir
+	// Private, as Claude Code wants its temp dir. Its parent, the state dir, exists from the mkdir of the home
 	if err := os.Mkdir(cfg.Scratchpad, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
@@ -218,7 +210,7 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 	if err != nil {
 		return fmt.Errorf("Prepare the sandbox's home: %w: %s", err, out)
 	}
-	// What it went on without, such as an app's config it couldn't merge (state.sh's merge)
+	// What it went on without, such as a config of the app it couldn't merge
 	if len(bytes.TrimSpace(out)) > 0 {
 		slog.Warn("Prepare the sandbox's home", "output", strings.TrimSpace(string(out)))
 	}
@@ -234,7 +226,7 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 		return err
 	}
 	// nixpak binds the closure from the host store, where a GC would empty it under the running sandbox once a rebuild
-	// dropped its generation. The runtime dir goes at logout, the next launch replaces the root
+	// dropped its generation. The root goes with the runtime dir at logout, or the next launch replaces it
 	runtime := runtimeDir()
 	if err := os.MkdirAll(runtime, 0o700); err != nil {
 		return err
@@ -251,14 +243,14 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 		}
 	}
 	if p := cfg.Permissions; p != nil {
-		// The permissions broker, a unit of its own that finds the sandbox once it runs (docs/permissions.md)
+		// It finds the sandbox once that runs
 		if err := os.MkdirAll(filepath.Join(runtime, p.Dir), 0o700); err != nil {
 			return err
 		}
 		if exec.Command(cfg.Tools.Systemctl, "--user", "-q", "is-active", p.Unit).Run() != nil {
-			// ExecStopPost ends its grants when it stops, a crash included: service units are bound to it, folder
-			// grants are detached. It fails when it finds no sandbox within a minute: the start limit ends the restarts
-			// then
+			// ExecStopPost ends its grants however it stops, a crash included: service units are bound to it, folder
+			// grants are detached. It fails when it finds no sandbox within a minute, and the start limit ends the
+			// restarts then
 			args := append([]string{"--user", "--quiet", "--collect", "--unit=" + p.Unit, "--slice=" + cfg.Slice,
 				"-p", "Restart=on-failure", "-p", "StartLimitIntervalSec=10min", "-p", "StartLimitBurst=3",
 				"-p", "ExecStopPost=" + p.Broker + " cleanup " + p.Config, "--"},
@@ -272,16 +264,14 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 	return nil
 }
 
-// Aborting the start takes at least this long to show, so the click is seen to do something; nixpak's launcher gets
-// abortGrace after SIGTERM before SIGKILL
+// An abort shows at least abortShown, so the click is seen to do something
 const (
 	abortShown = time.Second
 	abortGrace = 5 * time.Second
 )
 
-// abortStart ends a start the user aborted from the splash, which says so already: nixpak's launcher, when it runs,
-// stopped and waited for (its process, not its output: what it started may hold that until the unit ends), the result
-// left for start, systemd told. Exiting ends the unit, and the rest of its cgroup with it
+// Waits for the process of nixpak's launcher, not its output: what it started may hold that until the unit ends,
+// which exiting brings, with the rest of its cgroup
 func abortStart(cfg *config, sp *splash, cmd *exec.Cmd) error {
 	shown := time.After(abortShown)
 	slog.Info("Startup aborted from the splash")
@@ -308,8 +298,6 @@ func abortStart(cfg *config, sp *splash, cmd *exec.Cmd) error {
 	return exitError(1)
 }
 
-// failStart leaves why the app didn't start for start, tells systemd, and shows it until the user closes the splash,
-// with the logs since began
 func failStart(cfg *config, sp *splash, msg string, began time.Time, pumped *tail) error {
 	fmt.Fprintf(os.Stderr, "%s: %s\n", progName(cfg), msg)
 	// Before systemd hears the start ended: a launch then finds the unit running only while the window shows it
@@ -325,7 +313,6 @@ func failStart(cfg *config, sp *splash, msg string, began time.Time, pumped *tai
 	return exitError(1)
 }
 
-// activate hands the token a launch left to sp, which brings its window to the front with it
 func activate(cfg *config, sp *splash) {
 	token, err := os.ReadFile(activationFile(cfg))
 	os.Remove(activationFile(cfg))
@@ -336,9 +323,8 @@ func activate(cfg *config, sp *splash) {
 	sp.send(splashState{Activate: string(token)})
 }
 
-// appLog is where nixpak's launcher's output goes, the app's among it: the sandbox's journal namespace, which the app
-// can write to anyway, so a flood of it can't push the host side's entries out of theirs (models/journal.als). Its
-// own stdout and stderr when systemd-cat doesn't start. end closes it and waits for systemd-cat
+// The output of nixpak's launcher, the app's among it, goes to the journal namespace of the sandbox, which the app
+// can write to anyway: a flood of it can't push the entries of the host side out of theirs (models/journal.als)
 func appLog(cfg *config) (w io.Writer, end func()) {
 	if cfg.SandboxJournal == "" {
 		return os.Stderr, func() {}
@@ -351,7 +337,6 @@ func appLog(cfg *config) (w io.Writer, end func()) {
 	return w, end
 }
 
-// pump copies r to w line by line, keeping the lines in tail and handing each to line
 func pump(r io.Reader, w io.Writer, tail *tail, line func(string)) {
 	s := bufio.NewScanner(r)
 	s.Buffer(make([]byte, 64<<10), 1<<20)
@@ -367,10 +352,8 @@ func pump(r io.Reader, w io.Writer, tail *tail, line func(string)) {
 	io.Copy(w, r)
 }
 
-// What a failure shows of the app's output at most
 const tailMax = 64 << 10
 
-// tail keeps the last max bytes of lines
 type tail struct {
 	mu    sync.Mutex
 	max   int

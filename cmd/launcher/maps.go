@@ -8,10 +8,9 @@ import (
 	"strings"
 )
 
-// The id maps bwrap's user namespace gets, as newuidmap and newgidmap take them: inner, outer, count triples
+// Maps are inner, outer, count triples, as newuidmap and newgidmap take them
 
-// subidMap maps the user's /etc/subuid (or subgid) range: inner id x is outer start+x, except own, the user's own
-// id, which stays itself
+// Inner id x is outer start+x, except own, the user's own id, which stays itself
 func subidMap(subid io.Reader, user string, own int) ([]int, error) {
 	start, count := -1, 0
 	s := bufio.NewScanner(subid)
@@ -29,7 +28,6 @@ func subidMap(subid io.Reader, user string, own int) ([]int, error) {
 	return []int{0, start, own, own, own, 1, own + 1, start + own + 1, count - own - 1}, nil
 }
 
-// identityMap maps every id of the parent user namespace as itself, from its uid_map or gid_map
 func identityMap(procMap io.Reader) ([]int, error) {
 	var m []int
 	s := bufio.NewScanner(procMap)
@@ -48,7 +46,6 @@ func identityMap(procMap io.Reader) ([]int, error) {
 	return m, s.Err()
 }
 
-// subidLines lists an identity map's ids minus own as /etc/subuid (or subgid) lines of user, for rootless tools
 func subidLines(m []int, user string, own int) string {
 	var b strings.Builder
 	for i := 0; i+2 < len(m); i += 3 {

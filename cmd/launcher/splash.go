@@ -10,14 +10,9 @@ import (
 	"sync"
 )
 
-// splash is the window the launcher shows while the sandbox starts, and its errors after: a process of its own (Qt,
-// see the permissions-window package's sandbox-splash), told what to show as JSON lines on its stdin; its Abort
-// button prints "abort" on its stdout. Best effort:
-// without a display, or when it fails, the launcher goes on without it
+// sandbox-splash of the permissions-window package
 type splash struct {
-	// Closed when the user aborts the start from the splash
-	aborted chan struct{}
-	// A value when the user goes on past a warning, closed when the splash is gone
+	aborted   chan struct{}
 	continued chan struct{}
 	gone      chan struct{}
 
@@ -27,7 +22,7 @@ type splash struct {
 	enc *json.Encoder
 }
 
-// What a line tells the splash; it keeps what a line leaves out
+// The splash keeps what a line leaves out
 type splashState struct {
 	Dark     *bool    `json:"dark,omitempty"`
 	Text     string   `json:"text,omitempty"`
@@ -61,7 +56,6 @@ func showSplash(cfg *config) *splash {
 		return s
 	}
 	s.cmd, s.in, s.enc = cmd, in, json.NewEncoder(in)
-	// Its button's lines: Abort, or Continue past a warning
 	go func() {
 		defer close(s.gone)
 		lines := bufio.NewScanner(out)
@@ -97,7 +91,6 @@ func (s *splash) step(text string, progress *float64) {
 	s.send(splashState{Text: text, Progress: progress})
 }
 
-// up says whether the window is there to show something
 func (s *splash) up() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -106,9 +99,7 @@ func (s *splash) up() bool {
 
 func (s *splash) dark(dark bool) { s.send(splashState{Dark: &dark}) }
 
-// warn shows text with Continue, detail in the box of the host side's lines beneath, and returns once the user chose
-// it, or at once without a splash, or when it goes away or the start is aborted. Warnings come one at a time: each
-// holds the helper's start
+// Holds the start of the helper until it returns
 func (s *splash) warn(text, detail string) {
 	if !s.up() {
 		return
@@ -123,7 +114,7 @@ func (s *splash) warn(text, detail string) {
 	s.send(splashState{Warning: &none, Host: &none})
 }
 
-// close ends the splash: its stdin closing tells it to quit
+// Its stdin closing tells it to quit
 func (s *splash) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -135,7 +126,6 @@ func (s *splash) close() {
 	s.cmd, s.enc = nil, nil
 }
 
-// fail shows msg, the host side's warnings and the app's output, and waits until the user closes the window
 func (s *splash) fail(msg, host, log string) {
 	s.send(splashState{Error: msg, Host: &host, Log: log})
 	s.mu.Lock()

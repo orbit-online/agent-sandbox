@@ -80,8 +80,7 @@ func TestResolved(t *testing.T) {
 	}
 }
 
-// Split DNS stays out: the global CoreDNS of k3s for ~k3s.internal (ops-cluster, on an address of Cilium the host
-// routes to the default gateway), a link that isn't a default route; ~. alone leaves a scope whole
+// The global scope is CoreDNS of k3s for ~k3s.internal, on an address of Cilium the host routes to the default gateway
 func TestResolvedSplit(t *testing.T) {
 	servers := []resolvedServer{
 		{Ifindex: 0, Family: 2, Addr: ip("10.44.0.10")},
@@ -131,7 +130,6 @@ func TestNM(t *testing.T) {
 	}
 }
 
-// The option wins; without it and without a bus, no DNS; without a network none, the option set or not
 func TestDNSSources(t *testing.T) {
 	d := &dns{cfg: &config{Network: true, Nameservers: []string{"192.168.1.1", "2001:db8::1"}}}
 	if got, src, _ := d.read(); got != "nameserver 192.168.1.1\nnameserver 2001:db8::1\n" || src != "nameservers option" {
@@ -147,7 +145,6 @@ func TestDNSSources(t *testing.T) {
 	}
 }
 
-// update writes through the state script, and only what changed
 func TestDNSUpdate(t *testing.T) {
 	w := newWorld(t)
 	out := filepath.Join(w.dir, "resolv.conf")

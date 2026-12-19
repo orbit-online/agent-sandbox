@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-// The markers of the start's steps the host's helpers log as `Step step=<name>` (helper.go), besides supervise's own
+// Logged as `Step step=<name>` by the helpers on the host, as `Listening` by dbus-proxy, prepared and ready by
+// supervise
 const (
 	stepPrepared = "prepared"
 	stepProxy    = "proxy"
@@ -18,23 +19,22 @@ const (
 	stepReady    = "ready"
 )
 
-// The start's steps in order, each from its marker on, with what the splash says meanwhile
+// Each text shows from its marker on
 var steps = []struct{ name, text string }{
 	{"", "Preparing the sandbox"},
 	{stepPrepared, "Starting the D-Bus proxy"},
 	{stepProxy, "Creating the sandbox"},
 	{stepSandbox, "Connecting the sandbox to the network"},
-	{stepNetwork, "Starting <app>"}, // stepText puts the app's name in
+	{stepNetwork, "Starting <app>"},
 	{stepReady, ""},
 }
 
-// stepText is what the splash says at step i, the app's name (from the config) in it
 func stepText(app string, i int) string {
 	return strings.Replace(steps[i].text, "<app>", app, 1)
 }
 
-// marker is the step an entry of the host side's journal namespace marks, if any. The entry's start is a helper's own
-// (slog's level and message): what the sandbox gets into a helper's line, a refused call's member say, is quoted after
+// By the start of the entry alone, the level and message of the helper: what the sandbox gets into the line of a
+// helper, the member of a refused call say, comes after, quoted
 func marker(cfg *config, e entry) string {
 	switch e.ident {
 	case progName(cfg):
@@ -49,18 +49,17 @@ func marker(cfg *config, e entry) string {
 	return ""
 }
 
-// progress shows the start's steps on the splash, and its progress estimated from earlier launches: each step at its
-// median share of their time, the bar creeping towards the next step, never past it. The store's copy, which only a
-// rebuild brings, counts for neither: it gets a segment of its own, see copying
+// Each step at its median share of the time of earlier launches, the bar creeping towards the next step and never
+// past it. The copy of the store, which only a rebuild brings, gets a segment of its own
 type progress struct {
 	sp  *splash
-	app string // The app's name for the user, which the last step names
+	app string
 
 	mu     sync.Mutex
 	began  time.Time
 	paused time.Duration // Copying the store
 	pause  time.Time     // When the copy started, zero when not copying
-	cur    int           // The step in steps
+	cur    int
 	at     map[string]time.Duration
 	shown  float64 // The bar never goes back
 	// From earlier launches: the median duration to each step, and the share of the whole start that makes
@@ -100,7 +99,7 @@ func newProgress(sp *splash, began time.Time, hist []map[string]time.Duration) *
 	return p
 }
 
-// elapsed is the time since began without the copy's. Under mu
+// Without the time of the copy. Under mu
 func (p *progress) elapsed(now time.Time) time.Duration {
 	e := now.Sub(p.began) - p.paused
 	if !p.pause.IsZero() {
@@ -109,8 +108,7 @@ func (p *progress) elapsed(now time.Time) time.Duration {
 	return e
 }
 
-// mark takes the step name as begun at, and moves the splash on to it when it comes after the current one. A marker
-// that comes late, after the app's ready line say, still counts for the durations
+// A marker that comes late, after the ready line of the app say, still counts for the durations
 func (p *progress) mark(name string, at time.Time) {
 	i := slices.IndexFunc(steps, func(s struct{ name, text string }) bool { return s.name == name })
 	p.mu.Lock()
@@ -127,9 +125,9 @@ func (p *progress) mark(name string, at time.Time) {
 	}
 }
 
-// copying shows the copy of the store at f, its time not counted. A copy runs from a few paths to the whole closure, so
-// no history tells how long it takes: the rest of the bar goes by its time so far over that time extrapolated from f
-// plus the rest of the start, which only grows and ends where the rest of the start takes over
+// A copy runs from a few paths to the whole closure, so no history tells how long it takes: the bar goes by its time
+// so far over that time extrapolated from f plus the rest of the start, which only grows and ends where the rest of
+// the start takes over
 func (p *progress) copying(f float64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -157,7 +155,6 @@ func (p *progress) copyShare(f float64, now time.Time) float64 {
 	return c * f / (c + rest*f)
 }
 
-// copied ends a copy, if any: the step's text again
 func (p *progress) copied() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -173,7 +170,6 @@ func (p *progress) copied() {
 	p.send(true)
 }
 
-// tick moves the bar on
 func (p *progress) tick() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -182,7 +178,7 @@ func (p *progress) tick() {
 	}
 }
 
-// send shows the estimate, with the step's text when text is set. Under mu
+// Under mu
 func (p *progress) send(text bool) {
 	st := splashState{}
 	if text {
@@ -238,7 +234,7 @@ func creep(x float64) float64 {
 	return 0.8 + 0.2*(1-math.Exp(-(x-0.8)/0.2))
 }
 
-// started logs the durations to each step reached, which later launches estimate from (history), and the copy's
+// Later launches estimate from this line
 func (p *progress) started() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -254,7 +250,6 @@ func (p *progress) started() {
 	slog.Info("Started", attrs...)
 }
 
-// parseStarted reads a Started line as started logs it, nil for any other
 func parseStarted(msg string) map[string]time.Duration {
 	rest, ok := strings.CutPrefix(msg, "level=INFO msg=Started")
 	if !ok || (rest != "" && rest[0] != ' ') {

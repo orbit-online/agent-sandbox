@@ -12,8 +12,6 @@ import (
 	"time"
 )
 
-// Abort from the splash while the app starts: nixpak's launcher stopped with SIGTERM, the result left for start, systemd
-// told, and the splash kept up for at least a second
 func TestSuperviseAbort(t *testing.T) {
 	w := newWorld(t)
 	msgs := notifySocket(t)
@@ -36,7 +34,6 @@ func TestSuperviseAbort(t *testing.T) {
 	}
 }
 
-// Ctrl-C while the app's unit starts stops the unit and ends the launcher with 130
 func TestStartInterrupted(t *testing.T) {
 	w := newWorld(t)
 	w.cfg.Tools.SystemdRun = w.script("systemd-run", "sleep 100")

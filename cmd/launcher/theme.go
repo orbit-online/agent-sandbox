@@ -8,11 +8,10 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// Electron takes light/dark from GTK, not the portal (electron/electron#25925), and GTK only follows GSettings live.
-// The launcher mirrors the portal's color-scheme into the sandbox's GSettings keyfile as the GTK theme. The keyfile
-// only works because buildFHSEnv's inner bwrap keeps nixpak's /.flatpak-info out of the FHS root; GTK3 would otherwise
-// read the theme from the portal's org.gnome.* settings, which KDE leaves empty. The keyfile is in the sandbox's home,
-// written through <sandbox>-state while the sandbox runs
+// Electron takes light and dark from GTK, not the portal (electron/electron#25925), and GTK follows only GSettings
+// live, so the color-scheme of the portal goes into the GSettings keyfile of the sandbox as the GTK theme. The keyfile
+// only works because the inner bwrap of buildFHSEnv keeps nixpak's /.flatpak-info out of the FHS root: GTK3 would
+// otherwise read the theme from the org.gnome.* settings of the portal, which KDE leaves empty
 
 const (
 	portalName = "org.freedesktop.portal.Desktop"
@@ -20,7 +19,6 @@ const (
 	settings   = "org.freedesktop.portal.Settings"
 )
 
-// setTheme sets the sandbox's GTK theme for scheme (1 dark), the portal's when empty
 func setTheme(cfg *config, scheme string) error {
 	if scheme == "" {
 		if conn, err := dbus.ConnectSessionBus(); err == nil {
@@ -41,7 +39,7 @@ func applyScheme(cfg *config, scheme string) error {
 	return nil
 }
 
-// readScheme asks the portal for its color-scheme: 0 no preference, 1 dark, 2 light
+// 0 no preference, 1 dark, 2 light
 func readScheme(conn *dbus.Conn) (uint32, error) {
 	var v dbus.Variant
 	err := conn.Object(portalName, portalPath).Call(settings+".ReadOne", 0, "org.freedesktop.appearance", "color-scheme").Store(&v)
@@ -55,7 +53,6 @@ func readScheme(conn *dbus.Conn) (uint32, error) {
 	return s, nil
 }
 
-// watchScheme calls changed with the portal's color-scheme now and on every change, until the connection closes
 func watchScheme(conn *dbus.Conn, changed func(uint32)) error {
 	if err := conn.AddMatchSignal(dbus.WithMatchObjectPath(portalPath), dbus.WithMatchInterface(settings),
 		dbus.WithMatchMember("SettingChanged")); err != nil {

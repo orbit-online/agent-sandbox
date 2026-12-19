@@ -14,9 +14,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// syncStore copies the sandbox closure into its own store and roots it, when the root doesn't point at it yet. The
-// store is the sandbox's to write, so Nix works on it only through <sandbox>-state, confined to stateDir/nix; the
-// stream it imports comes from the host's store. progress, when given, hears how far the copy is, 0 to 1
+// The store is the sandbox's to write, so Nix works on it only through cfg.State, confined to nix/; the stream it
+// imports comes from the host store
 func syncStore(cfg *config, progress func(float64)) error {
 	nixDir := filepath.Join(cfg.StateDir, "nix")
 	store := filepath.Join(nixDir, "store")
@@ -29,11 +28,10 @@ func syncStore(cfg *config, progress func(float64)) error {
 	// directory of its own in its place, which a check for a link misses
 	idFile := filepath.Join(cfg.StateDir, "nix-store.id")
 	if recorded, err := os.ReadFile(idFile); err != nil || strings.TrimSpace(string(recorded)) != devIno(store) {
-		// No record (an install from before the launcher kept one), or a store directory the sandbox put in place of
-		// the one recorded. Either way nothing in nix/ can be trusted, and nothing in it is the host's: it goes whole
-		// and the closure is copied into a fresh one. As root of a userns holding the user's subuids and subgids, so
-		// files a container in the sandbox made go too. Outside confine.sh, whose userns maps the user alone; rm doesn't
-		// follow links, and the sandbox isn't running
+		// No record, or a store directory the sandbox put in place of the one recorded: nothing in nix/ can be trusted,
+		// and nothing in it is the host's, so it goes whole. As root of a userns holding the subuids and subgids of
+		// the user, so files a container in the sandbox made go too; confine.sh maps the user alone. rm doesn't follow
+		// links, and the sandbox isn't running
 		if _, err := os.Lstat(nixDir); err == nil {
 			fmt.Fprintf(os.Stderr, "%s: %s isn't the store directory this launcher recorded, so %s is deleted and the "+
 				"closure copied afresh\n", progName(cfg), store, nixDir)
@@ -96,7 +94,6 @@ func syncStore(cfg *config, progress func(float64)) error {
 	return export(cfg, missing, importCmd, progress)
 }
 
-// export streams missing from the host's store into importCmd, telling progress the share of their NAR size sent
 func export(cfg *config, missing []string, importCmd *exec.Cmd, progress func(float64)) error {
 	total := narSize(cfg, missing)
 	exportCmd := exec.Command(cfg.Tools.NixStore, append([]string{"--export"}, missing...)...)
@@ -122,7 +119,7 @@ func export(cfg *config, missing []string, importCmd *exec.Cmd, progress func(fl
 	return nil
 }
 
-// narSize sums the NAR sizes of paths, which the export stream is a little longer than; 0 when unknown
+// The export stream is a little longer than the NAR sizes
 func narSize(cfg *config, paths []string) int64 {
 	out, err := exec.Command(cfg.Tools.NixStore, append([]string{"-q", "--size"}, paths...)...).Output()
 	if err != nil {
@@ -136,7 +133,6 @@ func narSize(cfg *config, paths []string) int64 {
 	return sum
 }
 
-// counter tells progress how much of total went through r, below 1 until it ends
 type counter struct {
 	r        io.Reader
 	n, total int64
@@ -149,7 +145,6 @@ func (c *counter) Read(p []byte) (int, error) {
 	c.n += int64(n)
 	if c.progress != nil && c.total > 0 {
 		f := min(float64(c.n)/float64(c.total), 0.99)
-		// A percent at a time
 		if f-c.last >= 0.01 || errors.Is(err, io.EOF) {
 			c.last = f
 			c.progress(f)
@@ -158,7 +153,7 @@ func (c *counter) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// devIno identifies path by device and inode, as stat -c %d:%i does; empty when it can't be read
+// As stat -c %d:%i prints it
 func devIno(path string) string {
 	var st unix.Stat_t
 	if unix.Stat(path, &st) != nil {

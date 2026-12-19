@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// An app that exits with the relaunch status once it was up: supervise exits with it, no error shown, and leaves the
-// sandbox's environment and the marker; the run systemd starts next takes both and drops the caller's arguments
 func TestRelaunch(t *testing.T) {
 	w := newWorld(t)
 	msgs := notifySocket(t)
@@ -49,8 +47,6 @@ func TestRelaunch(t *testing.T) {
 	}
 }
 
-// The relaunch status before the app was up is a failed start, which mustn't start the unit again: status 1, nothing
-// left for a next run
 func TestRelaunchBeforeReady(t *testing.T) {
 	w := newWorld(t)
 	notifySocket(t)
@@ -69,7 +65,6 @@ func TestRelaunchBeforeReady(t *testing.T) {
 	}
 }
 
-// Without a relaunch status that status is an error like any other, and the unit gets no RestartForceExitStatus=
 func TestRelaunchOff(t *testing.T) {
 	w := newWorld(t)
 	notifySocket(t)
@@ -95,7 +90,6 @@ func TestRelaunchOff(t *testing.T) {
 	}
 }
 
-// The unit restarts on the relaunch status
 func TestRelaunchUnit(t *testing.T) {
 	w := newWorld(t)
 	w.cfg.Relaunch = 75

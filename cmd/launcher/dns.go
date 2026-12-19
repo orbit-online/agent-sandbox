@@ -20,11 +20,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/sandbox"
 )
 
-// DNS of the sandbox: the nameservers option when set, or else what systemd-resolved on the host, or NetworkManager
-// without it, configures for the uplinks the sandbox leaves through (resolvconf.go), followed on the system bus and
-// netlink while the app runs, and with the routes of the host its default routes (sandboxRoutes). Read access to both
-// is unprivileged. The file is written in place through <sandbox>-state
-
 const (
 	resolvedName  = "org.freedesktop.resolve1"
 	resolvedPath  = "/org/freedesktop/resolve1"
@@ -32,25 +27,20 @@ const (
 	nmName        = "org.freedesktop.NetworkManager"
 	nmPath        = "/org/freedesktop/NetworkManager/DnsManager"
 	nmIface       = "org.freedesktop.NetworkManager.DnsManager"
-	// How long after a change the file follows: routes and updates of NetworkManager come in bursts, and sandbox-uplink
-	// publishes the uplinks every half second
-	dnsSettle = time.Second
-	// How long after a failed read of the DNS of the host it's read again
-	dnsRetry = 5 * time.Second
-	// How often follow looks for the sandbox until it runs
+	// Routes and updates of NetworkManager come in bursts, and sandbox-uplink publishes the uplinks every half second
+	dnsSettle   = time.Second
+	dnsRetry    = 5 * time.Second
 	sandboxPoll = 500 * time.Millisecond
 )
 
 type dns struct {
-	cfg  *config
-	bus  *dbus.Conn // The system bus, nil without one
-	mu   sync.Mutex
-	last *string // What the file holds
-	// The routing of the host, which tests fake
-	route hostRoute
+	cfg   *config
+	bus   *dbus.Conn // The system bus, nil without one
+	mu    sync.Mutex
+	last  *string   // What the file holds
+	route hostRoute // Faked by the tests
 }
 
-// newDNS connects to the system bus unless the nameservers option is set or the sandbox has no network
 func newDNS(cfg *config) *dns {
 	d := &dns{cfg: cfg, route: route}
 	if cfg.Network && len(cfg.Nameservers) == 0 {
@@ -63,10 +53,9 @@ func newDNS(cfg *config) *dns {
 	return d
 }
 
-// errUnread is the DNS of the host failing to be read: the file keeps what it holds, and follow tries again
+// The file keeps what it holds, and follow tries again
 var errUnread = errors.New("Read the DNS of the host")
 
-// update writes the resolv.conf of the sandbox when what it should hold changed
 func (d *dns) update() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -92,8 +81,7 @@ func (d *dns) update() error {
 	return nil
 }
 
-// read returns the resolv.conf the sandbox gets and where it came from, under d.mu. A service of the host that isn't
-// there is no DNS from it; any other error reading it is an error
+// Under d.mu. A service of the host that isn't there gives no DNS; any other error reading it is an error
 func (d *dns) read() (string, string, error) {
 	if !d.cfg.Network {
 		return "", "no network", nil
@@ -119,7 +107,6 @@ func (d *dns) read() (string, string, error) {
 	return resolvConf(c, ups, d.route), source, nil
 }
 
-// hostConfig reads the DNS configuration of resolved, or of NetworkManager when resolved doesn't run, never starting either
 func (d *dns) hostConfig() (dnsConfig, string, error) {
 	var servers []resolvedServer
 	err := d.get(resolvedName, resolvedPath, resolvedIface, "DNSEx", &servers)
@@ -157,8 +144,7 @@ func (d *dns) hostConfig() (dnsConfig, string, error) {
 	return dnsConfig{}, "none", nil
 }
 
-// linkDefaultRoute reads DefaultRoute of a link of resolved; false for ok when resolved doesn't know the link (gone
-// meanwhile)
+// ok is false when resolved doesn't know the link, gone meanwhile
 func (d *dns) linkDefaultRoute(ifindex int32) (defaultRoute, ok bool, err error) {
 	var path dbus.ObjectPath
 	err = d.bus.Object(resolvedName, resolvedPath).Call(resolvedIface+".GetLink", dbus.FlagNoAutoStart, ifindex).Store(&path)
@@ -188,14 +174,12 @@ func (d *dns) get(name, path, iface, prop string, v any) error {
 	return nil
 }
 
-// absent is whether err says the service isn't there
 func absent(err error) bool {
 	var e dbus.Error
 	return errors.As(err, &e) && (e.Name == "org.freedesktop.DBus.Error.ServiceUnknown" ||
 		e.Name == "org.freedesktop.DBus.Error.NameHasNoOwner")
 }
 
-// uplinks are the uplinks with the default routes
 func (d *dns) uplinks() (map[int]bool, error) {
 	ifs, err := defaultUplinks(d.netnsNetkit())
 	if err != nil {
@@ -214,8 +198,7 @@ func (d *dns) netnsNetkit() string {
 	return filepath.Join(d.cfg.Tools.WrapperDir, "netns-netkit")
 }
 
-// syncRoutes keeps the default routes of the running sandbox to the families the host has an uplink for
-// (sandboxRoutes). No sandbox yet: the bwrap helper routes it as it sets it up
+// No sandbox yet: the bwrap helper routes it as it sets it up
 func (d *dns) syncRoutes() {
 	pid, fd, err := sandbox.Find(os.Getenv("XDG_RUNTIME_DIR"), d.cfg.AppID)
 	if err != nil {
@@ -233,8 +216,8 @@ func (d *dns) syncRoutes() {
 	}
 }
 
-// pokeWhenUp pokes once the sandbox shows up: the bwrap helper routes it before nixpak writes bwrapinfo.json, which
-// sandbox.Find needs, so a change of the routes of the host in between would otherwise wait for the next one
+// The bwrap helper routes the sandbox before nixpak writes bwrapinfo.json, which sandbox.Find needs, so a change of
+// the routes of the host in between would otherwise wait for the next one
 func (d *dns) pokeWhenUp(poke func()) {
 	for {
 		if _, fd, err := sandbox.Find(os.Getenv("XDG_RUNTIME_DIR"), d.cfg.AppID); err == nil {
@@ -253,7 +236,6 @@ func ifindex(name string) int {
 	return 0
 }
 
-// route asks the routing of the host for a
 func route(a netip.Addr) (int, bool, error) {
 	rs, err := netlink.RouteGet(a.AsSlice())
 	if err != nil || len(rs) == 0 {
@@ -262,10 +244,7 @@ func route(a netip.Addr) (int, bool, error) {
 	return rs[0].LinkIndex, rs[0].Type == unix.RTN_LOCAL, nil
 }
 
-// follow updates the file and the default routes of the sandbox (syncRoutes) on every change of the DNS configuration or
-// routes of the host, until the process ends, and once right after it subscribed: what changed while the sandbox
-// started is covered. A read that fails is tried again after dnsRetry; the system bus and the route subscription are
-// subscribed to again when they close
+// The first read comes right after subscribing, to catch what changed while the sandbox started
 func (d *dns) follow() {
 	if !d.cfg.Network {
 		return
@@ -302,7 +281,6 @@ func (d *dns) follow() {
 	poke()
 }
 
-// followBus pokes on the changes of resolved and NetworkManager on the system bus, connecting again when it closes
 func (d *dns) followBus(poke func()) {
 	signals := d.subscribe(d.bus)
 	go func() {
@@ -330,7 +308,6 @@ func (d *dns) followBus(poke func()) {
 	}()
 }
 
-// followRoutes pokes on the route events of the host, subscribing again when the subscription closes
 func (d *dns) followRoutes(poke func()) {
 	routes, err := d.routes()
 	go func() {
@@ -351,9 +328,8 @@ func (d *dns) followRoutes(poke func()) {
 	}()
 }
 
-// subscribe asks bus for the changes of resolved and NetworkManager, and returns where they arrive. Of resolved only
-// Manager.DNSEx emits PropertiesChanged: Manager.Domains and DefaultRoute of a link are EmitsChangedSignal("false"),
-// so a change to those alone shows at the next change of servers, routes or launch
+// Of resolved only Manager.DNSEx emits PropertiesChanged: Manager.Domains and DefaultRoute of a link are
+// EmitsChangedSignal("false"), so a change to those alone shows at the next change of servers, routes or launch
 func (d *dns) subscribe(bus *dbus.Conn) chan *dbus.Signal {
 	signals := make(chan *dbus.Signal, 16)
 	bus.Signal(signals)
@@ -373,8 +349,7 @@ func (d *dns) subscribe(bus *dbus.Conn) chan *dbus.Signal {
 	return signals
 }
 
-// routes subscribes to the routes of the host. The channel closes on an error, ENOBUFS among them when the updates came
-// faster than they were read
+// The channel closes on an error, ENOBUFS among them when the updates came faster than they were read
 func (d *dns) routes() (chan netlink.RouteUpdate, error) {
 	routes := make(chan netlink.RouteUpdate, 64)
 	err := netlink.RouteSubscribeWithOptions(routes, nil, netlink.RouteSubscribeOptions{
