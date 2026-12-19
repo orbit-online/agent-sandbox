@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Usage: collect.sh DIR PREFIX
-#   Adds this job's own builds to the binary cache in DIR and drops the paths no check of the flake builds any more.
+#   Adds the own builds of this job to the binary cache in DIR and drops the paths no check of the flake builds now.
 #   Prints key=PREFIX<hash of the paths in it> to $GITHUB_OUTPUT, or key= when that's the key nix-cache-restore
 #   restored ($NIX_CACHE_RESTORED) or DIR is empty.
-#   Own builds: outputs in the checks' build closure that are valid here and carry no signature, so built here or
+#   Own builds: outputs in the build closure of the checks that are valid here and carry no signature, so built here or
 #   substituted from DIR. Fixed-output downloads stay out, fetching them again is cheap
 set -euo pipefail
 dir=$1 prefix=$2
@@ -16,8 +16,8 @@ mapfile -t own < <(while read -r path; do [[ ! -e $path ]] || echo "$path"; done
 shopt -s nullglob
 cd "$dir"
 if ((${#own[@]})); then
-  # A binary cache takes a path only once it has the path's references. Those from cache.nixos.org get a stand-in
-  # narinfo for the copy: substituting reads each path's narinfo on its own, so the cache never needs them
+  # A binary cache takes a path only once it has its references. Those from cache.nixos.org get a stand-in narinfo
+  # for the copy: substituting reads the narinfo of each path on its own, so the cache never needs them
   stubs=()
   trap 'rm -f "${stubs[@]}"' EXIT
   while read -r ref; do

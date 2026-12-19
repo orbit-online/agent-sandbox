@@ -1,7 +1,4 @@
-# The NixOS VM test, the slowest by far: on anything that can change what runs in it. One job builds the sandbox's
-# parts two at a time: they share the VM system's build and the store's downloads, which a matrix job each would
-# repeat. vm-uplink, which shares neither, has a job of its own: each of three runners that went down ("The hosted
-# runner lost communication with the server") was booting its four VMs beside a build of the other parts
+# One job for the parts: they share the build of the VM system and the downloads, which a job each would repeat
 name: Test VM
 
 on:
@@ -39,25 +36,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # Room for the store: the closure includes the real claude-desktop, mesa and the VM test
+      # Room for the store
       - run: |
           sudo rm -rf \
             /usr/share/dotnet \
             /usr/local/lib/android \
             /opt/ghc \
             /opt/hostedtoolcache/CodeQL
-      # subid-broker's and the permissions broker's tests nest user namespaces inside the build. Ubuntu's AppArmor gives
-      # a process in an unprivileged userns no capabilities, so the inner maps can't be written
+      # The Go tests nest user namespaces. AppArmor on Ubuntu gives a process in an unprivileged one no capabilities
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - uses: cachix/install-nix-action@v31
         with:
-          # The VM test needs kvm; listing it replaces the defaults, so they're repeated
+          # Listing kvm replaces the defaults, so they're repeated
           extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
-      # What earlier runs built themselves, cache.nixos.org has the rest
       - uses: ./.github/actions/nix-cache-restore
-      # vm's parts but vm-uplink (its own job below): vm-launch, vm-store, vm-work, vm-live, vm-loop (20 launches),
-      # vm-switch and vm-paseo; vm-loop-full the loop at 100. Two at a time: a part boots two or three VMs of 1 to
-      # 2 GiB each, and four parts at once (install-nix-action's max-jobs = auto) took the 16 GiB runner down
+      # A part boots two or three VMs of 1 to 2 GiB each: four parts at once took the 16 GiB runner down
       - run: >-
           nix build -L --max-jobs 2
           .#checks.x86_64-linux.{vm-launch,vm-store,vm-work,vm-live,vm-loop,vm-switch,vm-paseo}
@@ -65,14 +58,14 @@ jobs:
       - uses: ./.github/actions/nix-cache-save
         if: ${{ !cancelled() }}
 
-  # vm-uplink alone: the uplink programs and einat on four VMs, two of them on q35 with hot-plugged NICs
+  # Its four VMs beside a build of the other parts take the runner down
   uplink:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v31
         with:
-          # The VM test needs kvm; listing it replaces the defaults, so they're repeated
+          # Listing kvm replaces the defaults, so they're repeated
           extra_nix_config: system-features = nixos-test benchmark big-parallel kvm
       - uses: ./.github/actions/nix-cache-restore
       - run: nix build -L .#checks.x86_64-linux.vm-uplink

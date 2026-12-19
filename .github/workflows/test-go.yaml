@@ -1,4 +1,3 @@
-# The Go helpers and the Permissions window, built with their tests
 name: Test Go
 
 on:
@@ -36,13 +35,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # subid-broker's and the permissions broker's tests nest user namespaces inside the build. Ubuntu's AppArmor gives
-      # a process in an unprivileged userns no capabilities, so the inner maps can't be written
+      # The Go tests nest user namespaces. AppArmor on Ubuntu gives a process in an unprivileged one no capabilities
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - uses: cachix/install-nix-action@v31
-      # What earlier runs built themselves, cache.nixos.org has the rest
       - uses: ./.github/actions/nix-cache-restore
-      # Their package builds run the Go tests; host-execs reads the sources of them all
       - run: nix build -L .#checks.x86_64-linux.{netns-netkit,sandbox-uplink,subid-broker,dbus-proxy,permissions-broker,permissions-window,request-send,host-execs}
       - uses: ./.github/actions/nix-cache-save
         if: ${{ !cancelled() }}

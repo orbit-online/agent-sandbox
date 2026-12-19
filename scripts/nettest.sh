@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reachability check from inside the claude-desktop sandbox. Needs only python3 and /proc.
+# Reachability check from inside a sandbox. Needs only python3 and /proc.
 # Usage: nettest.sh [HOST:PORT...]
 #   Each HOST:PORT must be unreachable: services on the addresses of the host, VPN and container networks.
 #   127.0.0.1 is the loopback of the sandbox: with a port the host listens on there, it checks the sandbox doesn't share

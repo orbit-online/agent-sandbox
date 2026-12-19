@@ -1,4 +1,4 @@
-# The Alloy models, on their own: they read no code
+# The models read no code
 name: Test models
 
 on:

@@ -3,7 +3,7 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-    # Only for the checks' test system
+    # For the test system of the checks alone
     home-manager = {
       url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -12,15 +12,14 @@
       url = "github:nixpak/nixpak";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Its own nixpkgs-unstable: it's only built and tested against that, and breaks on a stable release
+    # Not on this nixpkgs: it is built and tested against its own nixpkgs-unstable alone, and breaks on a stable release
     llm-agents.url = "github:numtide/llm-agents.nix";
-    # The Paseo desktop app. On this nixpkgs: its own pin (nixos-unstable of 2026-03-08) brings Electron 38 and a
-    # second copy of everything the sandbox shares with Claude Desktop
+    # On this nixpkgs: its own pin brings an older Electron and a second copy of everything the sandbox shares with
+    # Claude Desktop
     paseo = {
       url = "github:getpaseo/paseo/v0.19.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # NAT for the sandbox network (nix/packages/einat)
     einat = {
       url = "github:EHfive/einat-ebpf";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -42,7 +41,7 @@
         };
     in
     {
-      # Keyed, so a configuration that imports them twice (directly and through another flake's module) gets them once
+      # Keyed: a configuration may import them twice, directly and through the module of another flake
       homeModules.claude-desktop = {
         key = "agent-sandbox#homeModules.claude-desktop";
         imports = [ (import ./nix/home/claude-desktop { inherit inputs; }) ];
@@ -51,7 +50,6 @@
         key = "agent-sandbox#homeModules.paseo";
         imports = [ (import ./nix/home/paseo { inherit inputs; }) ];
       };
-      # The host side of every app's sandboxes
       nixosModules.agent-sandbox = {
         key = "agent-sandbox#nixosModules.agent-sandbox";
         imports = [ (import ./nix/nixos/sandbox.nix { inherit self; }) ];
@@ -70,9 +68,8 @@
         paseo-desktop = nixpkgs.legacyPackages.${system}.callPackage ./nix/packages/paseo { input = inputs.paseo; };
       });
       checks = forAllSystems (system: (checksFor system).checks);
-      # nix-unit's, run by checks.claude-desktop-eval
       tests = forAllSystems (system: (checksFor system).tests);
-      # Built by CI, not by nix flake check: checks.vm-loop at 100 launches
+      # Built by CI, outside nix flake check
       legacyPackages = forAllSystems (system: { vm-loop-full = (checksFor system).vmLoopFull; });
     };
 }
