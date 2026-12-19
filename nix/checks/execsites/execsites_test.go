@@ -54,6 +54,7 @@ var sites = map[string]site{
 	"cmd/launcher/dns.go:dns.syncRoutes":                     {class: passes},
 	"cmd/permissions-broker/internal/mounts/helpers.go:inM1": {class: hostMounts},
 	"cmd/permissions-broker/internal/mounts/tree.go:Attach":  {class: hostMounts},
+	"internal/mounttree/mounttree.go:Command":                {class: hostMounts},
 	"cmd/subid-broker/main.go:server.handle":                 {class: hostMounts},
 }
 
