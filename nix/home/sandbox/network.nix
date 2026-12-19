@@ -61,12 +61,6 @@ let
       }
     }"
   );
-  # nixpak gives the sandbox a netns of its own only with pasta on. The bwrap helper sets the netns up, so pasta is a
-  # no-op
-  netSetup = pkgs.writeShellApplication {
-    name = "pasta";
-    text = ":";
-  };
   nixpak = config.build.sandboxed.config;
 in
 {
@@ -129,13 +123,11 @@ in
     build.nixpak = [
       {
         bubblewrap.package = bwrapHost;
-        bubblewrap.network = lib.mkForce true;
-        pasta = {
-          enable = lib.mkForce true;
-          package = lib.mkForce netSetup;
-          mode = lib.mkForce "transparent";
-          args = lib.mkForce [ ];
-        };
+        # Off, nixpak binds neither the hosts nor the resolv.conf of the host into M1, whose /etc the FHS env shows at
+        # /.host-etc. Its bwrap unshares the netns either way, and the bwrap helper joins that to the network.
+        bubblewrap.network = lib.mkForce false;
+        # The NetworkMonitor and ProxyResolver portals refuse an app whose /.flatpak-info doesn't share the network
+        flatpak.sharedNamespaces = [ "network" ];
       }
     ];
     build.assertions = [
@@ -144,10 +136,10 @@ in
         message = "${ids.opt}nameservers must be IP addresses: ${lib.concatStringsSep ", " (map builtins.toJSON config.nameservers)}";
       }
       {
-        assertion = nixpak.bubblewrap.network && nixpak.pasta.enable && nixpak.pasta.package == netSetup;
+        assertion = !nixpak.bubblewrap.network;
         message = "agent-sandbox.${sl.app.name}: the sandbox always gets its own netns with a netkit pair; ${
           if launcherName == null then "sandbox" else "launchers.${launcherName}.sandbox"
-        } must not change bubblewrap.network or pasta";
+        } must not change bubblewrap.network";
       }
     ];
   };

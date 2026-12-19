@@ -998,6 +998,12 @@
       assert "host-only.test" not in hosts, hosts
       assert set(hosts.splitlines()) == {"127.0.0.1 localhost", "::1 localhost", "127.0.0.2 claude-desktop"}, hosts
 
+  with subtest("No file under /etc or /.host-etc names the host"):
+      host = workstation.succeed("cat /proc/sys/kernel/hostname").strip()
+      named = in_sandbox("sh -c " + shlex.quote(f"grep -RlswF -- {host} /etc /.host-etc || true"))
+      assert named.strip() == "", named
+      in_sandbox("test ! -e /.host-etc/hosts -a ! -e /.host-etc/resolv.conf")
+
   with subtest("A file from the store, with what it references"):
       for d in ["/etc", "/home/alice/.config"]:
           assert in_sandbox(f"{d}/agent-sandbox-test/hello").strip() == "Hello, world!", d
@@ -1005,16 +1011,9 @@
   with subtest("A host GC leaves the sandbox's store paths and /etc alone"):
       root = "/run/user/1000/agent-sandbox/claude-desktop-store-roots"
       workstation.succeed(f"nix-store -q --roots $(readlink -e {root}) | grep -q '^{root} '")
-      # hosts is a mount and resolv.conf a link in the rootfs of the FHS env, so the nixpak binds of the host files go
-      # unused.
-      for f in ["hosts", "resolv.conf"]:
-          assert not in_sandbox(f"readlink -f /etc/{f}").startswith("/.host-etc/"), f
       # By the root of each mount: nothing of the /etc of the host.
       mounts = {f[4]: f[3] for f in map(str.split, in_sandbox("cat /proc/self/mountinfo").splitlines())}
-      from_host = {
-          m for m, r in mounts.items()
-          if m.startswith("/.host-etc/") and r.startswith("/etc/") and m not in ["/.host-etc/hosts", "/.host-etc/resolv.conf"]
-      }
+      from_host = {m for m, r in mounts.items() if m.startswith("/.host-etc/") and r.startswith("/etc/")}
       assert not from_host, from_host
       in_sandbox("test -s /etc/ssl/certs/ca-certificates.crt")
 

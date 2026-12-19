@@ -695,16 +695,10 @@ let
         "agent-sandbox: alice enables a sandbox but has no subordinate uid and gid range, which the sandbox maps into its user namespace. Set users.users.alice.autoSubUidGidRange, or subUidRanges and subGidRanges."
       ];
     };
-    # The module mkForces both, so only a higher priority gets past it.
+    # The module mkForces it, so only a higher priority gets past it.
     testNetnsAssertionNetwork = {
       expr = lib.length (
-        failedAssertions (nixos (enabled // { sandbox.bubblewrap.network = lib.mkOverride 10 false; }))
-      );
-      expected = 1;
-    };
-    testNetnsAssertionPasta = {
-      expr = lib.length (
-        failedAssertions (nixos (enabled // { sandbox.pasta.package = lib.mkOverride 10 pkgs.passt; }))
+        failedAssertions (nixos (enabled // { sandbox.bubblewrap.network = lib.mkOverride 10 true; }))
       );
       expected = 1;
     };
@@ -1085,6 +1079,36 @@ let
             "/etc/machine-id" = bind "${state}-work/etc/machine-id";
           };
           failed = [ ];
+        };
+      };
+    # nixpak binds nothing of the /etc of the host into M1, whose /etc the FHS env shows at /.host-etc
+    testNoHostEtc =
+      let
+        of =
+          l:
+          let
+            nixpak = l.build.sandboxed.config;
+            bwrap = nixpak.bubblewrap;
+          in
+          {
+            sources = lib.filter (s: lib.isString s && lib.hasPrefix "/etc/" s) (
+              map (b: if lib.isList b then lib.head b else b) (bwrap.bind.ro ++ bwrap.bind.rw ++ bwrap.bind.dev)
+            );
+            shared = nixpak.flatpak.sharedNamespaces;
+          };
+        none = {
+          sources = [ ];
+          shared = [ "network" ];
+        };
+      in
+      {
+        expr = {
+          default = of alice.agent-sandbox.claude-desktop;
+          work = of alice.agent-sandbox.claude-desktop.launchers.work;
+        };
+        expected = {
+          default = none;
+          work = none;
         };
       };
     # The name and home of the user in the sandbox: the host ones by default, values a launcher sets otherwise, which
@@ -1817,11 +1841,11 @@ let
     testLauncherNetnsAssertion = {
       expr = map (a: a.message) (
         failedAssertions (
-          nixos (enabled // { launchers.work.sandbox.pasta.package = lib.mkOverride 10 pkgs.passt; })
+          nixos (enabled // { launchers.work.sandbox.bubblewrap.network = lib.mkOverride 10 true; })
         )
       );
       expected = [
-        "agent-sandbox.claude-desktop: the sandbox always gets its own netns with a netkit pair; launchers.work.sandbox must not change bubblewrap.network or pasta"
+        "agent-sandbox.claude-desktop: the sandbox always gets its own netns with a netkit pair; launchers.work.sandbox must not change bubblewrap.network"
       ];
     };
     testDbusDefaults = {
@@ -3676,7 +3700,7 @@ in
           has() { jq -e '. as $a | $ARGS.positional as $p | any(range(length); $a[.:. + ($p | length)] == $p)' --args -- "$@" <"$args" >/dev/null; }
           need() { has "$@" || { echo "bwrap args lack: $*" >&2; exit 1; }; }
           need --unshare-net
-          # nixpak adds it when pasta, the slot of the netns setup, is off, and it wins over --unshare-net.
+          # nixpak adds it with bubblewrap.network on and pasta off, and it wins over --unshare-net.
           ! has --share-net || { echo "bwrap args share the host's network" >&2; exit 1; }
           need --bind-try /home/alice/.local/share/agent-sandbox/claude-desktop/nix /nix
           # The store is bound on its own after /nix, so the sandbox can't rename it.
@@ -3711,7 +3735,6 @@ in
           for f in passwd group machine-id; do
             attached bind ro /home/alice/.local/share/agent-sandbox/claude-desktop/etc/$f /etc/$f
           done
-          # nixpak binds the hosts of the host in M1, where the FHS env leaves it unused at /.host-etc/hosts.
           for f in hostname hosts; do
             src=$(jq -r --arg d /etc/$f '.mounts[] | select(.dest == $d and .type == "bind" and .rw == false) | .source' "$mounts")
             [[ $src == /nix/store/*-claude-desktop-$f ]] || { echo "the mount list lacks /etc/$f from the store: $src" >&2; exit 1; }

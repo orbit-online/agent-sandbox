@@ -21,7 +21,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/proc"
 )
 
-// In place of nixpak's pasta, whose slot is a no-op
 type netSetup struct {
 	NetnsNetkit string   `json:"netnsNetkit"`
 	Nsenter     string   `json:"nsenter"`

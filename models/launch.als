@@ -16,7 +16,7 @@
  *   eth0 with an nsenter into U1 and N that is gone before the app starts
  *   (netSetup.run). Only then does it forward the info that names the
  *   child to nixpak, which holds the child on its --block-fd until it has
- *   it (launcher/main.go: its pasta slot is a no-op now).
+ *   it (launcher/main.go).
  * - fhs: the FHS env's script in U1 asks the broker to `share`, its bwrap
  *   (the launcher's bwrap, mode parent) copies M1 into M2 and waits for
  *   U2's maps, app-pid.sh sets ns_last_pid with CAP_CHECKPOINT_RESTORE
@@ -209,7 +209,7 @@ pred netSetup {
   keepMaps and keepWaits
 }
 
-// nixpak writes its block fd once the pasta slot exited
+// nixpak writes its block fd once it has the info
 pred release {
   some c: Root & Held | NetDone in On and {
     Held' = Held - c and Blocked' = Blocked
