@@ -66,5 +66,9 @@ func makeSource(src string) error {
 	if err != nil {
 		return err
 	}
-	return unix.Close(fd)
+	defer unix.Close(fd)
+	if err := nofollow.OwnDir(fd, os.Getuid()); err != nil {
+		return fmt.Errorf("%s is %w", src, err)
+	}
+	return nil
 }

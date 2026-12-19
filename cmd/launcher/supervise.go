@@ -194,7 +194,7 @@ func supervise(cfg *config, vars, args []string) error {
 
 // A refusal here reaches the caller, before nixpak's launcher runs
 func prepare(cfg *config, p *progress, dns *dns) error {
-	if err := moveLegacyState(cfg); err != nil {
+	if err := legacyState(cfg); err != nil {
 		return err
 	}
 	// The sandbox can write its home and plant links there, so the files in it are written confined, by cfg.State.

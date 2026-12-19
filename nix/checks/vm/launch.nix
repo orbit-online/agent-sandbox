@@ -67,6 +67,18 @@
       )
       assert status != 0 and "Bind source /srv/project is missing" in out, f"{status} {out}"
       workstation.succeed("mkdir /srv/project")
+      # L17: another user made the name of the scratchpad first in the /tmp of the host.
+      as_alice(f"/run/current-system/sw/bin/rm -rf {scratchpad}")
+      status, out = as_bob(f"mkdir {scratchpad}")
+      assert status == 0, out
+      status, out = workstation.execute(
+          "systemd-run --user -M alice@ --wait --pipe --quiet -p RuntimeMaxSec=600"
+          " -- /etc/profiles/per-user/alice/bin/claude-desktop 2>&1"
+      )
+      assert status != 0 and f"{scratchpad} is a directory of uid" in out, f"{status} {out}"
+      workstation.fail("test -e ${sandboxHome}/stub-app.log")
+      status, out = as_bob(f"rmdir {scratchpad}")
+      assert status == 0, out
       # A link the sandbox put in the middle of a bind's source, in its home: the attach refuses it, the launcher says
       # why, and the app never runs.
       as_alice("/run/current-system/sw/bin/ln -s /home/alice/victim-a ${sandboxHome}/inner")
@@ -199,7 +211,7 @@
   with subtest("Claude Code's temp dir is bound from the host"):
       in_sandbox("touch /tmp/claude-1000/probe")
       workstation.succeed(f"test -e {scratchpad}/probe")
-      assert workstation.succeed(f"stat -c %a {scratchpad}").strip() == "700"
+      assert workstation.succeed(f"stat -c %a:%U {scratchpad}").strip() == "700:alice"
 
   with subtest("the root is read-only, the mounts on it aren't"):
       status, out = workstation.execute(sandbox_cmd("mkdir /probe") + " 2>&1")
@@ -270,24 +282,13 @@
       assert "claude-desktop-app.service" in workstation.succeed(
           "systemctl --user -M alice@ show -P BindsTo claude-desktop-subid"), "subid-broker isn't bound to the app"
 
-  with subtest("scratchpad prune"):
-      as_alice("/run/current-system/sw/bin/sh -c " + shlex.quote(
-          f"cd {scratchpad} && mkdir -p -- -p/old/scratchpad -p/new/scratchpad -gone/old/scratchpad harness"
-          " && touch -- -p/old/scratchpad/f -p/new/scratchpad/f -gone/old/scratchpad/f old.json new.json"
-          " && touch -d '31 days ago' -- -p/old/scratchpad/f -p/old/scratchpad -p/old"
-          " -gone/old/scratchpad/f -gone/old/scratchpad -gone/old old.json harness"
-      ))
-      in_sandbox("claude-desktop-scratchpad-prune")
-      left = sorted(workstation.succeed(f"cd {scratchpad} && find . -mindepth 1").split())
-      assert left == ["./-p", "./-p/new", "./-p/new/scratchpad", "./-p/new/scratchpad/f", "./harness", "./new.json", "./owner", "./probe"], left
-
   gc_dir = "${stateDir}/nix/var/claude-desktop"
   with subtest("the sandbox's systemd --user: beside the app, its timers, and the store GC its path unit starts"):
       assert in_sandbox("systemctl --user is-system-running").strip() == "running"
       assert in_sandbox("cat /sys/fs/cgroup/user/init.scope/cgroup.procs").strip()
       assert "100" in in_sandbox("cat /sys/fs/cgroup/app/cgroup.procs").split()
       timers = in_sandbox("systemctl --user list-timers --all --no-legend")
-      assert "claude-desktop-store-gc.timer" in timers and "claude-desktop-scratchpad-prune.timer" in timers, timers
+      assert "claude-desktop-store-gc.timer" in timers, timers
       # The launch moved the GC root, so the path unit collects at once.
       workstation.wait_until_succeeds(f"test ! -e {gc_dir}/gc-pending", timeout=120)
       assert "nix-store --gc" in in_sandbox("journalctl --no-pager -o cat -t claude-desktop-store-gc")

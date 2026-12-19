@@ -49,13 +49,14 @@ func TestBindsCreateLink(t *testing.T) {
 	}
 }
 
-// An existing last name is left as it is: a directory, a file, a link, a dangling one too
+// L17: an existing last name is taken as it is when it is a directory of the user, whatever its mode; a file, a link
+// to a directory and a dangling link refuse the start, naming the source and what is there
 func TestBindsCreateExists(t *testing.T) {
 	d := t.TempDir()
 	if err := os.Mkdir(d+"/dir", 0o700); err != nil || os.Chmod(d+"/dir", 0o755) != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(d+"/file", []byte("f"), 0o600); err != nil || os.Chmod(d+"/file", 0o644) != nil {
+	if err := os.WriteFile(d+"/file", []byte("f"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(d+"/dir", d+"/link"); err != nil {
@@ -64,25 +65,16 @@ func TestBindsCreateExists(t *testing.T) {
 	if err := os.Symlink(d+"/gone", d+"/dangling"); err != nil {
 		t.Fatal(err)
 	}
-	var binds []bindSource
-	for _, n := range []string{"dir", "file", "link", "dangling"} {
-		binds = append(binds, bindSource{Src: d + "/" + n, Missing: attach.MissingCreate})
-	}
-	if err := prepareBinds(binds); err != nil {
+	if err := prepareBinds([]bindSource{{Src: d + "/dir", Missing: attach.MissingCreate}}); err != nil {
 		t.Fatal(err)
 	}
-	for n, want := range map[string]os.FileMode{"dir": os.ModeDir | 0o755, "file": 0o644, "link": os.ModeSymlink,
-		"dangling": os.ModeSymlink} {
-		fi, err := os.Lstat(d + "/" + n)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := fi.Mode()
-		if want == os.ModeSymlink {
-			got = got.Type()
-		}
-		if got != want {
-			t.Errorf("%s: %v, want %v", n, got, want)
+	if fi, err := os.Lstat(d + "/dir"); err != nil || fi.Mode() != os.ModeDir|0o755 {
+		t.Errorf("dir: %v %v, want it left as it was", fi, err)
+	}
+	for n, what := range map[string]string{"file": "a regular file", "link": "a link", "dangling": "a link"} {
+		err := prepareBinds([]bindSource{{Src: d + "/" + n, Missing: attach.MissingCreate}})
+		if want := d + "/" + n + " is " + what + ", not a directory"; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", n, err, want)
 		}
 	}
 	if _, err := os.Lstat(d + "/gone"); err == nil {

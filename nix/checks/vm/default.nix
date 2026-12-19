@@ -52,7 +52,7 @@ let
   };
   stateDir = "/home/alice/.local/share/agent-sandbox/claude-desktop";
   sandboxHome = "${stateDir}/home";
-  scratchpad = "${stateDir}/tmp-scratchpad";
+  scratchpad = "/tmp/agent-sandbox-alice-claude-desktop";
   workStateDir = "/home/alice/.local/share/agent-sandbox/claude-desktop-work";
   stub = pkgs.callPackage ../stub-app.nix { };
   fakePortal = pkgs.writers.writePython3Bin "fake-portal" {

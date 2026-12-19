@@ -109,6 +109,7 @@ namespace stays the host one: joining it needs CAP_SYS_ADMIN in init, so the re-
 | the config of the daemon | Home Manager, in the host store | host only | nothing writes it at runtime |
 | helper binaries | nsenter, setpriv, ip | the host mounts | never resolved in M1 or M2 (S12; `nix/checks/execsites` keeps later ones to it); what runs with capabilities in a sandbox namespace runs with an empty environment, as the PATH of the sandbox may name a directory it writes |
 | a source or mount point of the mount list | subid-broker's helper | the sandbox, where it writes the directory holding the source, and a sandbox sharing a read-write bind, by a rename | L15: no link followed (`internal/nofollow`): one before the last name fails the attach, one at the last name of a source is attached as the link, one at the last name of a destination gets the mount on top of it; a destination is walked from the root of M2, again after the move and before the remount; the source against the refusals of the module, on its path |
+| a source of the mount list with `missing = "create"` | the launcher, then subid-broker's helper | another host user, where every user writes the directory holding it (`/tmp`) | L17: refused unless a folder of the user, checked on the fd of the open (`internal/nofollow`); the scratchpad lies directly in the sticky `/tmp`, so nobody else renames or removes it before the attach |
 | a source of a bind bwrap mounts: `/sys`, `/nix`, the store, the host's `/etc` files | nixpak's bwrap, following a link there | the sandbox, where it writes the directory holding the source | the module refuses one beneath the source of a read-write bind (L10); the store beneath `/nix` aside, which the launch checks itself. Not covered: a source beneath a folder the ceiling lets the user grant read-write |
 | a re-entry | the launcher | U2, M2, P2 | the filtered environment, the standard streams and, on a terminal, its session; no other descriptor. TIOCSTI on that terminal needs CAP_SYS_ADMIN while `dev.tty.legacy_tiocsti` is off, as NixOS kernels have it (`vm-launch` checks it) |
 | the pid of the app | the init of the FHS env, with CAP_CHECKPOINT_RESTORE | P2 | dropped before the fork of the app (L4, L11) |
@@ -284,6 +285,14 @@ launcher adds for the journal, the cgroup and the brokers.
   remove a mount point in it, which detaches that mount (README), as it could under bwrap.
 - L16. A mount configured read-only stays read-only.
 
+`launch-create.als`: a source with `missing = "create"` where every host user writes, such as the scratchpad of Claude
+Desktop in the `/tmp` of the host. The attacker there is another host user, who can make the name first as a folder, a
+file or a link of its own.
+
+- L17. What the attach mounts for a create source is a folder of the user: an existing source that is anything else
+  refuses the launch, and in a sticky directory nobody else can replace the folder between the check and the attach.
+  Accepted: a name made first by another user keeps the launch from starting until it is gone.
+
 ### D-Bus proxy
 
 The proxy between the clients of the sandbox and the bus, under its static rules. The attacker is every client (any
@@ -381,6 +390,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | L8, L10 | `launch-host.als` | L10: `testNestedBinds` (nix-unit) |
 | L11 | `launch-pid.als` | |
 | L12-L16 | `launch-attach.als` | L12: `TestHoldKillsBeforeRelease`, `TestBwrapHoldRefused`, `TestHoldAttaches`, `TestAttachOrder`, `TestAttachFailedKeepsRootWritable`, the `claude-desktop` check (ChildCheck, NoBwrapRemount); L13: `TestAuthorizeHold`, `TestHoldServedOnce`, `TestHoldRefusedUsesItUp`; L14: `TestAttachOrder`, `TestHoldAttaches`; L15: `TestOpen`, `TestOpenMakes`, `TestOpenMagicLink`, `TestAttachSourceLinks`, `TestAttachRefused`, `TestAttachOptional`, `TestAttachDestLinks`, `TestAttachRename`; L16: `TestAttachOrder`, `TestAttachReadOnlyTree`, `TestCloneFlags`; `vm-launch`: L12, L15 in "launch" (a link in the middle of a source in the home: the launch fails, the launcher says why, and no app runs; one at the last name is mounted as the link), L12, L14, L16 in "the root is read-only, the mounts on it aren't" and "the launcher's mounts land where the config says" (/tmp, /etc, rw below ro, links at sources, bind parents read-only); `vm-work`: a folder grant beside the attached mounts |
+| L17 | `launch-create.als` | `TestOwnDir`, `TestBindsCreateExists`; `vm-launch`: "launch" (a folder of another user at the name of the scratchpad refuses the launch), "Claude Code's temp dir is bound from the host" |
 | N1-N14 (N8 and N9 as `M1` and `M2`) | `network.als` | |
 | D1, D2, D4, D5 | `proxy-checks.als` | D1, D2: `TestJudgeMachine`; D1, D2, D4: `TestProxyMachine` |
 

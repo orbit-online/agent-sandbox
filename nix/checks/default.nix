@@ -837,7 +837,7 @@ let
                 "/home/alice/.local/share/agent-sandbox/claude-desktop-work/nix-store.id";
               launchers.work.permissions.binds."/srv/root".src = "/home/alice/.local/share/agent-sandbox";
               launchers.work.permissions.binds."/srv/pad".src =
-                "/home/alice/.local/share/agent-sandbox/claude-desktop/tmp-scratchpad";
+                "/home/alice/.local/share/agent-sandbox/claude-desktop/scratch";
             }
           )
         )
@@ -853,7 +853,7 @@ let
             ''permissions.binds."/srv/run" binds /run/user/1000''
             ''permissions.binds."/srv/sock" binds /run/user/1000/agent-sandbox/claude-desktop-permissions-control.sock''
             ''launchers.work.permissions.binds."/srv/other" binds /home/alice/.local/share/agent-sandbox/claude-desktop/home''
-            ''launchers.work.permissions.binds."/srv/pad" binds /home/alice/.local/share/agent-sandbox/claude-desktop/tmp-scratchpad''
+            ''launchers.work.permissions.binds."/srv/pad" binds /home/alice/.local/share/agent-sandbox/claude-desktop/scratch''
             ''launchers.work.permissions.binds."/srv/root" binds /home/alice/.local/share/agent-sandbox''
           ];
     };
@@ -937,10 +937,8 @@ let
         c =
           (nixos (
             lib.recursiveUpdate enabled {
-              launchers.work = {
-                storeGc.frequency = "Mon *-*-* 04:00";
-                scratchpadPrune.frequency = null;
-              };
+              storeGc.frequency = "Mon *-*-* 04:00";
+              launchers.work.storeGc.frequency = null;
             }
           )).config.home-manager.users.alice.agent-sandbox.claude-desktop;
         of = l: lib.filterAttrs (n: _: lib.hasPrefix "claude-desktop-" n) l.build.userUnits;
@@ -962,15 +960,11 @@ let
           default = {
             "claude-desktop-store-gc.service" = true;
             "claude-desktop-store-gc.path" = true;
-            "claude-desktop-store-gc.timer" = timer "weekly";
-            "claude-desktop-scratchpad-prune.service" = true;
-            "claude-desktop-scratchpad-prune.timer" = timer "daily";
+            "claude-desktop-store-gc.timer" = timer "Mon *-*-* 04:00";
           };
           work = {
             "claude-desktop-store-gc.service" = true;
             "claude-desktop-store-gc.path" = true;
-            "claude-desktop-store-gc.timer" = timer "Mon *-*-* 04:00";
-            "claude-desktop-scratchpad-prune.service" = true;
           };
           twoLines = false;
         };
@@ -3284,7 +3278,7 @@ in
             '- `/home/alice/.claude` (rw, MCP, from `/srv/claude`)' \
             '- `/nix` (rw, from `/home/alice/.local/share/agent-sandbox/claude-desktop/nix`)' \
             '- `/nix/store` (rw, from `/home/alice/.local/share/agent-sandbox/claude-desktop/nix/store`)' \
-            '- `/tmp/claude-<uid>` (rw, from `/home/alice/.local/share/agent-sandbox/claude-desktop/tmp-scratchpad`)' \
+            '- `/tmp/claude-<uid>` (rw, from `/tmp/agent-sandbox-alice-claude-desktop`)' \
             '- `/dev/kvm` (dev, if present)' \
             '- `/dev/nvidiactl` (dev, if present)' \
             '## Features' \
@@ -3379,8 +3373,11 @@ in
             attached rw "$d" "$d" skip
           done
           # subid-broker fills in the uid.
-          attached rw /home/alice/.local/share/agent-sandbox/claude-desktop/tmp-scratchpad '/tmp/claude-{uid}' create
+          attached rw /tmp/agent-sandbox-alice-claude-desktop '/tmp/claude-{uid}' create
           ! grep -qF -- /tmp/claude- "$args" || { echo "bwrap args mount the scratchpad" >&2; exit 1; }
+          workMounts=$(grep -- '-claude-desktop-work-mounts\.json$' "$workClosure/store-paths")
+          jq -e '[.mounts[] | select(.dest == "/tmp/claude-{uid}") | .source] == ["/tmp/agent-sandbox-alice-claude-desktop-work"]' \
+            "$workMounts" >/dev/null || { echo "work shares the scratchpad of another launcher" >&2; exit 1; }
           dir=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test") | "\(.key) \(.value.kind) \(.value.source)"' "$mounts")
           file=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test/hello") | "\(.key) \(.value.kind) \(.value.source)"' "$mounts")
           [[ $dir == *" ro /nix/store/"*-other ]] || { echo "the mount list lacks the directory: $dir" >&2; exit 1; }
@@ -3444,7 +3441,7 @@ in
             assert.deepStrictEqual(exits, [0, 75], "the quit event after a relaunch");
           ' || { echo "the relaunch hook does not exit with the relaunch status" >&2; exit 1; }
           units=$(grep -- '-claude-desktop-user-units$' "$paths")
-          for u in timers.target.wants/claude-desktop-store-gc.timer timers.target.wants/claude-desktop-scratchpad-prune.timer \
+          for u in timers.target.wants/claude-desktop-store-gc.timer \
             paths.target.wants/claude-desktop-store-gc.path default.target \
             agent-sandbox-test.service timers.target.wants/agent-sandbox-test.timer; do
             [[ -e $units/$u ]] || { echo "the user units lack $u: $(ls -R "$units")" >&2; exit 1; }

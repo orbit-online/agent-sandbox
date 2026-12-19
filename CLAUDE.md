@@ -78,7 +78,7 @@ The modules carry a `key`, so a consumer may import them twice.
   Change it in
   the same commit as the behaviour it describes, and tell the user when a
   consumer's own copy needs the same change.
-- Maintenance runs (store GC, scratchpad prune) are the user's: the module
+- Maintenance runs (store GC) are the user's: the module
   ships the scripts, the user's hooks run them.
 - Anything that widens the sandbox (binds, D-Bus rules, sockets, env,
   devices) needs the user's go.

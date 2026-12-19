@@ -289,3 +289,45 @@ func TestLegacyStateRenameFails(t *testing.T) {
 		t.Errorf("home/notes is %q after the command", got)
 	}
 }
+
+// tmp-scratchpad goes, whether the state moved with it or was in place, without following a link in it
+func TestLegacyScratchpadRemoved(t *testing.T) {
+	l := newLegacy(t, "app-work")
+	outside := filepath.Join(t.TempDir(), "outside")
+	l.write(outside, "kept")
+	l.write(filepath.Join(l.old, "home/notes"), "kept")
+	l.write(filepath.Join(l.old, "tmp-scratchpad/a/session"), "gone")
+	if err := os.Symlink(filepath.Dir(outside), filepath.Join(l.old, "tmp-scratchpad/a/link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := legacyState(l.cfg); err != nil {
+		t.Fatal(err)
+	}
+	l.warned()
+	l.missing(filepath.Join(l.cfg.StateDir, "tmp-scratchpad"))
+	if l.read(outside) != "kept" || l.read(filepath.Join(l.cfg.StateDir, "home/notes")) != "kept" {
+		t.Error("Removed more than tmp-scratchpad")
+	}
+	l.write(filepath.Join(l.cfg.StateDir, "tmp-scratchpad/session"), "gone")
+	if err := legacyState(l.cfg); err != nil || l.warned() != "" {
+		t.Errorf("In place: %v", err)
+	}
+	l.missing(filepath.Join(l.cfg.StateDir, "tmp-scratchpad"))
+}
+
+// What the launcher can't remove warns, naming the folder, and the start goes on
+func TestLegacyScratchpadStays(t *testing.T) {
+	l := newLegacy(t, "app")
+	locked := filepath.Join(l.cfg.StateDir, "tmp-scratchpad/locked")
+	l.write(filepath.Join(locked, "session"), "stays")
+	if err := os.Chmod(locked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0o700) })
+	if err := legacyState(l.cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.warned(); !strings.Contains(got, "couldn't remove "+filepath.Join(l.cfg.StateDir, "tmp-scratchpad")) {
+		t.Errorf("Warned %q", got)
+	}
+}

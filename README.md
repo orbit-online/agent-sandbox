@@ -150,7 +150,7 @@ home-manager.users.alice.agent-sandbox.paseo = {
 };
 ```
 
-`paseo` launches it like `claude-desktop` does Claude Desktop, with the same options but `scratchpadPrune`, and
+`paseo` launches it like `claude-desktop` does Claude Desktop, with the same options and
 `launchers.<name>`, its app ID `sh.paseo.Paseo[.<name>]`. A second launch reaches the running app with:
 
 - an absolute directory, the project to open (`paseo .` works; it must be bound at the same path);
@@ -161,8 +161,8 @@ home-manager.users.alice.agent-sandbox.paseo = {
 Any other argument makes Paseo run as its CLI. Every launcher keeps the state of Paseo (`~/.paseo`, `~/.config/Paseo`)
 and of the agents (`~/.claude`, `~/.claude.json`, `~/.codex`) in its own home; bind them to share. No agent CLI is on
 `path` by default: add the ones Paseo should run. Claude Code keeps its session scratchpads in `/tmp/claude-<uid>`, on
-the tmpfs; a read-write bind there with `missing = "create"`, from a folder of `stateDir`, keeps them across restarts,
-with no prune timer.
+the tmpfs; a read-write bind there with `missing = "create"`, from a folder in the `/tmp` of the host, keeps them across
+restarts of the sandbox, as Claude Desktop does.
 
 Each launch gives the agents the sandbox's doc and its MCP servers. Claude
 Code gets the doc through `/etc/claude-code/CLAUDE.md` and the servers in
@@ -359,9 +359,10 @@ whole; allow it once to see each request before it's sent, or for a time to let 
 
 Everything the sandbox keeps lives in
 `~/.local/share/agent-sandbox/claude-desktop` on the host (a named launcher in
-`claude-desktop-<name>` beside it): `home/` (the sandbox's `$HOME`), `nix/`
-(its store, at `/nix`) and `tmp-scratchpad/` (Claude Code's temp dir with the
-session scratchpads, bound at `/tmp/claude-<uid>`, so they survive restarts).
+`claude-desktop-<name>` beside it): `home/` (the sandbox's `$HOME`) and `nix/`
+(its store, at `/nix`). Claude Code's temp dir with the session scratchpads,
+`/tmp/claude-<uid>`, is bound from `/tmp/agent-sandbox-<user>-claude-desktop[-<name>]`
+in the `/tmp` of the host: it survives restarts of the sandbox, not of the host.
 The rest of `/tmp` is a tmpfs, as are `/etc`, `/run` and `/var`: what the
 sandbox writes there is gone on restart. `/` itself is read-only. A launcher
 may bind anything of its own state dir; no launcher may bind another's.
@@ -369,24 +370,22 @@ may bind anything of its own state dir; no launcher may bind another's.
 A launcher whose state is still at the earlier `~/.local/share/<app>[-<name>]`
 moves it to the new place at its first start, if nothing is there yet, and
 says so on the splash. When it can't, the start fails with the command to run.
+Every start removes `tmp-scratchpad/` from the state dir, where the scratchpads
+were kept before, and warns on the splash when it can't.
 
 The sandbox's store paths are bound from the host's store, so the launcher
 roots them there too, at `$XDG_RUNTIME_DIR/agent-sandbox/claude-desktop-store-roots`: a GC
 after a rebuild leaves a running sandbox alone. The next launch replaces the
 root and logging out removes it.
 
-A `systemd --user` in the sandbox keeps it in check with two timers, each
-caught up at the next start when the sandbox wasn't running:
-
-- `claude-desktop-store-gc` collects the sandbox's store after the launcher
-  has moved its GC root (on every rebuild that changes the sandbox), and
-  otherwise at `storeGc.frequency`, weekly by default. It refuses to run
-  outside the sandbox.
-- `claude-desktop-scratchpad-prune` removes session scratchpads with nothing
-  changed in 30 days, at `scratchpadPrune.frequency`, daily by default.
-
-Both options take an `OnCalendar=` spec (systemd.time(7)), which the build
-checks, or `null` to leave the timer out; the GC still runs after a rebuild.
+A `systemd --user` in the sandbox keeps its store in check:
+`claude-desktop-store-gc` collects it after the launcher has moved its GC root
+(on every rebuild that changes the sandbox), and otherwise at
+`storeGc.frequency`, weekly by default, caught up at the next start when the
+sandbox wasn't running. It refuses to run outside the sandbox.
+`storeGc.frequency` takes an `OnCalendar=` spec (systemd.time(7)), which the
+build checks, or `null` to leave the timer out; the GC still runs after a
+rebuild.
 
 The sandbox gets its `systemd --user` only while the cgroup2 of the host has
 `nsdelegate`, which systemd mounts it with. A later cgroup2 mount without the

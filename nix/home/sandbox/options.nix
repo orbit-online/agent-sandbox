@@ -42,7 +42,7 @@ in
                     "create"
                   ];
                   default = "fail";
-                  description = "What a launch does when the host path is missing: `fail` refuses to start, `skip` leaves the bind out, `create` makes it a folder, and every missing folder above it, private to the user (mode 700) and following no link. Nothing makes a file: a bind of a file that may be missing takes `skip`.";
+                  description = "What a launch does when the host path is missing: `fail` refuses to start, `skip` leaves the bind out, `create` makes it a folder, and every missing folder above it, private to the user (mode 700) and following no link, and refuses to start when what is there isn't a folder of the user, so another user can't make it first where every user writes, such as `/tmp`. Nothing makes a file: a bind of a file that may be missing takes `skip`.";
                 };
                 src = mkOption {
                   type = types.str;

@@ -90,3 +90,40 @@ func TestOpenMakes(t *testing.T) {
 		t.Error("Made a name through a link")
 	}
 }
+
+// L17: the user's own directory alone, whatever its mode; a link to one, a file and another user's directory are refused
+func TestOwnDir(t *testing.T) {
+	d := t.TempDir()
+	for _, err := range []error{os.Mkdir(d+"/dir", 0o777), os.Chmod(d+"/dir", 0o777), os.WriteFile(d+"/f", nil, 0o600),
+		os.Symlink(d+"/dir", d+"/link")} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unix.Close(root)
+	uid := os.Getuid()
+	for _, c := range []struct {
+		name string
+		uid  int
+		want string
+	}{
+		{"dir", uid, ""},
+		{"dir", uid + 1, fmt.Sprintf("a directory of uid %d, not of uid %d", uid, uid+1)},
+		{"link", uid, "a link, not a directory"},
+		{"f", uid, "a regular file, not a directory"},
+	} {
+		fd, err := Open(root, d+"/"+c.name, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = OwnDir(fd, c.uid)
+		unix.Close(fd)
+		if c.want == "" && err != nil || c.want != "" && (err == nil || err.Error() != c.want) {
+			t.Errorf("%s as uid %d: %v, want %q", c.name, c.uid, err, c.want)
+		}
+	}
+}

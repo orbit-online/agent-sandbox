@@ -46,8 +46,6 @@ filter=topic=agent-sandbox component=filesystem environment.app=claude-desktop
 @heading=## Home
 -- claude-desktop-scratchpad/instructions --
 Claude Code's temp dir `/tmp/claude-<uid>`, with the session scratchpads in
-it, is bound from `tmp-scratchpad/` in the state dir and survives restarts.
-`claude-desktop-scratchpad-prune`, on a timer of `systemd --user`, removes
-session scratchpads with nothing changed in 30 days, at the launcher's
-`scratchpadPrune.frequency` (daily by default), catching up after a time
-the sandbox wasn't running.
+it, is bound from `/tmp/agent-sandbox-<user>-<sandbox>` in the /tmp of the
+host: it survives restarts of the sandbox and is gone when the host
+restarts.

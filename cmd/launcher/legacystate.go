@@ -3,15 +3,38 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
-// moveLegacyState is the overlay for the state that used to be at $XDG_DATA_HOME/<sandbox>, removed with this file and
-// its one call in prepare(). It runs before anything makes the new state dir, in the app unit, so no instance of the
-// sandbox runs. The warning holds the start as those of the helper do: one sent without waiting could still be up when
-// theirs arrive, and the splash shows one at a time
+// legacyState is the overlay for the state of an older layout, removed with this file and its one call in prepare().
+// It runs before anything makes the new state dir, in the app unit, so no instance of the sandbox runs
+func legacyState(cfg *config) error {
+	if err := moveLegacyState(cfg); err != nil {
+		return err
+	}
+	removeLegacyScratchpad(cfg)
+	return nil
+}
+
+// What the sandbox made there under a subuid may not be the user's to remove, so a failure warns and the start goes on
+func removeLegacyScratchpad(cfg *config) {
+	old := filepath.Join(cfg.StateDir, "tmp-scratchpad")
+	if _, err := os.Lstat(old); errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err := os.RemoveAll(old); err != nil {
+		acknowledge(cfg.Unit, []warning{{Text: fmt.Sprintf("The launcher couldn't remove %s, which the sandbox no "+
+			"longer uses: %v. Remove it by hand.", old, err)}})
+		return
+	}
+	slog.Info("Removed the unused bind source", "path", old)
+}
+
+// moveLegacyState moves the state that used to be at $XDG_DATA_HOME/<sandbox>. The warning holds the start as those
+// of the helper do: one sent without waiting could still be up when theirs arrive, and the splash shows one at a time
 func moveLegacyState(cfg *config) error {
 	parent := filepath.Dir(cfg.StateDir)
 	old := filepath.Join(filepath.Dir(parent), filepath.Base(cfg.StateDir))

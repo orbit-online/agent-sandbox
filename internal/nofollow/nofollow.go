@@ -90,6 +90,28 @@ func (e linkError) Error() string { return string(e) }
 
 func (e linkError) Is(target error) bool { return target == unix.ELOOP || target == errLink }
 
+// OwnDir refuses what fd stands for unless it is a directory owned by uid, naming what it is instead. Another user
+// can make a name first where every user writes, and that object is theirs whatever mode it has (L17)
+func OwnDir(fd, uid int) error {
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return err
+	}
+	switch st.Mode & unix.S_IFMT {
+	case unix.S_IFDIR:
+		if int(st.Uid) != uid {
+			return fmt.Errorf("a directory of uid %d, not of uid %d", st.Uid, uid)
+		}
+		return nil
+	case unix.S_IFLNK:
+		return errors.New("a link, not a directory")
+	case unix.S_IFREG:
+		return errors.New("a regular file, not a directory")
+	default:
+		return fmt.Errorf("a file of type %#o, not a directory", st.Mode&unix.S_IFMT)
+	}
+}
+
 // Root opens / of the calling thread
 func Root() (int, error) {
 	return unix.Open("/", unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
