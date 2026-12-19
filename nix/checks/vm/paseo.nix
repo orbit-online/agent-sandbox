@@ -40,13 +40,13 @@ in
       workstation.wait_until_fails(f"systemctl --user -M alice@ is-active {launcher}-app.service", timeout=60)
       workstation.succeed(f"rm -f {home}/paseo-stub.log")
 
-  def paseo_cmd(cmd, launcher="paseo"):
+  def paseo_cmd(cmd: str, launcher: str = "paseo") -> str:
       return alice_cmd(f"/etc/profiles/per-user/alice/bin/{launcher} --exec {cmd}")
 
-  def in_paseo(cmd, launcher="paseo"):
+  def in_paseo(cmd: str, launcher: str = "paseo") -> str:
       return workstation.succeed(paseo_cmd(cmd, launcher))
 
-  def journal(ns, args=""):
+  def journal(ns: str, args: str = "") -> str:
       return workstation.succeed(f"journalctl --namespace={ns} --no-pager -o cat {args}")
 
   # The launcher returns at READY=1 of supervise, which may come before journald stored what went to systemd-cat, and

@@ -320,32 +320,32 @@ let
     scratchpad = "${scratchpad}"
     gdbus = "${gdbus}"
 
-    def alice_cmd(cmd):
+    def alice_cmd(cmd: str) -> str:
         return f"systemd-run --user -M alice@ --wait --pipe --quiet -- {cmd}"
 
-    def as_alice(cmd):
+    def as_alice(cmd: str) -> str:
         return workstation.succeed(alice_cmd(cmd))
 
-    def sandbox_cmd(cmd):
+    def sandbox_cmd(cmd: str) -> str:
         return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop --exec {cmd}")
 
-    def in_sandbox(cmd):
+    def in_sandbox(cmd: str) -> str:
         return workstation.succeed(sandbox_cmd(cmd))
 
-    def work_cmd(cmd):
+    def work_cmd(cmd: str) -> str:
         return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-work --exec {cmd}")
 
-    def in_work(cmd):
+    def in_work(cmd: str) -> str:
         return workstation.succeed(work_cmd(cmd))
 
     def tcp_connect(host, port):
         return "python3 -c " + shlex.quote(f"import socket; socket.create_connection(({host!r}, {port}), 3)")
 
     # setpriv would keep the capabilities of root through the permission check of the exec.
-    def as_user(user, cmd):
+    def as_user(user: str, cmd: str) -> tuple[int, str]:
         return workstation.execute(f"runuser -u {user} -- {cmd} 2>&1")
 
-    def as_bob(cmd):
+    def as_bob(cmd: str) -> tuple[int, str]:
         return as_user("bob", cmd)
 
     # setpriv would keep the capabilities of root until the exec, which leaves the process undumpable. The ptrace check
@@ -365,7 +365,7 @@ let
         d = workstation.succeed(f"grep -lx name={app_id} /run/user/1000/.flatpak/nixpak-app-*/info").split()[-1]
         return json.loads(workstation.succeed(f"cat {d.removesuffix('/info')}/bwrapinfo.json"))
 
-    def sandbox_shell(cmd, env=""):
+    def sandbox_shell(cmd: str, env: str = "") -> str:
         return as_alice("/run/current-system/sw/bin/sh -c " + shlex.quote(
             f"echo {shlex.quote(cmd)} | {env} /etc/profiles/per-user/alice/bin/claude-desktop --shell"
         ))
