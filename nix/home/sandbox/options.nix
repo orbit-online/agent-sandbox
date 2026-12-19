@@ -75,7 +75,7 @@ in
           `machine-id`, `passwd` and `group`: change one by its path, e.g. `"/sys".type = "bind";` for the host's
           `/sys` or `"/etc/passwd".src = "/etc/passwd";` for every account of the host. The launch reads
           `/etc/hostname` and `/etc/machine-id` from their sources, following no link, for the hostname and the
-          journal folder of the sandbox.
+          journal folder of the sandbox, and fails without a hostname it can read.
 
           The source of a bind is an absolute path in its clean form (no `.`, `..` or empty segments; one trailing
           slash is fine). It may not hold or lie in `$XDG_DATA_HOME/agent-sandbox`, where every launcher keeps its

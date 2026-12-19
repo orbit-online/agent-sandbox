@@ -70,8 +70,8 @@ permissions.mounts."/etc/group".src = "/etc/group";
 
 The launcher reads `/etc/hostname` and `/etc/machine-id` from the sources their mounts give them, following no link,
 so an override counts: it sets the hostname of the sandbox to the first line of the one, and names the journal folder
-of the sandbox after the other. Without a hostname it can read the sandbox keeps the hostname of the host, and without
-a machine id its `journalctl` finds no journal.
+of the sandbox after the other. Without a hostname it can read the launch fails, naming what it found at
+`/etc/hostname`, and without a machine id its `journalctl` finds no journal.
 
 Features bundle such entries behind a switch, `features.<name>.enable`, with a `description` and a `note` that the
 Permissions window and the environment doc show while it is on:

@@ -145,3 +145,27 @@ func TestIdentityIn(t *testing.T) {
 		}
 	}
 }
+
+// A hostname that can't be read refuses the launch, naming /etc/hostname and what it found there
+func TestIdentityArgsHostname(t *testing.T) {
+	d := t.TempDir()
+	writeFiles(t, d, map[string]string{"good": "box\n", "bad": "bad name\n", "link": ">" + d + "/good"})
+	for _, c := range []struct{ src, want, err string }{
+		{"good", "box", ""},
+		{"bad", "", `/etc/hostname holds "bad name"`},
+		{"link", "", "/etc/hostname: " + d + "/link is a link"},
+		{"", "", "No mount puts /etc/hostname"},
+	} {
+		l := &attach.List{}
+		if c.src != "" {
+			l.Mounts = []attach.Mount{{Type: attach.TypeBind, Source: d + "/" + c.src, Dest: "/etc/hostname"}}
+		}
+		args, err := identityArgs(l, &hostUnits{})
+		if c.err == "" && (err != nil || strings.Join(args, " ") != "--hostname "+c.want) {
+			t.Errorf("%s: %q %v", c.src, args, err)
+		}
+		if c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)) {
+			t.Errorf("%s: %q %v, want an error with %q", c.src, args, err, c.err)
+		}
+	}
+}

@@ -167,7 +167,11 @@ func readInside(l *attach.List, path string) ([]byte, error) {
 		if _, err := os.Lstat(m.Source); m.Missing == attach.MissingSkip && errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		return readNoFollow(filepath.Join(m.Source, strings.TrimPrefix(path, m.Dest)))
+		data, err := readNoFollow(filepath.Join(m.Source, strings.TrimPrefix(path, m.Dest)))
+		if err != nil {
+			return nil, fmt.Errorf("Read %s: %w", path, err)
+		}
+		return data, nil
 	}
 	return nil, fmt.Errorf("No mount puts %s in the sandbox", path)
 }
@@ -202,25 +206,23 @@ func readNoFollow(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, 4096))
 }
 
-// An init system sets the hostname from /etc/hostname, and keeps the one it has without one. journalctl takes the folder
-// named after the machine id it reads as the journal of the machine, here the namespace of the sandbox, and the host
-// side by its name; both are missing until the tmpfiles rules of the NixOS module ran
-func identityArgs(l *attach.List, u *hostUnits) []string {
-	var args []string
-	if name, err := hostnameIn(l); err != nil {
-		slog.Warn("The sandbox keeps the hostname of the host", "err", err)
-	} else {
-		args = append(args, "--hostname", name)
+// journalctl takes the folder named after the machine id it reads as the journal of the machine, here the namespace of
+// the sandbox, and the host side by its name; both are missing until the tmpfiles rules of the NixOS module ran
+func identityArgs(l *attach.List, u *hostUnits) ([]string, error) {
+	name, err := hostnameIn(l)
+	if err != nil {
+		return nil, fmt.Errorf("The sandbox has no hostname: %w", err)
 	}
+	args := []string{"--hostname", name}
 	host, err := os.ReadFile("/etc/machine-id")
 	if err != nil || u.Journal == "" {
-		return args
+		return args, nil
 	}
 	own, err := machineIDIn(l)
 	if err != nil {
 		slog.Warn("The sandbox gets no journal", "err", err)
-		return args
+		return args, nil
 	}
 	src, dst := "/var/log/journal/"+strings.TrimSpace(string(host)), "/var/log/journal/"+own
-	return append(args, "--ro-bind-try", src+"."+u.Sandbox, dst, "--ro-bind-try", src+"."+u.Journal, dst+"."+u.Journal)
+	return append(args, "--ro-bind-try", src+"."+u.Sandbox, dst, "--ro-bind-try", src+"."+u.Journal, dst+"."+u.Journal), nil
 }

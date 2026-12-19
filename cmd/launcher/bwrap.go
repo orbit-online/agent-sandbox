@@ -100,6 +100,14 @@ func runBwrap(o bwrapOpts, args []string) error {
 			return errors.New("Mode subid needs --units and --mounts")
 		}
 		hostLog(o.units)
+		mounts, err := attach.Load(o.mounts)
+		if err != nil {
+			return err
+		}
+		identity, err := identityArgs(mounts, o.units)
+		if err != nil {
+			return err
+		}
 		cgRO, err := layOutCgroups(&spec)
 		if err != nil {
 			return err
@@ -109,12 +117,7 @@ func runBwrap(o bwrapOpts, args []string) error {
 			return err
 		}
 		pass = append(append(pass, m1Tmp...), "--bind", sock, "/run/subid-broker.sock")
-		mounts, err := attach.Load(o.mounts)
-		if err != nil {
-			return err
-		}
-		pass = append(pass, identityArgs(mounts, o.units)...)
-		pass = append(pass, rest...)
+		pass = append(append(pass, identity...), rest...)
 		spec.Net = o.net
 		spec.Hooks = o.hooks
 		spec.Units = o.units
