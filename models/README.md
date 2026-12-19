@@ -259,6 +259,24 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
 - L11. When the write of `app-pid.sh` to `ns_last_pid` succeeds, the app runs at `APP_PID` in P2 and keeps it, with the
   systemd --user manager there: nothing else forks between the write and the fork of the app.
 
+`launch-attach.als`: the host attaches the mounts of the launcher into M2 while the child of the FHS env's bwrap waits
+on a `--block-fd`, handed over as a pidfd on a host socket in M1. The list holds the binds, devices, scratchpad and
+files of the launcher; the bwraps mount `/sys`, `/nix`, the store, the host's `/etc` files, nixpak's own and what the
+launcher adds for the journal, the cgroup and the brokers.
+
+- L12. The app never runs without every configured mount at its destination, from its source, unhidden. The block
+  read returns on EOF too, and a crashing process can't kill the child first, so the init of the FHS env exits unless
+  `/` is read-only, which only the remount of the host after the last mount makes it.
+- L13. The host serves one request per launch and attaches only into M2.
+- L14. `/` is read-only before the app runs.
+- L15. Nothing is attached but the object at the configured path, found without following a link, and only at the
+  configured path: a link before the last name of a source or a mount point fails the attach, one at the last name of
+  a source is attached as the link, which gives the sandbox nothing it doesn't reach already, one at the last name of
+  a mount point gets the mount on top of it, and a mount point renamed by a sandbox sharing the directory fails the
+  attach. Accepted: after the attach, a sandbox sharing a read-write folder can still rename or
+  remove a mount point in it, which detaches that mount (README), as it could under bwrap.
+- L16. A mount configured read-only stays read-only.
+
 ### D-Bus proxy
 
 The proxy between the clients of the sandbox and the bus, under its static rules. The attacker is every client (any
@@ -354,6 +372,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | L5, L6, L7 | `launch-reentry.als` | |
 | L8, L10 | `launch-host.als` | |
 | L11 | `launch-pid.als` | |
+| L12-L16 | `launch-attach.als` | |
 | N1-N14 (N8 and N9 as `M1` and `M2`) | `network.als` | |
 | D1, D2, D4, D5 | `proxy-checks.als` | D1, D2: `TestJudgeMachine`; D1, D2, D4: `TestProxyMachine` |
 
