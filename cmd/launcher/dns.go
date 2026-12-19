@@ -351,7 +351,9 @@ func (d *dns) followRoutes(poke func()) {
 	}()
 }
 
-// subscribe asks bus for the changes of resolved and NetworkManager, and returns where they arrive
+// subscribe asks bus for the changes of resolved and NetworkManager, and returns where they arrive. Of resolved only
+// Manager.DNSEx emits PropertiesChanged: Manager.Domains and DefaultRoute of a link are EmitsChangedSignal("false"),
+// so a change to those alone shows at the next change of servers, routes or launch
 func (d *dns) subscribe(bus *dbus.Conn) chan *dbus.Signal {
 	signals := make(chan *dbus.Signal, 16)
 	bus.Signal(signals)

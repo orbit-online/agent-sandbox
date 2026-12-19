@@ -71,6 +71,10 @@ them yourself:
 agent-sandbox.network.uplinks = [ "enp3s0" "wlan0" ];
 ```
 
+A rebuild that changes einat or sandbox-uplink restarts einat, which drops its NAT state: running sandboxes lose
+their open connections, and new ones work. A LAN host with an address in 169.254.100.0/22, the block of the
+sandboxes, can't reach the host.
+
 What a launcher reaches outside the sandbox is set under `permissions`. From the start: `permissions.binds`,
 `permissions.devices` (device nodes, by path), `permissions.bus` (names on the session bus, through the D-Bus proxy),
 `permissions.network.enable` (off: a netns with `lo` alone, for local models), `permissions.network.mdns` (`.local`

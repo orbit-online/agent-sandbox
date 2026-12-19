@@ -16,7 +16,8 @@ in
 rec {
   inherit packages app;
   # A script from this directory, or `dir`, as a writeShellApplication. `vars` become readonly variables ahead of it,
-  # `prelude` is raw bash between those and the script
+  # `prelude` is raw bash between those and the script. The script names each of them at its top with `: "${VAR:?}"`,
+  # so a missing one stops it before it runs
   script =
     file:
     {

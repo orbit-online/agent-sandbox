@@ -27,7 +27,8 @@ type got struct {
 	Method, URI, ContentType, Body string
 }
 
-// world is an origin and an HTTPS proxy that tunnels to it, both with httptest's certificate, which caFile holds
+// world is an origin and an HTTPS proxy that tunnels to it, both with httptest's certificate, which caFile holds.
+// No real authenticating proxy (kmsproxy) is tested
 type world struct {
 	server, proxy *httptest.Server
 	caFile        string

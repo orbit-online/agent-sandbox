@@ -62,7 +62,8 @@ func uplinks(sysNet string, names []string) ([]string, error) {
 
 // einatConfig is the einat config for the uplinks: NAT44 and NAT66 of the sandbox blocks alone (snat_internals), on
 // ports above the ephemeral range of the kernel (32768-60999) and below 64xxx listeners. Link-local and ULA addresses on
-// an uplink are never external: neither routes off the link or site. Hairpinning stays off (the einat default)
+// an uplink are never external: neither routes off the link or site. Hairpinning stays off (the einat default).
+// Cilium NATs over 32768-65535, so it may rewrite a port einat chose when the two collide, which is rare
 func einatConfig(uplinks []string, v4, v6 netip.Prefix) string {
 	var b strings.Builder
 	b.WriteString("# Written by sandbox-uplink einat-config\n[defaults]\n" +

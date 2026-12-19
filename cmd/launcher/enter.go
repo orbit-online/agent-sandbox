@@ -160,7 +160,8 @@ var unitOwn = []string{"INVOCATION_ID", "JOURNAL_STREAM", "SYSTEMD_EXEC_PID", "M
 // delegated, so the sandbox can run jobs in cgroups of their own (its systemd --user); its processes start in supervisor/, the
 // cgroup root holds none. With Delegate=, OOMPolicy= defaults to continue: an OOM kill below it ends the process the
 // kernel picked, not the unit. Type=notify: systemd-run returns once supervise says the app is up or why it isn't,
-// which it leaves in the result file first; a store sync may take a while, hence no start timeout
+// which it leaves in the result file first. No start timeout: a store sync may take a while, and a warning holds the
+// start until the user goes on (warn.go)
 func startUnit(cfg *config, cfgPath string, vars, args []string) error {
 	result := resultFile(cfg)
 	if err := os.MkdirAll(filepath.Dir(result), 0o700); err != nil {

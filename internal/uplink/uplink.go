@@ -1,6 +1,15 @@
-// Package uplink is what sandbox-uplink and the per-launcher helper share: the sandboxes' address blocks, the name
-// prefix of the netkit primaries, and where and how the helper registers a sandbox address with the uplink programs
-// (cmd/sandbox-uplink/uplink.bpf.c)
+// Package uplink is the contract between netns-netkit, the per-launcher helper that joins a sandbox to the network,
+// and sandbox-uplink, which keeps the programs of cmd/sandbox-uplink/uplink.bpf.c around einat on the uplinks.
+//
+// Every map and link is pinned in PinDir, a bpffs of user and group sandbox-uplink, mode 1770, which netns-netkit
+// reaches through its setgid wrapper. kernel.unprivileged_bpf_disabled stops only the creation of BPF objects: the
+// mode of a pin and of PinDir decides who opens it, so no pin here has world access.
+//
+// netns-netkit up registers both addresses of a sandbox, an IPv4 /32 from V4Block and an IPv6 /128 from ULABlock,
+// against the ifindex of the netkit primary, and with --mdns that ifindex in MdnsMap. The uplink programs drop an
+// unregistered destination in the blocks. netns-netkit down removes the registration, the mdns entry and SandboxDir.
+// After every round sandbox-uplink removes what a crashed launcher left: registrations, mdns entries and dirs whose
+// primary is gone, and primaries no dir names for longer than orphanGrace.
 package uplink
 
 import (
