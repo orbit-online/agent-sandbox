@@ -188,6 +188,9 @@ func TestSuperviseFailureLogs(t *testing.T) {
 		!strings.Contains(string(in), `"log":"app says hi\nprobe: no peer"`) {
 		t.Errorf("The splash got:\n%s", in)
 	}
+	if msg, _ := os.ReadFile(resultFile(w.cfg)); string(msg) != "The app didn't start (exit status 3).\napp-test: No uplink yet\n" {
+		t.Errorf("Result %q", msg)
+	}
 }
 
 func TestSuperviseStateWarning(t *testing.T) {

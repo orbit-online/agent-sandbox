@@ -300,12 +300,14 @@ func abortStart(cfg *config, sp *splash, cmd *exec.Cmd) error {
 
 func failStart(cfg *config, sp *splash, msg string, began time.Time, pumped *tail) error {
 	fmt.Fprintf(os.Stderr, "%s: %s\n", progName(cfg), msg)
-	// Before systemd hears the start ended: a launch then finds the unit running only while the window shows it
-	var host, app string
-	if sp.up() {
-		host, app = failureLogs(cfg, began, pumped)
+	// Before systemd hears the start ended: a launch then finds the unit running only while the window shows it. The
+	// host side's warnings say why, a refused attach among them
+	host, app := failureLogs(cfg, began, pumped)
+	result := msg
+	if host != "" {
+		result += "\n" + host
 	}
-	if err := os.WriteFile(resultFile(cfg), []byte(msg+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(resultFile(cfg), []byte(result+"\n"), 0o600); err != nil {
 		slog.Error("Write the result file", "err", err)
 	}
 	daemon.SdNotify(false, daemon.SdNotifyReady)
