@@ -72,6 +72,10 @@ in
     sandboxJournal = internal (types.nullOr types.str) // {
       description = "The journald namespace of the host the sandbox writes to, with `permissions.journal` host.";
     };
+    appLog = internal types.bool // {
+      default = false;
+      description = "Whether app-log copies the output of the app into the journald of the sandbox, with `permissions.journal` sandbox.";
+    };
     userUnits = internal (types.attrsOf types.lines) // {
       default = { };
       description = "Units of the systemd --user of the sandbox, by file name. A timer, path or socket unit is wanted by timers.target, paths.target or sockets.target.";

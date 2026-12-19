@@ -28,6 +28,8 @@ and Paseo.
   Package main holds one concern per file; a capability type and its kind share a file, and a test sits beside its
   file, except tests through a grant, which stay with the core.
 - `cmd/request-send/`: the host command behind the `request-send` feature.
+- `cmd/app-log/`: inside the sandbox, with `permissions.journal` sandbox: passes the output of the app on to the
+  launcher and copies it into the journald of the sandbox. `app-run.sh` starts it beside the app.
 - `internal/`: what the binaries share: `caller` (what the setcap helpers check of their caller), `uplink` (the
   contract between netns-netkit and sandbox-uplink), `sandbox` (finding a running sandbox), `mounttree` (running a
   host helper that mounts into a sandbox, and cloning a tree for it), `nofollow` (the one link rule for what a mount takes

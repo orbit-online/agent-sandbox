@@ -62,6 +62,7 @@
         permissions-broker = nixpkgs.legacyPackages.${system}.callPackage ./nix/packages/permissions-broker { };
         permissions-window = nixpkgs.legacyPackages.${system}.callPackage ./nix/packages/permissions-window { };
         request-send = nixpkgs.legacyPackages.${system}.callPackage ./nix/packages/request-send { };
+        app-log = nixpkgs.legacyPackages.${system}.callPackage ./nix/packages/app-log { };
         launcher = nixpkgs.legacyPackages.${system}.callPackage ./nix/packages/launcher { };
         sandbox-uplink = nixpkgs.legacyPackages.${system}.callPackage ./nix/packages/sandbox-uplink { };
         einat = nixpkgs.legacyPackages.${system}.callPackage ./nix/packages/einat { input = inputs.einat; };

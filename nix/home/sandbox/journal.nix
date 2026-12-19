@@ -30,8 +30,8 @@ in
       - `sandbox`: a journald in the sandbox, the unit `${app}-journald` of the systemd --user there, keeps it in
         `journal/` of the state dir, mounted at `/var/log/journal`. The sandbox writes those files as it likes: read
         them on the host as you would any file it wrote. No journal of the host reaches the sandbox. The output of the
-        app goes there, as `<app>[-<name>]`, once the systemd --user of the sandbox listens on its sockets; what the
-        app prints before is lost.
+        app goes there as `<app>[-<name>]`, copied by `app-log` in the sandbox, which holds up to 256 KiB that
+        journald hasn't taken yet, what the app prints before it listens among it, and leaves out what comes beyond.
       - `off`: no journal in the sandbox, and the output of the app goes to no journal.
 
       The launcher logs to `<app>[-<name>]` in every mode.
@@ -41,6 +41,7 @@ in
   config = lib.mkMerge [
     {
       build.sandboxJournal = if mode == "host" then ids.sandboxJournal else null;
+      build.appLog = mode == "sandbox";
     }
     (lib.mkIf (mode == "host") {
       build.nixpak = [

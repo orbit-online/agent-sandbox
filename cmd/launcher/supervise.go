@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -325,14 +324,10 @@ func activate(cfg *config, sp *splash) {
 	sp.send(splashState{Activate: string(token)})
 }
 
-// The output of nixpak's launcher, the app's among it, goes to the journal of the sandbox, which the app can write to
-// anyway: a flood of it can't push the entries of the host side out of theirs, and no reader takes it for lines of
-// the launcher (models/journal.als, S15). Without a journal it goes nowhere: stderr is the host side
+// The output of nixpak's launcher, the app's among it, goes to the journal namespace of the sandbox, which the app
+// can write to anyway: a flood of it can't push the entries of the host side out of theirs (models/journal.als). Without
+// that namespace it goes nowhere, as stderr is the host side, where it would pass for lines of the launcher (S15)
 func appLog(cfg *config) (w io.Writer, end func()) {
-	if cfg.JournalInside {
-		l := &sandboxLog{dial: func() (net.Conn, error) { return dialSandboxLog(cfg.AppID, progName(cfg)) }}
-		return l, l.close
-	}
 	if cfg.SandboxJournal == "" {
 		return io.Discard, func() {}
 	}

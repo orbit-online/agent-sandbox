@@ -92,8 +92,10 @@ says which:
 - `sandbox`: a journald in the sandbox, the unit `<app>-journald` of the
   manager, keeps it in `/var/log/journal`, which lasts across restarts. It
   takes the units of the manager and the output of the app,
-  `journalctl -t <app>[-<name>]`, but not what the app printed before the
-  manager was up. The namespace of the host side isn't readable here.
+  `journalctl -t <app>[-<name>]`, from its first line: `app-log`, a
+  process beside the app, copies it there and holds up to 256 KiB until the
+  journald listens or catches up. The namespace of the host side isn't
+  readable here.
 - `off`: no journal, and none of the host to read.
 -- services-cgroups/pragmas --
 filter=topic=agent-sandbox component=systemd environment.container=agent-sandbox

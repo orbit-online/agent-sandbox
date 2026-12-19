@@ -90,12 +90,10 @@ abstract sig Guard {}
 one sig
   HelpersApart, // the fix: the helpers log into HostNS, systemd-cat --namespace=claude-desktop[-<name>]
   PumpInSbx,    // the fix: supervise pumps nixpak's output into SbxNS (supervise.go appLog)
-  PumpNowhere,  // permissions.journal off: supervise drops the output of nixpak (supervise.go appLog)
-  PumpInside,   // permissions.journal sandbox: SbxNS is the journald inside, and supervise connects to the stdout
-                // socket the sandbox has at /run/systemd/journal/stdout (sandboxlog.go); whatever the sandbox put
-                // there, a link to a socket of the host included
-  SocketOwn,    // supervise opens that socket on the mount of /run of the sandbox, no link and no other mount on
-                // the way, so the listener is a sandbox process (sandboxlog.go openStdout)
+  PumpNowhere,  // permissions.journal sandbox or off: no SbxNS on the host, supervise drops the output of nixpak
+                // (supervise.go appLog); SbxNS stands for the journald inside, or for none. With sandbox, app-log
+                // copies the output of the app there from inside, as a process of SandboxApp (app-run.sh): a send of
+                // the attacker
   OnlySbxBound  // only SbxNS's sockets are bound into the sandbox
   extends Guard {}
 
@@ -129,15 +127,12 @@ pred send[g: set Guard] {
   }
   Stamped' = Stamped and mcg' = mcg and keepProcs
 }
-fun pumpNs[g: set Guard]: set NS {
-  PumpInside in g implies (SocketOwn in g implies SbxNS else NS)
-  else (HelpersApart in g and PumpInSbx not in g) implies HostNS else SbxNS
-}
 // supervise writes a line the attacker wrote to its stderr (the app's,
 // through nixpak's launcher), with its own pid
 pred relay[g: set Guard] {
   PumpNowhere not in g
-  some p: Live & cg.Supervisor, q: Live, m: Msg - Sent, n: pumpNs[g] {
+  some p: Live & cg.Supervisor, q: Live, m: Msg - Sent,
+       n: ((HelpersApart in g and PumpInSbx not in g) implies HostNS else SbxNS) {
     side[q] = Attacker and m.ident = Host
     Sent' = Sent + m and author' = author + m -> q and mpid' = mpid + m -> p.pid and mns' = mns + m -> n
   }
@@ -200,23 +195,13 @@ check S15boundRevert for 4 but 1..8 steps expect 1
 assert S15pumpRevert { sys[HelpersApart + OnlySbxBound] implies s15[ByNs] }
 check S15pumpRevert for 4 but 1..8 steps expect 1
 
-// S15 without a journal: supervise drops the output of the app. Holds;
-// its revert, the output pumped into the host side, is S15pumpRevert.
-pred off { sys[HelpersApart + PumpNowhere + OnlySbxBound] }
-assert S15off { off implies s15[ByNs] }
-check S15off for 4 but 1..8 steps expect 0
-
-// S15 with the journal of the sandbox's own: supervise pumps the output
-// of the app into the journald inside, on a socket a sandbox process
-// bound. Holds.
-pred own { sys[HelpersApart + PumpInside + SocketOwn + OnlySbxBound] }
+// S15 with the journal of the sandbox's own or none: no namespace of the
+// sandbox on the host, and supervise drops the output of the app, which
+// app-log inside copies into the journald of the sandbox. Holds; its
+// revert, the output pumped into the host side, is S15pumpRevert.
+pred own { sys[HelpersApart + PumpNowhere + OnlySbxBound] }
 assert S15own { own implies s15[ByNs] }
 check S15own for 4 but 1..8 steps expect 0
-
-// S15 own, revert: supervise follows what the sandbox put at the path of
-// the socket, a link to the stdout socket of the host side.
-assert S15ownFollowRevert { sys[HelpersApart + PumpInside + OnlySbxBound] implies s15[ByNs] }
-check S15ownFollowRevert for 4 but 1..8 steps expect 1
 
 // Vacuity: in the plan a helper's entry is host-side and the sandbox's
 // isn't.
@@ -231,16 +216,8 @@ run fixRun {
   eventually (some m, n: Stamped | hostSide[ByNs, m] and side[n.author] = Attacker and not hostSide[ByNs, n])
 } for 4 but 1..8 steps expect 1
 
-// Vacuity: without a journal too.
-run offRun {
-  off
-  eventually (some m, n: Stamped | hostSide[ByNs, m] and side[n.author] = Attacker and not hostSide[ByNs, n])
-} for 4 but 1..8 steps expect 1
-
-// Vacuity: with the journal of the sandbox's own, the pumped output of
-// the app among the entries of the sandbox.
+// Vacuity: with the journal of the sandbox's own too.
 run ownRun {
   own
-  eventually (some m, n: Stamped | hostSide[ByNs, m] and side[n.author] = Attacker and not hostSide[ByNs, n]
-    and n.mpid in (Born & cg.Supervisor).pid)
+  eventually (some m, n: Stamped | hostSide[ByNs, m] and side[n.author] = Attacker and not hostSide[ByNs, n])
 } for 4 but 1..8 steps expect 1

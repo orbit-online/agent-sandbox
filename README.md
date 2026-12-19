@@ -454,11 +454,20 @@ permissions broker, subid-broker and the D-Bus proxy (its refusals:
   the `systemd --user` there, keeps the journal in `journal/` of the state dir,
   so it lasts across restarts. The sandbox writes those files as it likes; nothing on
   the host reads them, and `journalctl --directory` there parses what the
-  sandbox wrote. The launcher writes the output of the app there, as
-  `-t claude-desktop[-<name>]`, from the first line after the `systemd --user`
-  of the sandbox listens on its sockets; what the app prints before, in the
-  first moments of the start, is lost. The sandbox reads no journal of the host.
-  Without a `systemd --user` the sandbox has no journal, and the output of the
-  app goes to none.
+  sandbox wrote. The sandbox reads no journal of the host. The output of the
+  app, stdout and stderr in one stream, goes there as
+  `-t claude-desktop[-<name>]`: `app-log`, a process of the sandbox, reads it
+  from the app, passes it on to the launcher at once (which needs it for the
+  ready line and the failure screen and logs none of it) and copies it to the
+  journal. What the app prints before that journald listens waits in
+  `app-log`, up to 256 KiB, as does what a journald that lags hasn't taken
+  yet. Past that, the journal misses output until it has caught up, and a
+  line there says how many bytes; the launcher gets them all the same.
+  `app-log` runs with the rights of the app, so any process of the sandbox
+  can kill it or write in its name. That loses or forges lines of the journal
+  of the sandbox alone; a killed `app-log` also cuts the output of the app off
+  from the launcher, as killing the app would. Without a `systemd --user` the
+  sandbox has no journal, and the output of the app goes to the launcher
+  alone.
 - `off`: no journal in the sandbox, and the output of the app goes to no
   journal.

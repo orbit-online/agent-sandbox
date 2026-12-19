@@ -212,7 +212,7 @@ func TestSuperviseStateWarning(t *testing.T) {
 	}
 }
 
-// Without a journal, the output of the app reaches none: stderr is the host side
+// Without a namespace of the sandbox on the host, the output of the app reaches no journal: stderr is the host side
 func TestAppLogNowhere(t *testing.T) {
 	w, end := appLog(&config{})
 	defer end()

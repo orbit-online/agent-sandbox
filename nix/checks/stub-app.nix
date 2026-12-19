@@ -1,6 +1,6 @@
 # Stands in for claude-desktop in the VM test, in the same shape: a buildFHSEnv with passthru.unwrapped holding
 # lib/claude-desktop/resources/app.asar, so the asar patch and the FHS overrides of the module apply to it.
-# Each launch appends a line to ~/stub-app.log: pid, net, mount and pid namespace, CapEff, and the reply of the bus to
+# It prints stub-app-start-<hostname> first. Each launch appends a line to ~/stub-app.log: pid, net, mount and pid namespace, CapEff, and the reply of the bus to
 # RequestName for the name of the tray item (1 when it got the name, denied when the proxy refused).
 # `--exec CMD...` runs CMD instead, which through the claude:// re-entry means inside the running sandbox.
 {
@@ -23,6 +23,7 @@ let
     if [[ ''${args[0]:-} == --exec ]]; then
       exec "''${args[@]:1}"
     fi
+    echo "stub-app-start-$HOSTNAME"
     ns() { ${lib.getExe' coreutils "readlink"} /proc/self/ns/$1; }
     while read -r k v; do [[ $k != CapEff: ]] || caps=$v; done </proc/self/status
     # DO_NOT_QUEUE | REPLACE_EXISTING, as Chromium asks.

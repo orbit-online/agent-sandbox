@@ -1202,8 +1202,9 @@ let
           ];
         };
       };
-    # host binds the sockets of the namespace on the host, sandbox mounts journal/ of the state dir and ships the units
-    # of a journald, off neither; only host has a namespace on the host for what the sandbox writes
+    # host binds the sockets of the namespace on the host; sandbox mounts journal/ of the state dir, ships the units of a
+    # journald and has app-log copy the output of the app there; off none of it. Only host has a namespace on the host
+    # for what the sandbox writes
     testJournalModes =
       let
         sys = nixos (
@@ -1222,7 +1223,8 @@ let
             dests = map (b: if lib.isList b then lib.elemAt b 1 else b);
           in
           {
-            inherit (l.build.launcherConfig) sandboxJournal journalInside;
+            inherit (l.build.launcherConfig) sandboxJournal;
+            inherit (l.build) appLog;
             mount = lib.mapAttrs (_: m: { inherit (m) src rw missing; }) (
               lib.filterAttrs (p: _: p == "/var/log/journal") l.permissions.mounts
             );
@@ -1244,7 +1246,7 @@ let
           failed = [ ];
           default = {
             sandboxJournal = "claude-desktop_sandbox";
-            journalInside = false;
+            appLog = false;
             mount = { };
             core = false;
             units = [ ];
@@ -1256,7 +1258,7 @@ let
           };
           box = {
             sandboxJournal = null;
-            journalInside = true;
+            appLog = true;
             mount."/var/log/journal" = {
               src = "${state}-box/journal";
               rw = true;
@@ -1273,7 +1275,7 @@ let
           };
           none = {
             sandboxJournal = null;
-            journalInside = false;
+            appLog = false;
             mount = { };
             core = false;
             units = [ ];
@@ -3504,6 +3506,7 @@ in
       permissions-broker
       permissions-window
       request-send
+      app-log
       ;
 
     # S12. No package build holds the sources of every binary, so this check reads them all.

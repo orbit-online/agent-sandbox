@@ -98,6 +98,8 @@ let
       SETSID = lib.getExe' pkgs.util-linux "setsid";
       SYSTEMD = "${osConfig.systemd.package}/lib/systemd/systemd";
       USER_UNITS = "${userUnits}";
+      APP_LOG = lib.optionalString config.build.appLog (lib.getExe sl.packages.app-log);
+      IDENT = ids.sandbox;
     };
   };
   appPidScript = sl.script "app-pid.sh" {
