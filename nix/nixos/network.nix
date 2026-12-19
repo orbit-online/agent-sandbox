@@ -1,5 +1,3 @@
-# The host side of the sandbox network: einat NATs the sandboxes on the uplinks, and sandbox-uplink keeps the
-# programs around it attached (cmd/sandbox-uplink). sandbox.nix enables it when a user enables a sandbox
 { self }:
 {
   lib,
@@ -14,9 +12,9 @@ let
   uplinkArgs = lib.escapeShellArgs (
     map (u: "--uplink=${u}") (lib.optionals (cfg.uplinks != null) cfg.uplinks)
   );
-  # The bpffs sandbox-uplink pins in (internal/uplink.PinDir): its own instance, as /sys/fs/bpf belongs to root alone
+  # As uplink.PinDir. A bpffs of its own: /sys/fs/bpf belongs to root alone
   pinDir = "/run/sandbox-uplink";
-  # The netkit primaries' names (internal/uplink.PrimaryPrefix)
+  # As uplink.PrimaryPrefix
   primaries = "sbx-*";
   hardening = {
     CapabilityBoundingSet = [
@@ -81,8 +79,8 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        # The primary and peer programs of netkit and bpf_redirect_peer into netkit came in 6.7, the uid and gid options
-        # of bpffs (the mount at pinDir) in 6.8; 6.7 ignores them and sandbox-uplink couldn't pin
+        # netkit programs and bpf_redirect_peer into netkit came in 6.7, the uid and gid options of bpffs in 6.8.
+        # 6.7 ignores those options, and sandbox-uplink couldn't pin
         assertion = lib.versionAtLeast config.boot.kernelPackages.kernel.version "6.8";
         message = "agent-sandbox: the sandbox network needs Linux 6.8 or later, this machine has ${config.boot.kernelPackages.kernel.version}.";
       }
@@ -92,7 +90,6 @@ in
       isSystemUser = true;
       group = "sandbox-uplink";
     };
-    # The per-launcher helper registers sandbox addresses as this group
     users.groups.sandbox-uplink = { };
 
     systemd.mounts = [
@@ -100,13 +97,12 @@ in
         what = "bpffs";
         where = pinDir;
         type = "bpf";
-        # netns-netkit, setgid sandbox-uplink, makes a dir per sandbox here. bpffs makes its root sticky
+        # bpffs makes its root sticky
         options = "mode=0770,uid=sandbox-uplink,gid=sandbox-uplink";
       }
     ];
 
-    # Unmodified einat-ebpf, without root: loading and attaching its programs needs CAP_BPF and CAP_NET_ADMIN,
-    # bpf_trace_printk and its timers CAP_PERFMON
+    # bpf_trace_printk and the timers of einat need CAP_PERFMON
     systemd.services.sandbox-einat = {
       description = "einat, NAT for the sandbox network";
       wantedBy = [ "multi-user.target" ];
@@ -123,8 +119,8 @@ in
       };
     };
 
-    # A restart of einat (a new uplink) restarts it too, for the uplinks; einat moving ahead of pre otherwise (link
-    # up) it follows on its own. Its links stay pinned when it stops
+    # A restart of einat (a new uplink) restarts it. When einat attaches again by itself (link up), it follows on its
+    # own. Its links stay pinned while it is stopped
     systemd.services.sandbox-uplink = {
       description = "Programs of the sandbox network around einat on the uplinks";
       wantedBy = [ "sandbox-einat.service" ];
@@ -139,7 +135,7 @@ in
         Group = "sandbox-uplink";
         # Its IP sockets only join the mDNS groups; the kernel sends the reports
         IPAddressDeny = "any";
-        # And forwarding on the netkit primaries, which ProtectKernelTunables would keep read-only
+        # Forwarding on the netkit primaries, which ProtectKernelTunables keeps read-only
         ReadWritePaths = [
           pinDir
           "/proc/sys/net/ipv4/conf"
@@ -148,8 +144,7 @@ in
       };
     };
 
-    # A new physical NIC can be a new uplink (with uplinks set, one of those back): einat again when its config
-    # changes, which loses its NAT state, or when it isn't running (failed or stopped)
+    # A restart loses the NAT state of einat
     systemd.services.sandbox-einat-reload = {
       description = "Restart einat when its uplinks changed";
       path = [

@@ -1,7 +1,3 @@
-# Claude Desktop in its FHS env: its package, the asar patch (patch-asar.sh: the ready line, the tray icon, the
-# notification backend, the MCP channels), the directories it keeps in the home (~/.claude and ~/.config/Claude,
-# bound from the host's for the default launcher), its config merged at each launch, `claude` on PATH, its .desktop
-# file, and the `mcp` flag of binds, which its filesystem MCP server (mcp.nix) and the environment doc go by
 {
   lib,
   pkgs,
@@ -16,7 +12,6 @@ let
   inherit (lib) mkOption types;
   ids = sl.idsOf launcherName;
   home = hm.home.homeDirectory;
-  # The app keeps Claude Code under a versioned path, off PATH
   claudeCode = sl.script "claude.sh" {
     runtimeInputs = [ pkgs.coreutils ];
     dir = ./.;
@@ -38,7 +33,6 @@ in
   options.package =
     lib.mkPackageOption inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system} "claude-desktop"
       { pkgsText = "inputs.llm-agents.packages.\${system}"; };
-  # Claude Desktop's own option of a bind, beside the core's
   options.permissions.binds = mkOption {
     type = types.attrsOf (
       types.submodule {
@@ -57,7 +51,6 @@ in
       ".config/Claude"
     ] { })
     {
-      # The sandbox's own binds and the app's config aren't for the filesystem MCP server
       permissions.binds =
         lib.genAttrs config.build.coreBinds (_: {
           mcp = lib.mkDefault false;
@@ -67,8 +60,6 @@ in
         listed = b.rw || b.mcp;
         tags = lib.optional b.mcp "MCP";
       };
-      # The state script's home step (state.sh) merges the app's config: it writes to the file too, so a merge rather
-      # than a link to the store
       build.stateInputs = [ pkgs.jq ];
       build.stateVars = {
         DOT_CLAUDE = sl.hostPathOf config launcherName ".claude";
@@ -76,6 +67,7 @@ in
         MCP_SERVERS = "${pkgs.writeText "mcp-servers.json" (builtins.toJSON config.build.mcpServers)}";
         TRAY = lib.boolToString config.features.tray.enable;
       };
+      # The app writes the file too, so a merge in place of a link to the store
       build.stateHome = ''
         : "''${DOT_CLAUDE:?}" "''${CONFIG:?}" "''${MCP_SERVERS:?}" "''${TRAY:?}"
         mkdir -p "$DOT_CLAUDE" "''${CONFIG%/*}"
@@ -84,10 +76,8 @@ in
           '.mcpServers = $m[0] | .preferences.menuBarEnabled = $tray' || :
       '';
       build.pathPackages = [ claudeCode ];
-      # Chromium's, so it never asks for a keyring the sandbox doesn't reach
+      # The sandbox reaches no keyring
       build.appArgs = [ "--password-store=basic" ];
-      # The new-agent link, agent://new?q=PROMPT, as the app takes it: a new Claude Code session with the prompt in its
-      # box, which the user sends
       build.wrapperPrelude = ''
         args=()
         for a; do
@@ -100,7 +90,7 @@ in
       '';
       build.fhsBwrapArgs = [ "--ro-bind ${patchedAsar} ${asar}" ];
       build.app = sl.fhsAppOf config config.package;
-      # As upstream's com.anthropic.Claude.desktop has them
+      # As the upstream com.anthropic.Claude.desktop has them
       build.desktop = {
         entries = {
           Categories = "Utility;Development";
@@ -112,8 +102,6 @@ in
           StartupNotify = "true";
           Version = "1.5";
         };
-        # agent:// is the new-agent link, which Paseo's default launcher handles too: the desktop's default for
-        # x-scheme-handler/agent (xdg.mimeApps.defaultApplications) picks the app
         mimeTypes = [
           "x-scheme-handler/claude"
           "x-scheme-handler/agent"
@@ -130,7 +118,7 @@ in
         };
         icons = "${config.package.unwrapped}/share/icons";
       };
-      # The unwrapped app, which the closure holds anyway; package would bring its FHS env without the module's changes
+      # package would add an FHS env without the module changes; the closure holds the unwrapped app anyway
       splash.agentLogo = lib.mkDefault "${config.package.unwrapped}/share/icons/hicolor/256x256/apps/claude-desktop.png";
     }
   ];

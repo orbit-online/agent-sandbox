@@ -8,7 +8,6 @@
 buildGoModule {
   pname = "subid-broker";
   version = "0.1.0";
-  # The root module's go.mod, the binary's package and what it uses from internal/, so other changes don't rebuild it
   src = lib.fileset.toSource {
     root = ../../..;
     fileset = lib.fileset.unions [
@@ -23,7 +22,7 @@ buildGoModule {
   vendorHash = "sha256-95VnlPu2HIg1F200CrZq28bwmJmmuFGNxGTeKdhr4wc=";
   env.CGO_ENABLED = 0;
   nativeBuildInputs = [ makeBinaryWrapper ];
-  # The shims, which the sandbox puts where shadow's would be. The wrapper passes argv[0] on, which picks the mode
+  # argv[0] picks the mode, and the wrapper passes it on
   postInstall = ''
     wrapProgram $out/bin/subid-broker --prefix PATH : ${lib.makeBinPath [ util-linux ]}
     ln -s subid-broker $out/bin/newuidmap

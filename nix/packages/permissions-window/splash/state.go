@@ -5,16 +5,15 @@ import (
 	"fmt"
 )
 
-// state is what the splash shows, from the launcher's lines on stdin: each sets what it names (launcher's
-// splashState) and leaves the rest
+// Each line from the launcher sets what it names and leaves the rest
 type state struct {
 	Dark     bool    `json:"dark"`
 	Text     string  `json:"text"`
 	Progress float64 `json:"progress"` // -1: a step of unknown length
 	Error    string  `json:"error"`
 	Warning  string  `json:"warning"` // Shown with Continue, the start held, until the launcher ends it with ""
-	Host     string  `json:"host"`    // The host side's warnings, labelled by the launcher, or what failed beneath a warning
-	Log      string  `json:"log"`     // The app's output
+	Host     string  `json:"host"`    // Warnings of the host side, or what failed beneath a warning
+	Log      string  `json:"log"`     // Output of the app
 	// How often the launcher asked to bring the window to the front, and the activation token for the next time
 	Activations int    `json:"-"`
 	Token       string `json:"-"`
@@ -22,7 +21,7 @@ type state struct {
 
 func newState() *state { return &state{Text: "Starting", Progress: -1} }
 
-// apply takes one line. A step without progress is one of unknown length
+// A step without progress is one of unknown length
 func (s *state) apply(line []byte) error {
 	var l struct {
 		Dark     *bool    `json:"dark"`

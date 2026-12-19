@@ -1,8 +1,6 @@
 # shellcheck shell=bash
-# Collects the sandbox's Nix store, run by the sandbox's systemd --user weekly and when the launcher left gc-pending
-# (it moved the GC root), which it removes. Only inside the sandbox, whose store has the launcher's root: on the host,
-# nix-store --gc would collect the host's store. Another run holding the lock makes it a no-op (Nix would queue it on
-# gc.lock instead)
+# Only inside the sandbox: on the host, nix-store --gc would collect the store of the host. Another run holding the
+# lock makes it a no-op, where Nix would queue it on gc.lock
 : "${APP:?}"
 dir=/nix/var/$APP
 [[ -L /nix/var/nix/gcroots/$APP ]] ||

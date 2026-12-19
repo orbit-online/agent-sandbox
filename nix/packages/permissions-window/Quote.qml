@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The agent's words, set apart: a caption, then the text beside a bar, so it never reads as the window's own
+// Set apart, so the words of the agent never read as those of the window
 ColumnLayout {
     id: quote
     property string agent: "The agent"

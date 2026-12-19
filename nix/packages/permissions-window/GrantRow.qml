@@ -2,9 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A live grant, as a card: one line (what's granted, its badges, the time it has left, Revoke) that expands to its
-// parameters, who may use it, Claude's reason, and for a host command capability what it covers and the calls made
-// under it
 Card {
     id: grant
     required property var modelData

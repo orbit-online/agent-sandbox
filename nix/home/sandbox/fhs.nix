@@ -1,5 +1,3 @@
-# What the core adds to the app's buildFHSEnv (build.fhsEnvArgs, which the app builds build.app with): the app's pid
-# (app-pid.sh), the files, /etc and the PATH packages at /run/current-system/sw
 {
   lib,
   pkgs,
@@ -13,8 +11,8 @@ let
   inherit (lib) escapeShellArg;
   ids = sl.idsOf launcherName;
   app = sl.app.name;
-  # Replaces the host's /etc/hosts, whose entries point at the host's loopback or networks the netns doesn't reach.
-  # The hostname line is the one NixOS writes: the UTS namespace starts with the host's hostname
+  # The entries of the /etc/hosts of the host point at its loopback or at networks the netns doesn't reach.
+  # The hostname line is the one NixOS writes: the UTS namespace starts with the hostname of the host
   hosts =
     let
       inherit (osConfig.networking) hostName domain;
@@ -30,14 +28,14 @@ let
       ''
       + lib.optionalString (hostNames != [ ]) "127.0.0.2 ${toString hostNames}\n"
     );
-  # /run/current-system links into the system closure: the PATH tools, bash (SHELL) and glibc's fallback
-  # locale archive come from this instead
+  # /run/current-system links into the system closure: the PATH tools, bash (SHELL) and the fallback locale archive
+  # of glibc come from this instead
   currentSystemSw = pkgs.buildEnv {
     name = "${app}-sw";
     paths = sl.sandboxPackagesOf config ++ config.build.sw;
   };
-  # The entries the app's FHS env takes from /etc, minus shadow, sudoers, nix (NIX_CONF_DIR) and the
-  # shell rc files (the sandbox's shell is bash with the FHS env's /etc/profile, not the host's login shell)
+  # No shadow, sudoers, nix (NIX_CONF_DIR) or shell rc files: the shell of the sandbox is bash with the /etc/profile of
+  # the FHS env
   etcEntries =
     sl.hostEtc
     ++ [
@@ -50,14 +48,12 @@ let
       "pki"
     ]
     ++ lib.optional config.features.audio.enable "alsa"
-    # NVIDIA's EGL looks for its external platforms (egl-wayland, egl-gbm, xcb, xlib) in
-    # /etc/egl/egl_external_platform.d alone, which nixpkgs' nvidia module links to
-    # /run/opengl-driver/share/egl/egl_external_platform.d/. Bound as the directory egl, so that link resolves in the
-    # sandbox, to the drivers the gpu feature bundles there, never to the host's system closure
+    # The EGL of NVIDIA looks for its external platforms in /etc/egl/egl_external_platform.d alone, which the nvidia
+    # module of nixpkgs links to /run/opengl-driver/share/egl/egl_external_platform.d/. Bound as the directory, that
+    # link resolves to the drivers the gpu feature bundles, never into the system closure of the host
     ++ lib.optional config.features.gpu.enable "egl";
-  # Those NixOS generates, linked as in /etc/static (a source in /etc links within the tree, localtime to zoneinfo).
-  # Bound from here, as the host's /etc binds the generation's store paths, which a host GC empties under a running
-  # sandbox
+  # Bound from here: the /etc of the host links into the store paths of its generation, which a host GC empties under
+  # a running sandbox. A source in /etc links within the tree, as in /etc/static (localtime to zoneinfo)
   under = d: target: target == d || lib.hasPrefix "${d}/" target;
   etcFiles = lib.filterAttrs (
     _: e: e.enable && lib.any (d: under d e.target) etcEntries
@@ -84,8 +80,7 @@ let
     "/etc/${d}"
   ]) (lib.filter (d: lib.any (e: under d e.target) (lib.attrValues etcFiles)) etcEntries);
 
-  # The units of the sandbox's systemd --user: systemd's targets and slices that its own need, without its other units
-  # (importd, machined, ...), then build.userUnits
+  # Of the stock user units, only the targets and slices the units of the module need
   userUnits =
     let
       stock = "${osConfig.systemd.package}/example/systemd/user";
@@ -113,8 +108,6 @@ let
       ${lib.concatMapStrings (n: "ln -s ../${n} $out/paths.target.wants/
 ") (wants ".path")}
     '';
-  # The FHS env's runScript: app-pid.sh sets the app's pid with the FHS env's capability and execs into app-run.sh
-  # without it, which starts the app and the sandbox's systemd --user
   appRunScript = sl.script "app-run.sh" {
     name = "${app}-app-run";
     vars = {
@@ -165,24 +158,19 @@ in
     build.fhsBwrapArgs = [
       # For app-pid.sh, which drops it before anything else runs
       "--cap-add CAP_CHECKPOINT_RESTORE"
-      # Written by the launcher's bwrap, mode parent
+      # Written by the bwrap of the launcher, mode parent
       "--ro-bind-data 22 /etc/subuid"
       "--ro-bind-data 23 /etc/subgid"
-      # The store again, as a chroot store's root: buildFHSEnv puts a tmpfs on its glibc's etc/ (for ld.so.cache), which
-      # every process in the sandbox inherits, so with the default store a closure holding that glibc fails to verify,
-      # export or reach a build sandbox (a VM test's share) as it is. bwrap binds from the outer /nix, where the tmpfs
-      # isn't. Opt-in (environment.memo, nix-chroot): run, shell and develop need a store without a root, as a chroot store's
-      # helper can't bind or overlay /nix/store over the closure's locked mounts
+      # The store again, as the root of a chroot store: buildFHSEnv puts a tmpfs on etc/ of its glibc (for
+      # ld.so.cache), which every process in the sandbox inherits, so with the default store a closure holding that
+      # glibc fails to verify, export or reach a build sandbox as it is. The outer /nix has no tmpfs. Opt-in, with
+      # `--store local?root=`: run, shell and develop need a store without a root, as the helper of a chroot store
+      # can't bind or overlay /nix/store over the locked mounts of the closure
       "--bind /nix ${sl.nixRoot}/nix"
     ];
 
-    # nixpak binds /nix/store after all bind.ro entries, so the overlay and the environment doc go into the FHS env's own
-    # bwrap, as do the files: the FHS env links only some entries of the outer /etc. Being in the app's package, they're
-    # in storeRoots. resolv.conf and hosts are links in its rootfs, which win over the host ones that nixpak's pasta
-    # module binds (the FHS env links the rest of /etc to /.host-etc, the outer /etc). A bind onto those would fail once
-    # the host replaced the file under it. shadow's newuidmap and newgidmap in the rootfs are the broker's shims, for
-    # tools that run them by path: setuid can't work in bwrap, which sets no_new_privs. The app runs these arguments
-    # through buildFHSEnv overridden with sl.bwrapFhs
+    # Binds onto a store path or into /etc go into the bwrap of the FHS env: nixpak binds /nix/store after every bind.ro
+    # entry, and the FHS env makes its own /etc
     build.fhsEnvArgs =
       args:
       args
@@ -196,13 +184,14 @@ in
           ++ map (f: "--ro-bind ${f.source} ${lib.escapeShellArg f.path}") (sl.byDepth config.files);
         profile = args.profile or "" + builtins.readFile ./fhs-profile.sh;
         extraBuildCommands = args.extraBuildCommands or "" + ''
+          # Links win over the binds of the pasta module of nixpak, and a bind breaks once the host replaces the file
           ln -s ${sl.sandboxResolvConf} $out/etc/resolv.conf
           ln -s ${hosts} $out/etc/hosts
+          # The shims of subid-broker, for tools that run them by path: setuid can't work under no_new_privs
           for f in {bin,sbin}/new{u,g}idmap; do
             ln -sf ${sl.packages.subid-broker}/bin/''${f#*/} $out/usr/$f
           done
-          # Where a bare xdg-open is found without the app's PATH: the app's links (Electron runs xdg-open by
-          # name) failed with "LaunchProcess: failed to execvp" while PATH had the wrapper
+          # Electron runs xdg-open by name, without the PATH of the app
           ln -sf ${sl.xdgOpen}/bin/xdg-open $out/usr/bin/xdg-open
         '';
       };

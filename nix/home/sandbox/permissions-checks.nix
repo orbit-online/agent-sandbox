@@ -1,5 +1,4 @@
-# What the permissions broker would refuse at its start, caught at eval: standing grants, host sockets and host
-# commands
+# What the permissions broker would refuse at its start, caught at eval
 {
   lib,
   config,
@@ -10,9 +9,8 @@
 let
   ids = sl.idsOf launcherName;
   opt = "${ids.opt}permissions.grants";
-  # The keywords of the broker's schema subset (its schema package), all it reads of a schema: another one (const,
-  # minLength, a misspelt maxlength) loads and restricts nothing, so the argument takes more than its declaration says.
-  # And its types, which it refuses a schema without
+  # The broker reads these alone: another keyword (const, minLength, a misspelt maxlength) restricts nothing, so the
+  # argument would take more than its declaration says
   schemaKeys = [
     "type"
     "description"
@@ -34,7 +32,6 @@ let
     "number"
     "array"
   ];
-  # What isn't the broker's of a schema: the keywords it doesn't read, and type when it isn't one of its types
   unknownKeys =
     a:
     if !lib.isAttrs a then
@@ -43,22 +40,18 @@ let
       lib.filter (k: !lib.elem k schemaKeys) (lib.attrNames a)
       ++ lib.optional (!lib.elem (a.type or null) schemaTypes) "type"
       ++ lib.optionals (a ? items) (map (k: "items.${k}") (unknownKeys a.items));
-  # The same of each argument, as <argument>.<keyword>
   unknownIn =
     args: lib.concatLists (lib.mapAttrsToList (n: a: map (k: "${n}.${k}") (unknownKeys a)) args);
   unknownMessage =
     args:
     "a schema of the broker's has a type of ${lib.concatStringsSep ", " schemaTypes} and of keywords ${lib.concatStringsSep ", " schemaKeys} alone, any other it would ignore; not ${lib.concatStringsSep ", " (unknownIn args)}";
-  # An instances glob as the broker takes one (checkBounding): one * and no ? or [, on a string
   globOk =
     a:
     lib.isString (a.instances or null)
     && lib.length (lib.splitString "*" a.instances) == 2
     && builtins.match ".*[?[].*" a.instances == null
     && a.type or "" == "string";
-  # A standing grant's value against its bounding argument's schema, as far as eval can tell (the broker's CheckValue;
-  # a pattern is the broker's to match): its type, one line of at most maxLength and 200 characters, within minimum
-  # and maximum, one of enum
+  # A pattern is left to the broker. 200 characters is its cap on a parameter without maxLength
   valueOk =
     a: v:
     let
@@ -86,14 +79,10 @@ let
       -> (a ? minimum -> v >= a.minimum) && (a ? maximum -> v <= a.maximum)
     )
     && (a ? enum -> lib.elem v a.enum);
-  # The standing grants that are on, by name
   grants = lib.filterAttrs (_: g: g.enable) config.permissions.grants;
-  # The names of those with the capability and params of g, which the broker takes for one grant listed twice
   same =
     g:
     lib.attrNames (lib.filterAttrs (_: o: o.capability == g.capability && o.params == g.params) grants);
-  # A folder of the ceiling as the broker takes one (mounts.CheckSources): a clean absolute path, at most one * and no ?
-  # or [
   folderOk =
     path:
     let
@@ -145,7 +134,6 @@ in
         else if g.capability == "port" then
           [
             {
-              # As the schema of the port capability in the broker (ports.go)
               assertion =
                 lib.isAttrs g.params
                 &&
@@ -166,7 +154,6 @@ in
         else if config.permissions.sockets.${g.capability}.grantedBy or null != null then
           [
             {
-              # As the broker's checkStanding: such a socket has no grants of its own
               assertion = false;
               message = "${gopt}: ${g.capability} comes with grants of ${
                 config.permissions.sockets.${g.capability}.grantedBy
@@ -180,7 +167,6 @@ in
               message = "${gopt}: no capability ${g.capability} in permissions.commands or permissions.sockets";
             }
             {
-              # As the broker's checkStanding: bounding values it doesn't take are a config error, and it doesn't start
               assertion = declared == null || lib.isAttrs g.params && undeclared == [ ] && badValues == [ ];
               message = "${gopt}: the params of a ${g.capability} grant are values of its bounding arguments (${lib.concatStringsSep ", " (lib.attrNames bounding)}), each one its schema takes, not ${
                 lib.concatStringsSep ", " (
@@ -191,7 +177,6 @@ in
           ]
       ) grants
     )
-    # Two of the same capability and params stop the broker too: once for each such group, at its first name
     ++ lib.concatLists (
       lib.mapAttrsToList (
         name: g:
@@ -201,16 +186,12 @@ in
         }
       ) grants
     )
-    # The capability of that name built into the broker
     ++ [
       {
         assertion = !(config.permissions.commands ? port || config.permissions.sockets ? port);
         message = "${ids.opt}permissions: port is a capability built into the broker, not a host command or host socket name";
       }
     ]
-    # Host sockets the broker would refuse, caught at eval: a name of its own that makes a file name, a path or
-    # one instances glob, and nothing that would hand the sandbox the host user's standing (a D-Bus bus,
-    # $XDG_RUNTIME_DIR as a whole, the launchers' own sockets)
     ++ lib.concatLists (
       lib.mapAttrsToList (
         sname: sock:
@@ -231,12 +212,9 @@ in
             else
               (lib.head args).instances or ""
           );
-          # As the daemon's refusedSocket and refusedGlob: a clean path, nothing beneath a refused root
-          # (/proc, /run/dbus, /var/run, the buses and launchers' entries in the runtime dir), nor the runtime
-          # dir or what holds it, and a glob's * not within the depth of any of those
           segs = lib.splitString "/" where;
-          # Past a leading $XDG_RUNTIME_DIR or ~/ no variable: the broker expands any its environment has and
-          # checks what comes of it, which eval can't
+          # No variable past a leading $XDG_RUNTIME_DIR or ~: the broker would expand it from its environment and
+          # check what comes of it, which eval can't
           normal =
             segs != [ "" ]
             && segs != [ "~" ]
@@ -294,7 +272,6 @@ in
             lib.range 0 (lib.length segs - 1)
           );
           literal = lib.take starAt segs;
-          # p's first segments match root's, root's as regexes
           matches =
             p: root:
             lib.all (i: builtins.match (lib.elemAt root i) (lib.elemAt p i) != null) (
@@ -337,7 +314,6 @@ in
             message = "${sopt}: ${unknownMessage sock.bounding}";
           }
           {
-            # As the broker's resolveGrantor: one grant's parameters name one of the socket's addresses
             assertion =
               sock.grantedBy == null
               ||
@@ -350,8 +326,6 @@ in
         ]
       ) config.permissions.sockets
     )
-    # What the broker would refuse at start, caught at eval: MCP tool names, every argument described for the
-    # consent, none named as the broker's own, a result it can wrap
     ++ lib.concatLists (
       lib.mapAttrsToList (
         cname: c:
@@ -365,7 +339,6 @@ in
               "reason"
               "lease"
             ];
-          # A phrase the consent shows: one line of at most 80 characters, not blank
           phrase =
             p:
             builtins.match "[[:space:]]*" p == null
@@ -389,7 +362,6 @@ in
             message = "${copt}: every bounding argument needs a description, none may be named reason or lease, and none may be an array or multiline";
           }
           {
-            # As the broker's checkBounding
             assertion =
               let
                 globs = lib.filter (a: a ? instances) (lib.attrValues c.bounding);

@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A tab's content, scrolling on its own, with what's put in it in a column within the window's margins
 ScrollView {
     id: page
     default property alias content: column.data
@@ -10,8 +9,8 @@ ScrollView {
     contentHeight: column.implicitHeight + 14
     clip: true
 
-    // Our own, shown while the page overflows: Plasma's style drew a white handle on a near-white track, Fusion's only
-    // shows while scrolling
+    // Our own: the style of Plasma draws a white handle on a near-white track, and that of Fusion shows only while
+    // scrolling
     ScrollBar.vertical: ScrollBar {
         id: bar
         parent: page

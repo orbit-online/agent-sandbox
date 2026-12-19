@@ -1,5 +1,3 @@
-# What the app reaches on the session bus, through the Go D-Bus proxy that nixpak runs in xdg-dbus-proxy's place
-# (core.nix, nixpakPkgs), and the features notifications, open-uri and tray
 {
   lib,
   pkgs,
@@ -11,16 +9,12 @@
 let
   inherit (lib) mkOption types;
   ids = sl.idsOf launcherName;
-  # The D-Bus proxy's config (dbus-proxy --help): permissions.bus without what's unset
   dbusRules = lib.mapAttrs (
     _: lib.filterAttrs (_: v: v != null && v != [ ] && v != { })
   ) config.permissions.bus;
   dbusArgs = [
     "--config=${pkgs.writeText "dbus-proxy${ids.suffix}.json" (builtins.toJSON dbusRules)}"
   ];
-  # A rule the D-Bus proxy takes (its rules package's parseRule): [METHOD][@PATH], not empty. METHOD `*`, `IFACE.*`
-  # or `IFACE.MEMBER`, split at the last dot, the interface of two elements or more and at most 255 bytes as the
-  # member; PATH an object path, or one ending in `/*` for its subtree too, `/*` for any
   dbusRuleOk =
     rule:
     let
@@ -39,8 +33,6 @@ let
       pathOk = path == null || path == "/*" || builtins.match "/|(/[A-Za-z0-9_]+)+(/\\*)?" path != null;
     in
     methodOk && pathOk;
-  # A version's key the proxy takes (parseVersionKey): IFACE@PATH, an interface of two elements or more and at most 255
-  # bytes, and an exact object path
   dbusVersionKeyOk =
     key:
     let
@@ -48,7 +40,6 @@ let
       parts = builtins.match "(${elem}(\\.${elem})+)@(/|(/[A-Za-z0-9_]+)+)" key;
     in
     parts != null && lib.stringLength (lib.elemAt parts 0) <= 255;
-  # The proxy's caps on its config (MaxNames, MaxRules and MaxConfig there)
   maxNames = 64;
   maxRules = 64;
   maxConfig = 64 * 1024;
@@ -79,12 +70,12 @@ in
             broadcast = mkOption {
               type = types.listOf types.str;
               default = [ ];
-              description = "Broadcasts the app may receive, each a rule as `call`'s. Any rule also makes the name visible, as xdg-dbus-proxy's `--broadcast` does.";
+              description = "Broadcasts the app may receive, each a rule as in `call`. Any rule also makes the name visible, as `--broadcast` of xdg-dbus-proxy does.";
             };
             versions = mkOption {
               type = types.attrsOf (types.ints.between 0 4294967295);
               default = { };
-              description = "Versions the proxy answers itself, by `IFACE@PATH` (an exact path): a `Properties.Get` of the interface's `version` there gets this number and never reaches the owner. Each makes the name visible, as a rule does.";
+              description = "Versions the proxy answers itself, by `IFACE@PATH` (an exact path): a `Properties.Get` of `version` of the interface there gets this number and never reaches the owner. Each makes the name visible, as a rule does.";
             };
           };
         }
@@ -94,7 +85,7 @@ in
         What the app reaches on the session bus through the D-Bus proxy (`dbus-proxy --help`), by well-known name,
         exact: a policy, call and broadcast rules, versions, or more of them. Any rule or version also makes the name
         visible. A call rule passes no broadcasts: those need a broadcast rule, or talk or own. Talk reaches every
-        object the name's owner exports, so prefer call and broadcast rules.
+        object the owner of the name exports, so prefer call and broadcast rules.
       '';
     };
     build.dbusRules = mkOption {
@@ -102,44 +93,37 @@ in
       internal = true;
       readOnly = true;
       default = dbusRules;
-      description = "The proxy's rules, for the Permissions window's overview.";
+      description = "The rules of the proxy, for the overview of the Permissions window.";
     };
   };
 
   config = {
-    # libnotify (Electron's notifications) through the portal: it only finds a sandbox by /.flatpak-info, which the
-    # app's root lacks. See patch-asar.sh for the app's own backend
+    # libnotify finds a sandbox only by /.flatpak-info, which the root of the app lacks
     env.NOTIFY_FORCE_PORTAL = "1";
-    # Calls only, never "talk": the proxy filters by name, and talk reaches every object the name's owner exports
-    # (plasmashell: the clipboard, PlasmaShell.evaluateScript, quit). A call rule also lets the app see the name and
-    # get replies and signals sent to the app (the portal's ActionInvoked) unfiltered; broadcasts pass only by a
-    # broadcast rule (Settings' SettingChanged). The tray needs none: Chromium's StatusIconLinuxDbus subscribes to no
-    # signal. The proxy checks a call to the owner's unique name
-    # against the rules of every name it holds, so no other name may get talk where one of these owners holds it. No
-    # org.freedesktop.Notifications: notifications go through the portal, which keys them by app ID, so the app
-    # can't replace or close another's (the permissions broker's), nor reach plasmashell
+    # Calls only, never talk, which reaches every object the owner exports (plasmashell: the clipboard,
+    # PlasmaShell.evaluateScript, quit).
+    # A call to the unique name of an owner is checked against the rules of every name it holds, so no other name may
+    # get talk where one of these owners holds it.
+    # No org.freedesktop.Notifications, owned by plasmashell on Plasma: the portal keys notifications by app ID, so
+    # the app can't replace or close those of another app, the permissions broker among them
     permissions.bus = {
       "org.freedesktop.portal.Desktop" = {
         call = [
           "org.freedesktop.portal.Settings.*@/org/freedesktop/portal/desktop"
-          # The notifications feature: with NOTIFY_FORCE_PORTAL, the GDBusProxy of libnotify loads the interface
-          # version with GetAll
+          # The notifications feature: the GDBusProxy of libnotify loads the interface version with GetAll
           "org.freedesktop.DBus.Properties.GetAll@/org/freedesktop/portal/desktop"
-          # Chromium >= 153 reads Settings' color-scheme only once Get of FileChooser's version succeeds; without it,
-          # its GTK fallback lags one switch behind
+          # Chromium >= 153 reads the color-scheme of Settings only once a Get of the FileChooser version succeeds;
+          # without it, its GTK fallback lags one switch behind
           "org.freedesktop.DBus.Properties.Get@/org/freedesktop/portal/desktop"
         ];
-        # That version also picks Chromium's file chooser (components/dbus/xdg/portal.cc): 3 or more the portal's,
-        # whose FileChooser the rules refuse, below its own GTK one, inside the sandbox. Not 0, which leaves Settings
-        # unread (ui/linux/portal_settings_linux.cc)
+        # The version also picks the file chooser of Chromium (components/dbus/xdg/portal.cc): 3 or more the portal,
+        # which the rules refuse, below that its own GTK one inside the sandbox. 0 leaves Settings unread
+        # (ui/linux/portal_settings_linux.cc)
         versions."org.freedesktop.portal.FileChooser@/org/freedesktop/portal/desktop" = 1;
-        # Chromium follows the color scheme and accent color by it (ui/linux/portal_settings_linux.cc)
+        # Chromium follows the color scheme and accent color by it
         broadcast = [ "org.freedesktop.portal.Settings.SettingChanged@/org/freedesktop/portal/desktop" ];
       };
     };
-    # Unlike the other features of the module, notifications and open-uri are on by default with the network: the app
-    # posts its notifications through the first, and opens links and its sign-in through the second (xdg-open.sh).
-    # Without a network they default to off, because each would still be a way to send data out
     features.notifications = {
       enable = lib.mkDefault config.permissions.network.enable;
       description = "Notifications on the host desktop, through the notification portal on the session bus";
@@ -162,15 +146,13 @@ in
       permissions.bus = {
         # Chromium names it StatusNotifierItem-<pid>-<n>
         "org.freedesktop.StatusNotifierItem-${toString ids.appPid}-1".policy = "own";
-        # What Chromium's StatusIconLinuxDbus calls
+        # All that StatusIconLinuxDbus of Chromium calls
         "org.kde.StatusNotifierWatcher".call = [
           "org.kde.StatusNotifierWatcher.RegisterStatusNotifierItem@/StatusNotifierWatcher"
           "org.freedesktop.DBus.Properties.Get@/StatusNotifierWatcher"
         ];
       };
     };
-    # The proxy's rules, from permissions.bus; nixpak's dbus.policies and dbus.rules would be its argv rules, which it
-    # doesn't take
     build.nixpak = [ { dbus.args = dbusArgs; } ];
     build.assertions = [
       {
@@ -185,7 +167,7 @@ in
       }
     ]
     ++ lib.mapAttrsToList (n: r: {
-      # The rest the proxy checks when it starts
+      # The rest the proxy checks at its start
       assertion =
         lib.stringLength n <= 255
         && n != "org.freedesktop.DBus"

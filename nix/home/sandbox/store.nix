@@ -1,5 +1,3 @@
-# The sandbox's own single-user Nix store (lib.nix, nixConf): stateDir/nix bound at /nix, the store roots' closure
-# copied in before every launch (cmd/launcher/store.go), and the maintenance the sandbox's systemd --user runs
 {
   lib,
   pkgs,
@@ -11,7 +9,6 @@
 }:
 let
   ids = sl.idsOf launcherName;
-  # Run by the sandbox's systemd --user (userUnits below), see environment.memo
   app = sl.app.name;
   storeGc = sl.script "store-gc.sh" {
     name = "${app}-store-gc";
@@ -30,8 +27,7 @@ let
       pkgs.findutils
     ];
   };
-  # nixpak --ro-binds every closure path, and bwrap won't mount onto the symlink a symlink store path already is in the
-  # store, so those fail the build here
+  # bwrap can't bind a store path that is a symlink over its copy in the store of the sandbox
   storeRoots =
     let
       roots = config.build.storeRoots;
@@ -43,7 +39,6 @@ let
         done <"$closure/store-paths"
         printf '%s\n' ${lib.escapeShellArgs roots} >$out
       '';
-  # A timer unit, Persistent so a run missed while the sandbox wasn't running comes at its next start; none for null
   timer =
     name: frequency:
     lib.optionalAttrs (frequency != null) {
@@ -56,12 +51,12 @@ let
   frequency =
     default: what:
     lib.mkOption {
-      # One line: the value goes into the unit's text as it is
+      # Written into the unit as it is
       type = lib.types.nullOr (lib.types.strMatching "[^\n]+");
       inherit default;
       example = "Mon *-*-* 04:00";
       description = ''
-        ${what}, as `OnCalendar=` of its timer in the sandbox's systemd --user (systemd.time(7)), which the build
+        ${what}, as `OnCalendar=` of its timer in systemd --user of the sandbox (systemd.time(7)), which the build
         checks with `systemd-analyze calendar`. A run missed while the sandbox wasn't running comes at its next start.
         `null` leaves the timer out.
       '';
@@ -69,7 +64,7 @@ let
 in
 {
   options.storeGc.frequency = frequency "weekly" (
-    "How often to collect the sandbox's Nix store (the launcher moving the GC root starts a collection "
+    "How often to collect the Nix store of the sandbox (a new GC root of the launcher starts a collection "
     + "whatever this says)"
   );
   options.scratchpadPrune.frequency = frequency "daily" "How often to prune Claude Code's session scratchpads";
@@ -80,8 +75,8 @@ in
         src = "${ids.stateDir}/nix";
         rw = true;
       };
-      # On its own, so the sandbox can't rename it: host-side processes that join its mount namespace run binaries
-      # from the closure's binds in it
+      # A mount of its own, which the sandbox can't rename: processes of the host that join its mount namespace run
+      # binaries from it
       "/nix/store" = {
         src = "${ids.stateDir}/nix/store";
         rw = true;
@@ -97,8 +92,6 @@ in
       scratchpadPrune
     ];
     build.nixpak = [ { bubblewrap.extraStorePaths = [ storeRoots ]; } ];
-    # The GC at storeGc.frequency and when the launcher moved the GC root (gc-pending, which the script removes), the
-    # prune at scratchpadPrune.frequency
     build.userUnits =
       timer "${app}-store-gc" config.storeGc.frequency
       // timer "${app}-scratchpad-prune" config.scratchpadPrune.frequency

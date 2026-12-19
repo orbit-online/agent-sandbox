@@ -1,7 +1,6 @@
 import QtQuick
 import QtTest
 
-// The window's content against a mock broker, offscreen through qmltestrunner: what each action sends
 TestCase {
     name: "Permissions"
     width: 640
@@ -78,7 +77,7 @@ TestCase {
         return JSON.parse(mock.command)
     }
 
-    // A tab brought to the front, laid out before a mouse click lands on it
+    // Laid out before a mouse click lands on it
     function show(page) {
         view.page = page
         waitForRendering(view)
@@ -117,7 +116,7 @@ TestCase {
         compare(c.params, { path: "/srv/notes", ro: false })
     }
 
-    // A refresh, which the sandbox can cause at will, rebuilds the list: the narrowing and lease the user set stay
+    // The sandbox can cause a refresh at will
     function test_edit_survives_refresh() {
         const ro = findChild(view, "param-ro")
         if (!ro.checked)
@@ -126,7 +125,7 @@ TestCase {
         const lease = findChild(view, "lease")
         lease.currentIndex = 0
         lease.activated(0)
-        // Another request arrives: it comes after this one, as the broker sorts them
+        // After this one, as the broker sorts them
         const st = JSON.parse(mock.state)
         const before = JSON.stringify(st)
         st.pending.push({ id: "p2", capability: "test-thing", params: {}, summary: "the test thing", reason: "more",
@@ -166,14 +165,12 @@ TestCase {
         compare(sent().grants, ["g1"])
     }
 
-    // A standing grant shows as from the config, with no lease of its own
     function test_standing_grant() {
         compare(findChild(view, "grant-g2").text, "The echo")
         compare(findChild(view, "badge-config-g2").text, "from config")
         verify(!findChild(view, "badge-lease-g2"), "a lease badge on a standing grant")
     }
 
-    // A grant is one line until the user expands it, which a refresh keeps
     function test_collapse_expand() {
         show("granted")
         const details = findChild(view, "details-g3")
@@ -191,7 +188,6 @@ TestCase {
         mock.state = before
     }
 
-    // Badges: the lease, a host command capability's free arguments with a warning for each unrestricted one
     function test_badges() {
         compare(findChild(view, "badge-lease-g1").text, "until lock")
         compare(findChild(view, "badge-lease-g3").text, "1 h 30 min")
@@ -204,8 +200,6 @@ TestCase {
         verify(!findChild(view, "badge-free-g1"), "free arguments on a grant without")
     }
 
-    // A host command capability's consent: a line per phrase, the commands sharing one on it, a warning on an
-    // unrestricted one, the commands' names after it
     function consentLines(key) {
         const lines = []
         for (let i = 0; findChild(view, "consent-" + key + "-" + i); i++) {
@@ -216,9 +210,6 @@ TestCase {
         return lines
     }
 
-    // An expanded host command grant: its summary a sentence, its bounding values by description, who holds it,
-    // Claude's reason, what it covers as the consent says it, the details collapsed until asked for, and the calls
-    // made under it; all calls, ended grants' too, in a section of their own
     function test_command_grant() {
         show("granted")
         click("toggle-g3")
@@ -247,9 +238,6 @@ TestCase {
         click("toggle-g3")
     }
 
-    // A host command request: what Claude wants to do, what a grant covers on which values and for how long, the
-    // bounding values in the details, never editable, and the call asking;
-    // the lease is still the user's, once and Claude's own proposal among them, and Allow sends no parameters
     function test_command_request() {
         const before = mock.state
         const st = JSON.parse(before)
@@ -279,7 +267,6 @@ TestCase {
         verify(call.readOnly && call.selectByMouse)
         compare(findChild(view, "argument-p4-script").text, "Get-Date\nGet-Item")
         const lease = findChild(view, "lease")
-        // Session leases are gone: no session holds a grant
         compare(lease.indexOfValue("session"), -1)
         compare(lease.currentValue, "PT2H")
         compare(lease.currentText, "For 2 h")
@@ -295,8 +282,6 @@ TestCase {
         mock.state = before
     }
 
-    // A bounding value with a line separator, a right-to-left override and a zero-width space: its row shows them
-    // escaped, never raw, and so does Claude's reason
     function test_command_request_invisible_runes() {
         const before = mock.state
         const st = JSON.parse(before)
@@ -312,7 +297,6 @@ TestCase {
         mock.state = before
     }
 
-    // What the user reads can be selected and copied, never edited: Claude's reason, a grant's values, the log
     function test_selectable() {
         for (const name of ["reason-p1", "summary-p1", "grant-g1", "call-head-0"]) {
             const t = findChild(view, name)
@@ -323,7 +307,6 @@ TestCase {
         compare(findChild(view, "reason-p1").text, "read the notes")
     }
 
-    // What the configuration gives, read-only, above the grants
     function test_overview() {
         compare(findChild(view, "overview-binds").text,
                 "/home/alice (read-write, from /srv/home)\n/srv/notes (read-only, optional)")
@@ -336,7 +319,6 @@ TestCase {
         compare(findChild(view, "overview-standing").text,
                 "the echo: granted\nthe test thing: ended until the broker starts again")
         compare(findChild(view, "overview-implicit").text, "Sockets: Wayland")
-        // An item a row each: its value selectable, its badges, what goes with it in rows
         const devices = findChild(view, "overview-devices-0")
         verify(devices.readOnly && devices.selectByMouse)
         devices.selectAll()
@@ -345,7 +327,6 @@ TestCase {
         compare(findChild(view, "overview-binds-1").text, "/srv/notes")
         compare(findChild(view, "overview-dbus-0").text, "org.kde.StatusNotifierItem-100-1")
         compare(findChild(view, "overview-standing-1").text, "the test thing")
-        // A row's name whole and inside its card, the longest as much as the shortest
         const card = findChild(view, "overview-dbus")
         for (const [i, name] of [[0, "calls"], [2, "broadcasts"], [3, "answers version"]]) {
             const label = findChild(view, "overview-dbus-1-name-" + i)
@@ -355,14 +336,12 @@ TestCase {
         }
     }
 
-    // The features that are on, ahead of what they add: a name each, its description, and its note where it has one
     function test_overview_features() {
         compare(findChild(view, "overview-features").text,
                 "keep-awake: Keeps the machine awake while a session works (Any cookie is released for any caller.)\n"
                 + "kvm: /dev/kvm")
         compare(findChild(view, "overview-features-0").text, "keep-awake")
         compare(findChild(view, "overview-features-1").text, "kvm")
-        // No section without any, as for a config written before features
         const before = mock.state
         const st = JSON.parse(before)
         delete st.overview.features
@@ -373,7 +352,6 @@ TestCase {
         verify(findChild(view, "overview-features"))
     }
 
-    // With the broker's list of what the sandbox lacks, an optional bind or a device says whether it's there
     function test_overview_absent() {
         const before = mock.state
         const st = JSON.parse(before)
@@ -385,7 +363,6 @@ TestCase {
         mock.state = before
     }
 
-    // The same action twice is still a change: each command carries its own number
     function test_repeat() {
         mouseClick(findChild(view, "deny"))
         const first = mock.command
@@ -393,8 +370,6 @@ TestCase {
         verify(mock.command !== first)
     }
 
-    // The sandbox's request above another ends (it timed out): the other moves up under the pointer, and a click
-    // right then doesn't answer it
     function test_rows_shift() {
         const before = mock.state
         const st = JSON.parse(before)
@@ -413,7 +388,6 @@ TestCase {
         mock.state = before
     }
 
-    // An opaque parameter (a CSR) is shown as such, never its value, gets no field to edit, and goes back unchanged
     function test_opaque() {
         const before = mock.state
         const st = JSON.parse(before)
@@ -435,8 +409,6 @@ TestCase {
         mock.state = before
     }
 
-    // A port request: its protocol and port shown, never editable, and Allow sends none. Its grant names the port and
-    // where the host reaches it
     function test_port() {
         const before = mock.state
         const st = JSON.parse(before)
@@ -465,8 +437,6 @@ TestCase {
         mock.state = before
     }
 
-    // A row replaced in place: the sandbox times another request for the moment its first ends, [p1] turns [p2] and
-    // [p0, p1] turns [p0, p2], and nothing moves. A click right then answers neither
     function test_rows_replaced() {
         const before = mock.state
         const st = JSON.parse(before)
@@ -486,8 +456,6 @@ TestCase {
         mock.state = before
     }
 
-    // A tab each: the requests in front while there are some, the user's pick otherwise, and a new request bringing
-    // its tab to the front again
     function test_tabs() {
         compare(view.currentPage, "requests")
         verify(findChild(view, "allow").visible)
@@ -508,8 +476,6 @@ TestCase {
         compare(view.currentPage, "activity", "a request going away moved the user")
     }
 
-    // A folder request shows the folder the broker found, links followed, apart from the fields that narrow it; a
-    // summary not shaped like that shows none
     function test_resolved_folder() {
         const before = mock.state
         const st = JSON.parse(before)

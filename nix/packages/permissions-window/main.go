@@ -37,7 +37,7 @@ func main() {
 	if title == "" {
 		title = "Permissions"
 	}
-	// The package installs the QML in share/, beside the bin/ the binary runs from (its wrapper execs it there)
+	// The wrapper execs the binary in bin/, beside share/
 	exe, err := os.Executable()
 	if err != nil {
 		slog.Error("Find the executable", "err", err)
@@ -55,9 +55,7 @@ func main() {
 	os.Exit(qt.QGuiApplication_Exec())
 }
 
-// load shows w in the QML at path. The QML reads the property map brokerMap: state (the broker's state as JSON) and
-// error, and writes its actions to command as JSON. Qt has no moc here to make a QObject with properties
-// and slots, hence the map. QML warnings go to warn. Returns the engine and the map
+// Qt has no moc here to make a QObject with properties and slots, hence the property map
 func load(w *window, title, path string, warn func(string)) (*qml.QQmlApplicationEngine, *qml.QQmlPropertyMap) {
 	broker := qml.NewQQmlPropertyMap()
 	publish := func() {

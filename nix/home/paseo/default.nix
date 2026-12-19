@@ -1,16 +1,12 @@
-# Paseo, an app on the sandbox's core (nix/home/sandbox): its descriptor, which the core turns into agent-sandbox.paseo,
-# and what is Paseo's alone, in app.nix (the app), agents.nix (what the agents it runs get), plugins.nix and settings.nix
-# (what config.json gets of the consumer's)
 { inputs }:
 import ../sandbox { inherit inputs; } {
   name = "paseo";
   appId = "sh.paseo.Paseo";
   displayName = "Paseo";
-  # The broker's words ("Paseo wants to …"): Paseo runs several agents, and the name says which sandbox asks
+  # Paseo runs several agents, so the broker names the sandbox that asks
   agent = "Paseo";
   description = "Paseo";
-  # Claude Code's convention, as in Claude Desktop's sandbox, so a user's CLAUDE.md imports it in either. Claude Code
-  # in Paseo gets it through /etc/claude-code/CLAUDE.md, Codex inlined in ~/.codex/AGENTS.md (agents.nix)
+  # The path a CLAUDE.md of the user imports, as in the sandbox of Claude Desktop
   environmentPath = "/etc/claude/environment.md";
   environment = ./environment.memo;
   modules = [

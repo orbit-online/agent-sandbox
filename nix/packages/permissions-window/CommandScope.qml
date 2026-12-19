@@ -2,14 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// What a grant of a host command capability covers, as the consent says it: a heading, then a line per phrase the
-// declaration gives its commands (commands sharing one share the line), with a warning badge where one of them takes
-// any text and their names dim after it. Below, collapsed, Details: every command and free argument with what its
-// schema lets through
 ColumnLayout {
     id: scope
     required property var view
-    // The request's or grant's id: the objectNames' suffix, and the key of Details' expanded state
     required property string key
     required property string capability
     property string heading: "Covers"
@@ -42,8 +37,8 @@ ColumnLayout {
                 objectName: "consent-" + scope.key + "-" + line.index
                 id: phrase
                 // At most as wide as the phrase, wrapping when the window is narrower: a layout keeps an item that
-                // doesn't fill at its preferred width, which pushed the card past the window. Measured apart, as the
-                // implicit width shrinks once it wraps
+                // doesn't fill at its preferred width, past the window. Measured apart, as the implicit width shrinks
+                // once it wraps
                 Layout.fillWidth: true
                 Layout.maximumWidth: Math.ceil(phraseWidth.implicitWidth) + leftPadding + rightPadding
                 text: line.modelData.consent
@@ -64,7 +59,7 @@ ColumnLayout {
             Label {
                 objectName: "consent-commands-" + scope.key + "-" + line.index
                 Layout.fillWidth: true
-                // What's left after the phrase and its badge, elided before the phrase wraps
+                // What is left after the phrase and its badge, elided before the phrase wraps
                 Layout.preferredWidth: 0
                 text: line.modelData.commands.join(", ")
                 font.family: "monospace"

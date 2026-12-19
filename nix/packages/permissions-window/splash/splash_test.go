@@ -21,7 +21,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// The splash loads without QML warnings, through a start and a failure, the logos missing too
 func qmlCheck() []string {
 	qt.NewQGuiApplication([]string{"test"})
 	var warnings []string
@@ -30,7 +29,6 @@ func qmlCheck() []string {
 	if len(engine.RootObjects()) == 0 {
 		return append(warnings, "The splash didn't load")
 	}
-	// Abort, once it shows, writes the command for the launcher
 	root := engine.RootObjects()[0]
 	var find func(o *qt.QObject, name string) *qt.QObject
 	find = func(o *qt.QObject, name string) *qt.QObject {
@@ -48,8 +46,6 @@ func qmlCheck() []string {
 	if button == nil {
 		return append(warnings, "No button")
 	}
-	// A warning: Continue at once, before Abort would show, twice in a row, what failed in the box of the launcher's
-	// lines; the step back once the launcher ends it, the box gone
 	var emitted []string
 	emit = func(c string) { emitted = append(emitted, c) }
 	st := newState()
@@ -105,7 +101,6 @@ func qmlCheck() []string {
 	if h := find(root, "host"); h == nil || h.Property("text").ToString() != "dbus-proxy: Refused" {
 		warnings = append(warnings, "The launcher's warnings aren't shown")
 	}
-	// The same button closes the window once the start failed
 	if got := button.Property("text").ToString(); got != "Close" || !button.Property("enabled").ToBool() {
 		warnings = append(warnings, "The button after a failure: "+got)
 	} else if !qt.QMetaObject_InvokeMethod4(button, "click") {
@@ -115,7 +110,6 @@ func qmlCheck() []string {
 	if root.Property("visible").ToBool() {
 		warnings = append(warnings, "Close left the window up")
 	}
-	// An activation with the error up: the token where Qt's requestActivate looks, the window told
 	os.Unsetenv("XDG_ACTIVATION_TOKEN")
 	take(splash, st, []byte(`{"activate":"token-1"}`))
 	qt.QCoreApplication_ProcessEvents()
@@ -134,7 +128,6 @@ func TestQML(t *testing.T) {
 	}
 }
 
-// A line sets what it names; a new step's progress is unknown until it says
 func TestApply(t *testing.T) {
 	s := newState()
 	for _, line := range []string{`{"dark":true}`, `{"text":"Copying","progress":0.5}`, `{"progress":2}`} {

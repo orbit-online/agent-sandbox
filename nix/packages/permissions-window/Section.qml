@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A part of a page: a heading, with how many or what's there dim after it, and its content below
 ColumnLayout {
     id: section
     required property string key

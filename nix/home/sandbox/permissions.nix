@@ -1,6 +1,3 @@
-# The permissions broker (docs/permissions.md): its switch and what it may grant while the sandbox runs, of the
-# launcher's `permissions` options (those that apply from the start are options.nix's, dbus.nix's and network.nix's).
-# permissions-broker.nix runs it, permissions-checks.nix checks its declarations at eval
 { lib, pkgs, ... }:
 let
   inherit (lib) mkOption types;
@@ -28,25 +25,24 @@ in
             options = {
               description = mkOption {
                 type = types.str;
-                description = "What a grant of the capability lets the agent do, for the agent: the MCP tools' descriptions name it.";
+                description = "What a grant of the capability lets the agent do, for the agent: the descriptions of the MCP tools name it.";
               };
               consent.title = mkOption {
                 type = types.str;
                 default = "";
                 example = "control the Windows VM";
                 description = ''
-                  For the user: a short phrase completing "<agent> wants to …" ("Claude wants to …"), which the
-                  notification follows with the bounding values and the lease. Required, one line of at most 80
-                  characters.
+                  For the user: a short phrase completing "<agent> wants to …", which the notification follows with
+                  the bounding values and the lease. Required, one line of at most 80 characters.
                 '';
               };
               bounding = mkOption {
                 type = types.attrsOf (pkgs.formats.json { }).type;
                 default = { };
                 description = ''
-                  Bounding arguments, every command's, as JSON Schema (`docs/permissions.md`): a grant fixes their
-                  values. One may take `instances`, a glob with one `*` whose matches are its values. Only the
-                  keywords of the broker's subset: it would ignore another, so one fails an assertion.
+                  Bounding arguments, shared by every command, as JSON Schema (`docs/permissions.md`): a grant fixes
+                  their values. One may take `instances`, a glob with one `*` whose matches are its values. Only the
+                  keywords of the schema subset of the broker: any other fails an assertion.
                 '';
               };
               exclusive = mkOption {
@@ -68,15 +64,15 @@ in
                         example = "Take screenshots";
                         description = ''
                           For the user: what the command lets the agent do, in plain words for someone non-technical,
-                          without ranges ("Take screenshots"). The consent shows it a line, commands with the same
-                          phrase on one line, marked unrestricted when a free argument takes any text. Required, one
-                          line of at most 80 characters.
+                          without ranges ("Take screenshots"). The consent shows it on a line, commands with the
+                          same phrase on one line, marked unrestricted when a free argument takes any text. Required,
+                          one line of at most 80 characters.
                         '';
                       };
                       arguments = mkOption {
                         type = types.attrsOf (pkgs.formats.json { }).type;
                         default = { };
-                        description = "Free arguments, as JSON Schema, each with a description: a grant covers any value they allow. Only the keywords of the broker's subset (`docs/permissions.md`): it would ignore another, so one fails an assertion.";
+                        description = "Free arguments, as JSON Schema, each with a description: a grant covers any value they allow. Only the keywords of the schema subset of the broker (`docs/permissions.md`): any other fails an assertion.";
                       };
                       result = mkOption {
                         type = types.str;
@@ -137,10 +133,10 @@ in
                 default = null;
                 example = "windows-vm";
                 description = ''
-                  A capability of `permissions.commands` whose grant opens the socket, for the same bounding values:
-                  for a socket that reaches no more than those commands do, which then needs no grant of its own. Its
-                  bounding arguments are the socket's, by name. A request of the socket asks for that capability, and
-                  the grant it answers with names the socket's address.
+                  A capability of `permissions.commands` whose grant also opens the socket, for the same bounding
+                  values, for a socket that reaches no more than those commands do. The socket then has no grant of
+                  its own, and the bounding arguments of the capability must have the names of those of the socket.
+                  A request for the socket asks for that capability, and the grant names the address of the socket.
                 '';
               };
             };
@@ -175,7 +171,7 @@ in
                 params = mkOption {
                   type = (pkgs.formats.json { }).type;
                   default = { };
-                  description = "Its bounding arguments' values, as a request names them, each one its schema takes. A request or call with exactly these gets the grant.";
+                  description = "Values of the bounding arguments of the capability, by name, each one its schema takes. A request or call with exactly these gets the grant.";
                 };
               };
             }
@@ -189,11 +185,11 @@ in
           }
         '';
         description = ''
-          Standing grants, by a name of your choosing, which is the capability unless `capability` says another: the
-          broker grants them at every start, without asking, in the order of their names, still within the
-          capability's instances (one its capability doesn't take, or two of the same capability and params, stops
-          the broker; an assertion catches both but for a value against a `pattern`). Revoked or released, one stays
-          ended until the broker starts again. Host command calls under it run without asking, told their
+          Standing grants, by a name of your choosing, which is the capability unless `capability` names another. The
+          broker grants them at every start, without asking, in the order of their names, and skips one whose
+          instance isn't there. A grant the capability doesn't take, or two of the same capability and params, stop
+          the broker; an assertion catches both, except a value against a `pattern`. Revoked or released, a standing
+          grant stays ended until the broker starts again. Host command calls under it run without asking, told their
           `maxValidity`. A `port` grant (`protocol` `tcp` or `udp`, `port`) lets the host reach that port of the
           sandbox (over UDP only from a connected socket: an unconnected `sendto` gets no reply). No folders: what
           should always be there is a bind (`permissions.binds`).

@@ -13,20 +13,17 @@ import (
 	"time"
 )
 
-// How long a call to control.sock may take: state globs the capabilities' instances
+// state globs the instances of the capabilities
 const callTimeout = 15 * time.Second
 
-// window is what the QML shows and does, without Qt: the broker's state as JSON (what still holds ended folder grants
-// among it, which the user may end) and an error
 type window struct {
 	socket string
 
 	mu    sync.Mutex
-	state string // control.sock's state answer, as JSON
+	state string
 	err   string
 }
 
-// A command from the QML: an operation on control.sock
 type command struct {
 	Op      string          `json:"op"`
 	Pending string          `json:"pending,omitempty"`
@@ -37,7 +34,6 @@ type command struct {
 	Grants  []string        `json:"grants,omitempty"`
 }
 
-// call sends one request to control.sock and returns the answer, its error as an error
 func call(socket string, request any) (map[string]json.RawMessage, error) {
 	conn, err := net.DialTimeout("unix", socket, callTimeout)
 	if err != nil {
@@ -60,7 +56,6 @@ func call(socket string, request any) (map[string]json.RawMessage, error) {
 	return answer, nil
 }
 
-// do runs a command from the QML, then refreshes the state
 func (w *window) do(data string) {
 	var c command
 	if err := json.Unmarshal([]byte(data), &c); err != nil {
@@ -73,7 +68,6 @@ func (w *window) do(data string) {
 	w.refresh()
 }
 
-// refresh asks the broker for its state
 func (w *window) refresh() {
 	answer, err := call(w.socket, map[string]string{"op": "state"})
 	if err != nil {
@@ -99,14 +93,12 @@ func describe(err error) string {
 	return err.Error()
 }
 
-// view is what the QML reads: the state and the error, each as a string
 func (w *window) view() (state, err string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.state, w.err
 }
 
-// watch follows the broker's watch stream, calling changed on every event, and stopped when it ends
 func (w *window) watch(changed, stopped func()) {
 	conn, err := net.Dial("unix", w.socket)
 	if err != nil {

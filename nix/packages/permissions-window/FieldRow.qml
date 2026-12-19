@@ -2,20 +2,17 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A name and its value on a line of their own: the name dim on the left, the value in a box of its own, so where a
-// value the sandbox chose starts and ends is plain. Without value, the row holds what's put in it (a field to edit)
+// The value in a box of its own, so where a value the sandbox chose starts and ends is plain. Without value, the row
+// holds what is put in it (a field to edit)
 RowLayout {
     id: row
     required property string name
     property string value: ""
-    // The value's objectName, for the tests
+    // objectNames, for the tests
     property string valueName: ""
-    // The name's objectName, for the tests
     property string nameName: ""
-    // What the name means, from the declaration, on hover
     property string description: ""
     property bool mono: true
-    // The name's column, as wide as the longest name it lines up with
     property real nameWidth: 96
     default property alias editor: slot.data
     Layout.fillWidth: true

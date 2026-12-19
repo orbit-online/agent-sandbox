@@ -1,5 +1,3 @@
-# What every launcher module of an app shares, passed to them as `sl`: the app's descriptor (default.nix), the module's
-# own scripts, the flake's packages, and the names that follow from a launcher's name (null for the default launcher)
 {
   inputs,
   pkgs,
@@ -15,9 +13,7 @@ let
 in
 rec {
   inherit packages app;
-  # A script from this directory, or `dir`, as a writeShellApplication. `vars` become readonly variables ahead of it,
-  # `prelude` is raw bash between those and the script. The script names each of them at its top with `: "${VAR:?}"`,
-  # so a missing one stops it before it runs
+  # Each script names its vars at its top with `: "${VAR:?}"`, so a missing one stops it before it runs
   script =
     file:
     {
@@ -36,26 +32,20 @@ rec {
     };
 
   xdgOpen = script "xdg-open.sh" { runtimeInputs = [ pkgs.glib ]; };
-  # The app in the core's FHS env (build.app), for an app module: from a package that builds itself with
-  # buildFHSEnv and takes it as an override (as llm-agents' claude-desktop does), or for one that doesn't, a buildFHSEnv
-  # of the app's own arguments (name, runScript, targetPkgs, ...). Either way through the core's bwrap and with the
-  # core's arguments (build.fhsEnvArgs: the app's pid, the files, /etc, the subid shims, xdg-open)
+  # For a package that calls buildFHSEnv itself and takes it as an override argument
   fhsAppOf =
     lcfg: package:
     package.override (prev: {
       buildFHSEnv = args: (prev.buildFHSEnv.override { bubblewrap = bwrapFhs; }) (lcfg.build.fhsEnvArgs args);
     });
   fhsEnvOf = lcfg: args: (pkgs.buildFHSEnv.override { bubblewrap = bwrapFhs; }) (lcfg.build.fhsEnvArgs args);
-  # Where a path the app keeps in the home directory (rel, relative to it) is on the host: its bind's source when bound
-  # read-write, null when not; hostPathOf the sandbox's home in that case. A read-only bind is the host's alone: the
-  # state script, which binds what it works in read-write (confine.sh), never writes there
+  # A read-only bind holds files of the host, which the state script leaves alone
   hostBindOf =
     lcfg: rel:
     let
       b = lcfg.permissions.binds."${hm.home.homeDirectory}/${rel}" or null;
     in
     if b != null && b.enable && b.rw then b.src else null;
-  # For build.homeDirs: the host sources of those of rels that are bound read-write
   boundHomeDirsOf = lcfg: rels: lib.filter (d: d != null) (map (hostBindOf lcfg) rels);
   hostPathOf =
     lcfg: launcherName: rel:
@@ -63,9 +53,6 @@ rec {
       bound = hostBindOf lcfg rel;
     in
     if bound != null then bound else "${(idsOf launcherName).home}/${rel}";
-  # For an app module's config: directories the app keeps in the home (rels), bound read-write from the host's own for
-  # the default launcher (a named one keeps them in its sandbox's home), and among the directories the state script works
-  # in (build.homeDirs) where bound. `bind` adds to each bind
   keepInHome =
     lcfg: launcherName: rels: bind: {
       permissions.binds = lib.mkIf (launcherName == null) (
@@ -73,20 +60,17 @@ rec {
       );
       build.homeDirs = boundHomeDirsOf lcfg rels;
     };
-  # The packages on the sandbox's PATH: the launcher's path, the app's (build.pathPackages), then the same nix as the
-  # host, so the sandbox's store database is never migrated to a schema one side can't read. .out: the man output is
-  # a symlink, see storeRoots
+  # The nix of the host, so the store database of the sandbox is never migrated to a schema one side can't read.
+  # .out: the man output is a symlink store path, which nixpak can't bind
   sandboxPackagesOf =
     lcfg:
     lcfg.path
     ++ lcfg.build.pathPackages
     ++ [
       osConfig.nix.package.out
-      # journalctl and systemctl ahead of the FHS env's systemd-minimal, which reads no compressed journal and has no
-      # user units; the host's, as the namespace's journald, and in the sandbox's closure already
+      # Ahead of the systemd-minimal of the FHS env, which reads no compressed journal and has no user units
       osConfig.systemd.package
     ];
-  # PATH for the app (Claude Desktop: its Code tab's shells and the claude-code MCP server)
   searchPathOf =
     lcfg:
     lib.concatStringsSep ":" (
@@ -98,36 +82,22 @@ rec {
       ]
     );
 
-  # What the app prints on stdout once its first window is ready (patch-asar.sh), which ends the launcher's splash
   readyLine = "agent-sandbox: ready";
-  # The status an app exits with to be started again (Claude Desktop's patch-asar.sh hooks app.relaunch to it): the
-  # app's unit restarts on it (RestartForceExitStatus=), the whole sandbox down and up again, since a relaunch inside it
-  # couldn't take the app's pid back (app-pid.sh). 75 is sysexits' EX_TEMPFAIL
+  # An app exits with it to be relaunched: the app unit restarts, and with it the whole sandbox, as a relaunch inside
+  # it couldn't get the pid of the app back. EX_TEMPFAIL
   relaunchStatus = 75;
 
-  # The launcher names, the default one as null
   names = [ null ] ++ lib.attrNames cfg.launchers;
-  # A named launcher's suffix to file names, empty for the default one
   suffixOf = name: lib.optionalString (name != null) "-${name}";
-  # The sandbox's name, <app>[-<launcher>]: what every name of the sandbox on the host starts with, and what the
-  # privileged helpers (netns-netkit, sandbox-hooks) and the broker know it by
   sandboxOf = name: "${app.name}${suffixOf name}";
-  # Every sandbox of every app of the user (shared.nix): what no sandbox may reach, and what must differ between any two
   allSandboxes = hm.agent-sandbox.sandboxes;
-  # The runtime dir all apps' launchers share, below $XDG_RUNTIME_DIR: the warnings and errors of their starts, the
-  # brokers' grant dirs and control sockets, the GC roots of their closures and subid-broker's sockets
   runtimeDir = "agent-sandbox";
-  # The longest sandbox name, <app>[-<launcher>], see the launcher name's assertion: the tightest of the socket paths it
-  # goes into, each at most 107 bytes and the NUL (sandboxSockets). cmd/launcher/warn_test.go binds the warning socket
-  # at it and cmd/permissions-broker/socketpath_test.go the broker's, internal/caller takes no longer one, and the eval
-  # tests check they agree
+  # The longest sandbox name whose sandboxSockets fit 107 bytes and the NUL. The app ID, the slice and the state dir
+  # allow more; the netkit device name hashes it. The Go tests of the launcher and the broker and internal/caller hold
+  # the same number, and the eval tests check they agree
   sandboxNameMax = 47;
-  # The longest launcher name of this app: what the sandbox name leaves besides the app's and its -
   launcherNameMax = sandboxNameMax - lib.stringLength app.name - 1;
-  # The sockets bound by a path the sandbox's name is in, with the longest runtime dir (a 10-digit uid): the broker's
-  # control socket and request.sock, 60 bytes besides the name, the varlink socket of the sandbox's journald
-  # namespace (systemd-journald-varlink@.socket, which systemd-journald@.service requires and systemd refuses past
-  # 107 bytes), 48, and the launcher's warning socket (cmd/launcher warn.go), 52
+  # With a 10-digit uid. systemd-journald@.service requires its varlink socket, which systemd refuses past 107 bytes
   sandboxSockets =
     name:
     let
@@ -140,20 +110,13 @@ rec {
       "${runtime}/${ids.permissions}/request.sock"
       "/run/systemd/journal.${ids.sandboxJournal}/io.systemd.journal"
     ];
-  # Holds the sandbox's home directory, its Nix store and Claude Code's temp dir (home/, nix/, tmp-scratchpad/)
   stateDirOf = name: "${hm.xdg.dataHome}/${sandboxOf name}";
-  # The launcher's cgroup slice, holding the app's unit, the broker's and its calls'. A - in
-  # a slice's name nests it in the slice before it (claude-desktop-work.slice in claude-desktop.slice), so each is
-  # escaped: one slice per launcher, each a sibling of app.slice. systemd makes it when a unit names it
+  # A - in a slice name nests it in the slice before it: escaped, every launcher has a slice beside app.slice
   sliceOf = name: "${lib.replaceStrings [ "-" ] [ "\\x2d" ] (sandboxOf name)}.slice";
-  # The app's pid in the FHS env's pid ns (see app-pid.sh), one per sandbox of any app: their tray items share the
-  # session bus. 100 and up by app and launcher, the default one first
+  # One per sandbox of any app: their tray items, named by the pid, share the session bus
   appPidOf = name: 100 + lib.lists.findFirstIndex (s: s.sandbox == sandboxOf name) null allSandboxes;
-  # What a launcher is called by: its file name suffix, the sandbox's app ID (the proxy's /.flatpak-info names the
-  # app by it to the portals, and the wrapper finds its running sandbox by it; it names the launcher's .desktop file
-  # and its windows' app ID too, the Permissions window's included: gnome-shell drops a portal notification unless
-  # <app ID>.desktop exists. The default launcher's is upstream's, so its .desktop file keeps upstream's name; a
-  # launcher's name is a valid last element), and its state dir with the sandbox's home and scratchpad in it
+  # The app ID names the .desktop file and every window, the Permissions window included: gnome-shell drops a portal
+  # notification unless <app ID>.desktop exists. The default launcher keeps the app ID of upstream
   idsOf =
     name:
     let
@@ -172,26 +135,18 @@ rec {
       desktopFile = "${appId}.desktop";
       appPid = appPidOf name;
       slice = sliceOf name;
-      # The app's unit, and the start of the names of the host's units for its daemons (cmd/launcher hostUnits)
       appUnit = "${sandbox}-app.service";
       unitPrefix = sandbox;
-      # Its journald namespaces, which the NixOS module runs: the host side's, which the sandbox reads but can't write
-      # to, and the sandbox's, with the app's output. _ is in no sandbox name
+      # _ is in no sandbox name
       journal = sandbox;
       sandboxJournal = "${sandbox}_sandbox";
-      # The broker's grant dir in the runtime dir, and with -control.sock its control socket
       permissions = "${sandbox}-permissions";
-      # What the user sees it called: the splash's title, a named launcher's .desktop Name
       displayName = "${app.displayName}${lib.optionalString (name != null) " (${name})"}";
       home = "${stateDir}/home";
       scratchpad = "${stateDir}/tmp-scratchpad";
-      # Where the option's definitions say so in messages
       opt = "agent-sandbox.${app.name}: ${lib.optionalString (name != null) "launchers.${name}."}";
     };
 
-  # bwrap with a range of ids, see cmd/launcher bwrap.go: the FHS env's inside, mode parent, which shares the
-  # permissions broker's grant directory first. nixpak's, mode subid, is network.nix's, as it sets up the launcher's
-  # network
   bwrapOf =
     args:
     pkgs.writeShellApplication {
@@ -205,20 +160,14 @@ rec {
     "--permissions-broker=${lib.getExe packages.permissions-broker}"
   ];
 
-  # Written by the host's activation, bound from its /etc
+  # Written by the activation of the host, so bound from its /etc
   hostEtc = [
     "passwd"
     "group"
     "machine-id"
   ];
-  # A launcher's resolv.conf (see network.nix) as the sandbox sees it, where its home directory is bound
   sandboxResolvConf = "${hm.home.homeDirectory}/.config/resolv.conf";
-  # The root of the same store without the FHS env's mounts in it (fhs.nix), for `--store local?root=` builds
   nixRoot = "/nix-root";
-  # The sandbox's own single-user Nix store, stateDir/nix bound rw at /nix. The host store isn't visible: nixpak binds
-  # only storeRoots' closure (ro, over the store's copies of the same paths) and there is no daemon socket.
-  # Paths have to be valid in the store before the binds land on them, or bwrap mkdirs unregistered
-  # mountpoints in it, so the wrapper copies the closure in and roots it before every launch
   nixConf = pkgs.writeTextDir "nix.conf" ''
     experimental-features = nix-command flakes
     # Nix's default is one build at a time
@@ -226,9 +175,7 @@ rec {
     substituters = https://cache.nixos.org/
     trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
   '';
-  # The type of an entry of Home Manager's programs.mcp.servers, which a launcher's mcpServers takes (mcp.nix)
   mcpServerType = hmOptions.programs.mcp.servers.type.nestedTypes.elemType;
-  # The environment doc rendered from the memo stores, its source (see environment-render.sh), and the app's store
   environment = pkgs.runCommand "${app.name}-environment" {
     nativeBuildInputs = [ pkgs.gawk ];
     APP_SRC = app.environment;
@@ -236,12 +183,7 @@ rec {
     APP = app.name;
     APP_ID = app.appId;
   } "source ${./environment-render.sh}";
-  # Where every sandbox has the memo stores of what the agent knows of it: the core's, the app's, and its launcher's
-  # (environment.nix), for a consumer's memo config to list as memoDir/*.memo
   memoDir = "/etc/agent-sandbox";
-  # The options of a feature (features.nix): a switch, its words for the user and for the agent, and its body. The body
-  # is definitions of the launcher's `permissions` options, kept as they were written, mkForce and the like inside
-  # them included, until features.nix merges them into those options while the feature is on
   feature = {
     options = {
       enable = lib.mkOption {
@@ -252,7 +194,7 @@ rec {
       description = lib.mkOption {
         type = lib.types.str;
         default = "";
-        description = "What the feature gives the sandbox, in one line, for the user and for the agent: the Permissions window and the sandbox's environment doc (`/etc/claude/environment.md` for Claude Desktop) show it while the feature is on. Required for a feature that is on.";
+        description = "What the feature gives the sandbox, in one line. The Permissions window and the environment doc of the sandbox show it to the user and the agent while the feature is on. Required for a feature that is on.";
       };
       note = lib.mkOption {
         type = lib.types.str;
@@ -268,14 +210,12 @@ rec {
         };
         default = { };
         example = lib.literalExpression ''{ devices."/dev/kvm" = { }; }'';
-        description = "The body: definitions of the launcher's `permissions` options, merged into them while the feature is on, so the assertions on those options hold for what it adds and an entry it adds is overridden like any other.";
+        description = "Definitions of the `permissions` options of the launcher, merged into them while the feature is on. The checks on those options cover what it adds, and an entry it adds is overridden like any other.";
       };
     };
   };
-  # Whether path a is path b or holds it
   holds = a: b: a == b || lib.hasPrefix "${lib.removeSuffix "/" a}/" b;
-  # Whether a string is an absolute path in its clean form: no ., .. or empty segments, so no two spellings of one
-  # path. The checks on paths compare them as written
+  # One spelling per path: the checks on paths compare them as written
   cleanPath =
     p:
     p == "/"
@@ -289,9 +229,8 @@ rec {
           ".."
         ]
       ) (lib.tail (lib.splitString "/" p));
-  # How many characters a UTF-8 string holds, as the broker counts runes: its bytes but the continuation bytes
-  # (0x80-0xBF), each the second byte of U+0080-U+00BF's encoding, since a Nix string can't spell a lone byte.
-  # lib.stringLength counts bytes
+  # Runes, as the broker counts them: the bytes but the continuation bytes (0x80-0xBF). A Nix string can't spell a lone
+  # byte, so each is the second byte of the encoding of one of U+0080-U+00BF
   utf8Length =
     let
       continuation = map (i: builtins.substring 1 1 (builtins.fromJSON ''"\u00${lib.toHexString i}"'')) (
@@ -299,7 +238,6 @@ rec {
       );
     in
     s: lib.length (lib.filter (b: !(lib.elem b continuation)) (lib.stringToCharacters s));
-  # Binds or files keyed by path in the sandbox, enabled ones, with `path` added, shallowest first
   byDepth =
     attrs:
     lib.sortOn (b: lib.stringLength b.path) (

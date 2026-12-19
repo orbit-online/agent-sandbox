@@ -2,24 +2,18 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// splash, windowTitle, logo, logoDark, agentLogo and titleFont are context properties from main.go. While the sandbox starts: the
-// title, the main logo, the step and its progress, the agent's logo small at the right over the bar. When the start fails: why,
-// the launcher's warnings and the app's last output, until the user closes it. A warning (the start goes on without
-// something) in place of the step, what failed in the box of the launcher's lines beneath, the start held until the
-// user chooses Continue. Light or dark as the desktop is
+// splash, windowTitle, logo, logoDark, agentLogo and titleFont are context properties from main.go
 ApplicationWindow {
     id: root
     readonly property bool failed: splash.error !== ""
     readonly property bool warned: !failed && splash.warning !== ""
-    // The box of the launcher's lines: beneath the error, or beneath a warning with what failed
     readonly property bool hostShown: (failed || warned) && splash.host !== ""
-    // The button offers Abort after 10 s; clicked, the step says so at once while the launcher tears the start down
     property bool canAbort: false
     property bool aborting: false
     readonly property color bgColor: splash.dark ? "#1f1f22" : "#fafafa"
     readonly property color fgColor: splash.dark ? "#ececee" : "#1d1d1f"
     readonly property color mutedColor: splash.dark ? "#a1a1a6" : "#6e6e73"
-    // The launcher asks for the window at the front when the app is launched again while this shows
+    // The app launched again while this shows
     property int activations: splash.activations
     onActivationsChanged: root.requestActivate()
     Timer {
@@ -27,12 +21,12 @@ ApplicationWindow {
         running: !root.failed
         onTriggered: root.canAbort = true
     }
-    // The title's font, from the package (--title-font), not whatever the host has
+    // From the package, not whatever the host has
     FontLoader {
         id: titleFontLoader
         source: titleFont
     }
-    // Brand logos want clear space of half their symbol's height around them: about 29 px at 64
+    // Brand logos want clear space of half the height of their symbol around them: about 29 px at 64
     readonly property int clear: 32
 
     width: failed ? 640 : 460
@@ -40,7 +34,6 @@ ApplicationWindow {
     visible: true
     title: windowTitle
     color: bgColor
-    // The controls (the progress bar, the log, the button) follow the splash, which follows the desktop
     palette.window: bgColor
     palette.windowText: fgColor
     palette.base: splash.dark ? "#2a2a2e" : "#ffffff"
@@ -77,7 +70,6 @@ ApplicationWindow {
             sourceSize.height: 128
         }
 
-        // The step, centred, and the agent's logo small at the right, over the progress bar or beside the error
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: root.failed || root.warned ? Math.max(24, errorLabel.implicitHeight) : 24
@@ -122,8 +114,7 @@ ApplicationWindow {
             indeterminate: splash.progress < 0
             value: Math.max(splash.progress, 0)
         }
-        // The launcher's warnings, from the host side's helpers, apart from the app's output: the sandbox wrote that, so
-        // nothing in it may pass for the launcher's
+        // Apart from the output of the app: the sandbox wrote that, so nothing in it may pass for a launcher line
         Label {
             visible: root.hostShown
             text: "From the launcher"
@@ -169,8 +160,7 @@ ApplicationWindow {
                 background: Rectangle { color: splash.dark ? "#2a2a2e" : "#ffffff" }
             }
         }
-        // Abort while the sandbox starts, its place kept from the start so the window doesn't grow when it shows; Continue
-        // past a warning, at once; Close once the start failed
+        // Its place kept from the start, so the window doesn't grow when Abort shows
         Button {
             objectName: "action"
             opacity: root.failed || root.warned || root.canAbort ? 1 : 0
@@ -183,7 +173,7 @@ ApplicationWindow {
                     return
                 }
                 if (root.warned) {
-                    // Back to empty, so the next warning's Continue is a change too
+                    // Back to empty, so the next Continue is a change too
                     splash.command = "continue"
                     splash.command = ""
                     return

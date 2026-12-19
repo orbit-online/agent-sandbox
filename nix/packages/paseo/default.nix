@@ -1,24 +1,16 @@
-# Paseo's desktop app from its flake input, built on this flake's nixpkgs: Electron 44, which upstream builds against
-# (this nixpkgs' default is 45), and the hash of the npm deps as this nixpkgs' fetchNpmDeps makes them, which differs
-# from upstream's nix/npm-deps.hash. Bump the hash with the input.
-# Upstream's build skips install scripts (npmRebuildFlags), so the root postinstall never applies the patches in
-# patches/ and the renderer fails with React error #130 at its first render (getpaseo/paseo#7673). Applying them before
-# the build fixes it, as the workaround on that issue does; drop it once upstream's build runs the postinstall.
-# That build is `passthru.unpackaged`, upstream's Linux output.
+# On this nixpkgs: Electron 44, which upstream builds against, and the hash of the npm deps as the fetchNpmDeps of
+# this nixpkgs makes them, which differs from nix/npm-deps.hash of upstream. Bump the hash with the input.
+# The build of upstream skips install scripts, so the postinstall never applies the patches in patches/ and the
+# renderer fails with React error #130 at its first render (getpaseo/paseo#7673). Drop the preBuild once the build of
+# upstream runs the postinstall.
 #
-# Upstream's Linux output runs the binary as `electron`, and Electron 44 takes a binary of that name for an unpackaged
-# app (tried: a copy under another name has `app.isPackaged` true, a link doesn't, as /proc/self/exe resolves it), so
-# Paseo runs in development mode: React DevTools fetched from Google, userData picked by `git rev-parse` in the cwd, the
-# daemon with PASEO_NODE_ENV=development. This output lays the app out as electron-builder's packaged Linux build does,
-# around a copy of the Electron binary named `Paseo`: the rest of the Electron files linked beside it, and in
-# `resources/` what the packaged code paths of Paseo read there (see the paths below). `resources/app.asar` is a directory without a
-# package.json, so Electron doesn't load it as the app and falls back to default_app.asar, which runs the app root given
-# as the first argument: upstream's `electron-app`, or one of the sandbox's own. No `package-type` file and no
-# $APPIMAGE, so electron-updater's AppImageUpdater stays inactive and never asks for an update.
-#
-# libexec/paseo-desktop/paseo-electron runs that binary with Electron's environment (as nixpkgs' electron wrapper sets
-# it), taking Electron's arguments: an app root, then `--no-sandbox` and the like. bin/paseo-desktop runs it on
-# upstream's app root.
+# Electron 44 takes a binary named `electron` for an unpackaged app (tried: a copy under another name has
+# `app.isPackaged` true, a link doesn't, as /proc/self/exe resolves it), and unpackaged Paseo runs in development mode:
+# React DevTools fetched from Google, userData picked by `git rev-parse` in the cwd. Hence the layout of the packaged
+# Linux build of electron-builder, around a copy named `Paseo`.
+# `resources/app.asar` is a directory without a package.json, so Electron falls back to default_app.asar, which runs
+# the app root given as the first argument. Without a `package-type` file and $APPIMAGE, the AppImageUpdater of
+# electron-updater stays inactive.
 {
   input,
   lib,
@@ -44,8 +36,8 @@ let
         preBuild = (old.preBuild or "") + ''
           npm run postinstall
         '';
-        # The runner the packaged app starts the daemon and the CLI through, which the runtime trace leaves out as the
-        # unpackaged app never loads it.
+        # The packaged app starts the daemon and the CLI through it. The unpackaged app never loads it, so the runtime
+        # trace leaves it out.
         postInstall = (old.postInstall or "") + ''
           install -Dm644 packages/desktop/dist/daemon/node-entrypoint-runner.js \
             $out/share/paseo-desktop/packages/desktop/dist/daemon/node-entrypoint-runner.js
@@ -60,7 +52,7 @@ stdenv.mkDerivation {
     makeWrapper
     wrapGAppsHook3
   ];
-  # What nixpkgs' electron wrapper puts in its environment (GSETTINGS_SCHEMAS_PATH, GIO modules, pixbuf loaders).
+  # The environment that the electron wrapper of nixpkgs sets
   buildInputs = [
     gsettings-desktop-schemas
     glib
@@ -85,20 +77,15 @@ stdenv.mkDerivation {
     cp ${electron}/libexec/electron/electron $dir/Paseo
     ln -s ${electron}/libexec/electron/resources/default_app.asar $res/
 
-    # The modules of the daemon and the CLI (desktop/src/daemon/runtime-paths.ts, daemon/cli/entrypoints.ts). No
-    # package.json, see above.
+    # What the packaged code paths of Paseo read in resources/
     mkdir $res/app.asar
     ln -s $share/node_modules $res/app.asar/node_modules
-    # The runner the daemon and the CLI start through (daemon/runtime-paths.ts).
     mkdir $res/app.asar.unpacked
     ln -s $share/packages/desktop/dist $res/app.asar.unpacked/dist
-    # The renderer (main.ts getAppDistDir; the daemon's web UI, server/src/server/config.ts), the window icon and the
-    # editor icons (main.ts, features/editor-targets/runtime.ts).
     ln -s $share/packages/app/dist $res/app-dist
     ln -s $share/packages/desktop/assets/icon.png $res/icon.png
     ln -s $share/packages/desktop/assets/editor-targets $res/editor-target-icons
-    # The CLI shim the daemon passes as PASEO_CLI (integrations/cli-install/path.ts). A copy: it follows links to itself
-    # and finds the binary at ../Paseo from where it ends up.
+    # A copy: the shim follows links to itself and finds the binary at ../Paseo from where it ends up
     install -Dm755 ${input}/packages/desktop/bin/paseo $res/bin/paseo
     patchShebangs $res/bin/paseo
 

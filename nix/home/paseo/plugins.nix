@@ -1,9 +1,4 @@
-# Paseo plugins from the store: each a directory entry of config.json's `plugins` (the only kind Paseo's config holds,
-# protocol/src/plugin-config.ts, v0.18.0; its managed installs are directory entries too, recorded in
-# ~/.paseo/plugins/sources.json, which these never are), merged at each launch by home.sh. Paseo bundles a plugin in
-# memory (plugins/compiler-build.ts, `write: false`), so a read-only store path does; it provides the SDK and zod alone
-# (SERVER_HOST_MODULES), so any other dependency is in the plugin's node_modules, and it runs `build` only for its
-# managed installs
+# Paseo bundles a plugin in memory, so a read-only store path works (Paseo v0.19.2)
 {
   lib,
   pkgs,
@@ -18,12 +13,12 @@ let
   plugin = types.submodule {
     options.source = mkOption {
       type = types.pathInStore;
-      description = "The plugin's directory, holding its `paseo-plugin.json`: a package, a subdirectory of one (`\"\${pkg}/plugins/review\"`) or a local directory copied to the store (`\"\${./review}\"`).";
+      description = "The directory of the plugin, holding its `paseo-plugin.json`: a package, a subdirectory of one (`\"\${pkg}/plugins/review\"`) or a local directory copied to the store (`\"\${./review}\"`).";
     };
     options.enabled = mkOption {
       type = types.bool;
       default = true;
-      description = "Whether the plugin is on when its entry first lands in `config.json`. From then on the switch in Settings > Plugins (or `paseo plugin enable`/`disable`) is the user's, and the module leaves it alone.";
+      description = "Whether the plugin is on when its entry first lands in `config.json`. From then on the module leaves the switch to the user (Settings > Plugins, or `paseo plugin enable`/`disable`).";
     };
   };
   entries = lib.mapAttrs (_: p: {
@@ -44,12 +39,12 @@ in
       }
     '';
     description = ''
-      Paseo plugins, by their runtime ID, merged at each launch into `~/.paseo/config.json`'s `plugins` as directory
-      entries beside the user's own (one of the user's by the same ID wins). A plugin the module wrote and has dropped
-      since is removed; one removed in Paseo comes back at the next launch while it is here. With any plugin here,
-      `pluginsEnabled` is set to true where unset. Plugins are trusted code: they run unconfined within the sandbox,
-      as Paseo's daemon does. Paseo provides `@getpaseo/plugin` and `zod`; other dependencies must be in the plugin's
-      `node_modules`, as Paseo runs a plugin's `build` only for what it installs itself.
+      Paseo plugins, by their runtime ID, merged at each launch into the `plugins` of `~/.paseo/config.json` as
+      directory entries beside those of the user; an entry of the user by the same ID wins. A plugin the module wrote
+      and has dropped since is removed; one removed in Paseo comes back at the next launch while it is here. With any
+      plugin here, `pluginsEnabled` is set to true where unset. Plugins are trusted code: they run unconfined within the
+      sandbox, as the daemon of Paseo does. Paseo provides `@getpaseo/plugin` and `zod`; other dependencies must be in
+      the `node_modules` of the plugin, as Paseo runs `build` only for the plugins it installs itself.
     '';
   };
 

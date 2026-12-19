@@ -2,10 +2,8 @@ nixpak's launcher (nixpak/nixpak a7a1f41), meant for upstream as it stands below
 
 The launcher is a child subreaper whose reaper goroutine reaps any exited child with wait4(-1, WNOHANG). It can reap
 the pasta child that StartPasta waits for with exec.Cmd.Run, which then fails with ECHILD and the launcher panics
-("panic: waitid: no child processes") before the sandbox starts. In the VM test 1 to 8 launches in 200 failed so; the
-patch leaves the children the launcher waits for itself to their exec.Cmd.Wait. The module applies it to nixpak's
-launcher package (nixpakPkgs in nix/home/claude-desktop/default.nix, with -p2: the package's source is launcher/), and
-the VM test's loop part checks it. Drop it once nixpak has the fix.
+("panic: waitid: no child processes") before the sandbox starts. In the VM test 1 to 8 launches in 200 failed so.
+vm-loop checks it. Drop it once nixpak has the fix.
 
 Subject: [PATCH] launcher: don't reap children that exec.Cmd.Wait waits for
 

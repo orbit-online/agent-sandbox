@@ -1,7 +1,3 @@
-# Root-owned hooks the launcher runs at phases of each sandbox through the sandbox-hooks wrapper (sandbox-hooks --help),
-# for consumers to do what needs privileges, a device moved into the netns of the sandbox say. The wrapper holds the
-# union of the capabilities the hooks declare, setgid sandbox-hooks; without hooks there is no wrapper.
-# sandbox.nix imports it
 { self }:
 {
   lib,
@@ -64,7 +60,7 @@ let
         type = lib.types.listOf (lib.types.enum capabilities);
         default = [ ];
         example = [ "CAP_NET_ADMIN" ];
-        description = "The capabilities the hook holds on the host, and all it holds.";
+        description = "The only capabilities the hook holds on the host.";
       };
     };
   };
@@ -74,10 +70,10 @@ let
       type = lib.types.listOf hookType;
       default = [ ];
       description = ''
-        Hooks the launcher of every sandbox of every user runs ${when}, in order, as `<hook> ${args}` (the sandbox's
-        name, `<app>[-<launcher>]`: `claude-desktop` for Claude Desktop's default launcher), with the capabilities each declares, the user's uid and group
-        `sandbox-hooks` as its gids, an empty environment and `/`, killed after 30 seconds. A hook that fails is
-        logged${
+        Hooks that the launcher of every sandbox of every user runs ${when}, in order, as `<hook> ${args}`, where
+        `<sandbox>` is `<app>[-<launcher>]` (`claude-desktop` for the default launcher of Claude Desktop). A hook runs
+        with the capabilities it declares, the uid of the user, group `sandbox-hooks` as its gids, an empty environment
+        and `/` as its directory, and is killed after 30 seconds. A hook that fails is logged${
           lib.optionalString (
             args != "stop <uid> <sandbox>"
           ) ", and the sandbox starts without what it does after a warning on the splash"
@@ -89,16 +85,14 @@ let
 in
 {
   options.agent-sandbox.hooks = {
-    start = phase "once the network namespace of the sandbox is set up (its netkit pair and addresses), before the app starts and before the launcher's permissions.network.hooks, with that network namespace on fd 3 (`ip link set <dev> netns /proc/self/fd/3`)" "start <uid> <sandbox>";
+    start = phase "once the network namespace of the sandbox has its netkit pair and addresses, before the app starts and before the `permissions.network.hooks` of the launcher, with that network namespace on fd 3 (`ip link set <dev> netns /proc/self/fd/3`)" "start <uid> <sandbox>";
     stop = phase "after the sandbox ended" "stop <uid> <sandbox>";
   };
 
   config = lib.mkMerge [
-    # With a sandbox user, hooks or not: consumers own files by it (keys a hook reads) before any hook is configured
+    # Also without hooks: a consumer gives files to the group (keys a hook reads) before it configures a hook
     (lib.mkIf config.agent-sandbox.network.enable { users.groups.sandbox-hooks = { }; })
-    # Only with hooks and a sandbox user, as netns-netkit
     (lib.mkIf (all != [ ] && config.agent-sandbox.network.enable) {
-      # Read by sandbox-hooks, which checks that root owns it and every hook in it
       environment.etc."agent-sandbox/hooks.json".text = builtins.toJSON (
         lib.mapAttrs (
           _:
@@ -107,8 +101,7 @@ in
           })
         ) { inherit (cfg) start stop; }
       );
-      # As netns-netkit: the wrapper module keeps setgid to wrappers without capabilities, so it goes in permissions, and
-      # the helper refuses callers outside group users itself. Without a capability, none in the set
+      # setgid in permissions, as for netns-netkit
       security.wrappers.sandbox-hooks = {
         source = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.sandbox-hooks;
         capabilities =

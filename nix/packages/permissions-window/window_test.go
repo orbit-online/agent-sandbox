@@ -30,7 +30,6 @@ var state = map[string]any{
 		"params": map[string]any{"path": map[string]any{"type": "string"}, "ro": map[string]any{"type": "boolean"}}}},
 }
 
-// fakeBroker serves control.sock: state answers with state, and every other request is recorded
 type fakeBroker struct {
 	path     string
 	mu       sync.Mutex
@@ -86,7 +85,7 @@ func (f *fakeBroker) recorded() []map[string]any {
 	return append([]map[string]any(nil), f.requests...)
 }
 
-// Qt runs on the main thread, which the tests don't: the window's check runs in TestMain, before them
+// Qt runs on the main thread, which the tests don't: the check of the window runs in TestMain, before them
 func init() { runtime.LockOSThread() }
 
 var qmlErrors []string
@@ -97,8 +96,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// TestQML reports the check of the Qt glue: the window loads without QML warnings, the broker's state reaches it, and
-// an action in it reaches the broker through the property map. What each action sends is tst_permissions.qml's
+// Reports the check that TestMain ran
 func TestQML(t *testing.T) {
 	for _, e := range qmlErrors {
 		t.Error(e)
@@ -160,7 +158,7 @@ func qmlCheck() (errs []string) {
 	return append(warnings, errs...)
 }
 
-// normalize compares through JSON, as the broker sees requests
+// Through JSON, as the broker sees requests
 func normalize(v any) any {
 	data, _ := json.Marshal(v)
 	var out any
@@ -196,7 +194,6 @@ func TestNoBroker(t *testing.T) {
 	}
 }
 
-// nilTB stands in for a testing.TB outside a test
 type nilTB struct{ testing.TB }
 
 func (nilTB) Fatal(args ...any) { panic(sprintf("%v", args...)) }

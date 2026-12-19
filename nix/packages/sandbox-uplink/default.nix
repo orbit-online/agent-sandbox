@@ -8,12 +8,10 @@
   ...
 }:
 let
-  # The programs, which the binary loads from the store
   object =
     runCommand "sandbox-uplink.bpf.o"
       {
         nativeBuildInputs = [ llvmPackages.clang-unwrapped ];
-        # With the headers it includes, by their paths in the repo
         src = lib.fileset.toSource {
           root = ../../..;
           fileset = lib.fileset.unions [
@@ -30,7 +28,6 @@ in
 buildGoModule {
   pname = "sandbox-uplink";
   version = "0.1.0";
-  # The root module's go.mod, the binary's package and what it uses from internal/, so other changes don't rebuild it
   src = lib.fileset.toSource {
     root = ../../..;
     fileset = lib.fileset.unions [

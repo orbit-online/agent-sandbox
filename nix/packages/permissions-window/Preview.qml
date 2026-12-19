@@ -1,9 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 
-// The Permissions window against a mock broker, for working on its looks: the state from a JSON file, actions applied
-// to it (an answer takes the request away, a revoke the grant) and printed. preview.sh runs it with qml; with
-// --screenshot it saves the window's content to a PNG and quits
 ApplicationWindow {
     id: win
     width: Number(arg("--width", "640"))
@@ -38,7 +35,7 @@ ApplicationWindow {
             const xhr = new XMLHttpRequest()
             xhr.open("GET", Qt.resolvedUrl("file://" + win.arg("--state", "")), false)
             xhr.send()
-            // A lease that hasn't run out: 42 minutes left, whenever the preview runs
+            // 42 minutes left, whenever the preview runs
             const st = JSON.parse(xhr.responseText)
             for (const g of st.grants || [])
                 if (g.expires)
@@ -55,9 +52,8 @@ ApplicationWindow {
             id: view
             anchors.fill: parent
             broker: mock
-            // Allow and Deny enabled right away in a screenshot
+            // Allow and Deny enabled at once, for a screenshot
             settleMs: 0
-            // Expanded at the start, by key: grant:<id>, details:<id>
             expanded: {
                 const e = {}
                 for (const k of win.arg("--expand", "").split(",").filter(k => k))
@@ -67,7 +63,7 @@ ApplicationWindow {
         }
     }
 
-    // The tab asked for, once the requests arrived: they bring theirs to the front
+    // After the requests arrived, which bring their tab to the front
     Timer {
         interval: 100
         running: win.arg("--page", "") !== ""

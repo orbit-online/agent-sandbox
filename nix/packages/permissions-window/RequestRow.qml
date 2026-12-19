@@ -2,19 +2,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A request waiting for the user's answer, as a card: what Claude asks for as a heading, then its values one a row
-// (fields that narrow it, or for a host command capability or a port its bounding values, never editable: the broker
-// refuses others), what a grant covers (a line per consent phrase, then Details), the call asking, Claude's reason, and the
-// lease, Deny and Allow at the bottom
 Card {
     id: request
     required property var modelData
     required property var view
     readonly property var cap: view.caps[modelData.capability] || {}
     readonly property bool isCommand: cap.type === "command"
-    // The bounding values of a host command, or a port: what the sandbox needs, which the user allows or denies as it is
+    // Allowed or denied as they are: the broker refuses other values
     readonly property bool fixed: isCommand || cap.type === "port"
-    // The request's parameters, as the fields below narrow them, and its lease, kept across refreshes
     readonly property var edits: view.editsOf(modelData)
     readonly property var paramTypes: fixed ? ({}) : view.types[modelData.capability] || {}
     readonly property var resolved: view.resolvedTarget(modelData.summary)
@@ -30,7 +25,6 @@ Card {
         model: request.view.freeBadges(request.modelData.capability, request.modelData.id)
     }
 
-    // The bounding values of a host command, the protocol and port of a port
     Repeater {
         model: request.fixed ? Object.keys(request.modelData.params || {}).sort() : []
         delegate: FieldRow {
@@ -42,7 +36,6 @@ Card {
         }
     }
 
-    // Fields that narrow the request
     Repeater {
         model: Object.keys(request.paramTypes).sort()
         delegate: FieldRow {
@@ -84,7 +77,7 @@ Card {
             }
         }
     }
-    // What the broker found the request's folder to be, links followed, as it asked: a narrowed field asks anew
+    // The path as the broker checks it, no link followed. A narrowed field asks anew
     FieldRow {
         visible: request.resolved !== null
         name: "resolves to"
@@ -100,7 +93,6 @@ Card {
         heading: request.view.coversHeading(lease.currentValue || request.modelData.lease)
     }
 
-    // The call asking
     ColumnLayout {
         Layout.fillWidth: true
         visible: (request.modelData.command || "") !== ""

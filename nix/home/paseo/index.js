@@ -1,27 +1,9 @@
-// The app root the sandbox runs Paseo from (app.nix): its package.json names this file and the launcher's app ID as
-// desktopName. Before Paseo's own main.js:
-// - the ready line, the first time one of the app's windows is visible once its page loaded or when it's shown (as
-//   Claude Desktop's asar hook has it: not ready-to-show, which skips a window shown at creation), through stdout's
-//   write as it is at startup, whatever the app does to the console later. The launcher waits for it to end its splash
-// - app.setDesktopName made a no-op: main.js sets "Paseo.desktop" on Linux whatever package.json says, which would
-//   give every launcher's windows the app ID Paseo
-// - a new-agent link, agent://new?q=PROMPT, the scheme every app's default launcher handles and the desktop's default
-//   for it picks between, which Paseo has none of (its only link opens an agent that exists, and main.js runs any
-//   other argument as its CLI): taken out of the command line, the first instance's and a second
-//   one's, before main.js sees it, then once a window is up the user asked in a dialog that shows the whole prompt,
-//   as a web page may hand the system any link, with a Start button for each provider the daemon has enabled and
-//   ready (the CLI has no default provider, and the app's, the last one picked, lives in its renderer's storage).
-//   Start creates the agent with that provider through Paseo's own CLI on the running daemon (`run --no-wait`, in
-//   the home) and opens it with Paseo's agent link, which main.js routes from open-url
-// - the notify socket (README, Notices): once the app is ready, in the instance holding main.js's single-instance lock
-//   (a second instance and the CLI never take it), each notice queued into the agent it names with `send`
 "use strict";
 const { app, dialog, BrowserWindow } = require("electron");
 const childProcess = require("node:child_process");
 const os = require("node:os");
 
 const promptMax = 4000;
-// The prompt of a new-agent link, or null for any other argument; "" for a link without one
 function newAgentPrompt(arg) {
   let url;
   try {
@@ -32,7 +14,7 @@ function newAgentPrompt(arg) {
   if (url.protocol !== "agent:" || url.hostname !== "new" || !["", "/"].includes(url.pathname)) return null;
   return url.searchParams.get("q") ?? "";
 }
-// argv without the new-agent links (up to a --, after which an argument is the CLI's), and their prompts
+// After a --, every argument belongs to the CLI
 function takeLinks(argv) {
   const rest = [];
   const prompts = [];
@@ -49,9 +31,8 @@ function takeLinks(argv) {
 let windowUp;
 const windowReady = new Promise((resolve) => (windowUp = resolve));
 
-// Paseo's CLI with --json, as main.js runs it for a command line of arguments: this executable on this app root. main.js
-// logs a line or two to stdout before it hands over to the CLI (desktop/src/main.ts: "[desktop] app startup",
-// "[linux-sandbox]"), so the JSON starts at the first line that opens with [ or {
+// main.js logs a line or two to stdout before it hands over to the CLI, so the JSON starts at the first line that opens
+// with [ or {
 function cli(args) {
   return new Promise((resolve, reject) => {
     childProcess.execFile(
@@ -59,7 +40,7 @@ function cli(args) {
       [__dirname, "--no-sandbox", ...args],
       { cwd: os.homedir(), env: { ...process.env, PASEO_DESKTOP_CLI: "1" }, maxBuffer: 1 << 20 },
       (error, stdout, stderr) => {
-        // Chromium's own log lines (the system bus it can't reach in the sandbox) aren't the CLI's error
+        // The log lines of Chromium (the system bus it can't reach in the sandbox) are no error of the CLI
         const own = String(stderr)
           .split("\n")
           .filter((line) => !/^\[\d+:\d+\/[\d.]+:[A-Z]+:/.test(line))
@@ -79,6 +60,8 @@ function cli(args) {
   });
 }
 
+// A web page may hand the system any link, so the user sees the whole prompt and picks the provider. The CLI has no
+// default provider, and the last one picked in the app lives in the storage of its renderer.
 async function newAgent(prompt) {
   await windowReady;
   const parent = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
@@ -137,6 +120,9 @@ const newAgents = (prompts) => prompts.forEach((prompt) => newAgent(prompt).catc
   process.argv.splice(0, process.argv.length, ...rest);
   newAgents(prompts);
 }
+// Not ready-to-show, which skips a window shown at creation. Not gated on isLoading(): a frame still loading keeps it
+// true at did-finish-load, and nothing asks again. Written through stdout.write as it is at startup, whatever the app
+// does to the console later.
 {
   const write = process.stdout.write.bind(process.stdout);
   let done = false;
@@ -155,7 +141,7 @@ const newAgents = (prompts) => prompts.forEach((prompt) => newAgent(prompt).catc
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const deliver = async (line) => {
     const { session, server, content } = JSON.parse(line);
-    // The wrapper is the notice's only markup, so the content may hold none
+    // The wrapper is the only markup of a notice, so the content may hold none
     if (typeof session !== "string" || !uuid.test(session) || typeof server !== "string" ||
       !/^[A-Za-z0-9_.-]{1,64}$/.test(server) || typeof content !== "string" || content.length > 2000 || /[<>]/.test(content))
       throw new Error("a malformed notice");
@@ -178,12 +164,10 @@ const newAgents = (prompts) => prompts.forEach((prompt) => newAgent(prompt).catc
         .unref();
     });
 }
+// main.js sets Paseo.desktop on Linux whatever package.json says, which would give every launcher the app ID Paseo
 app.setDesktopName = () => {};
-// A second instance's command line, which main.js reads as a packaged app's (desktop/src/main.ts, isDefaultApp false):
-// this directory, the app root default_app runs, would be the first absolute directory in it, and the project to open
-// whatever path came after. Without it a path after it opens, and a paseo:// link, which main.js finds anywhere, goes
-// on as it does. A second instance with a new-agent link starts the agent and stops there: main.js would open a window
-// for it
+// main.js reads the command line of a second instance as that of a packaged app, where this directory, which
+// default_app runs, would be the project to open. A new-agent link stops there: main.js would open a window for it.
 {
   const on = app.on.bind(app);
   app.on = (event, listener) =>

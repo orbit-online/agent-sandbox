@@ -1,5 +1,4 @@
-# einat-ebpf as its flake builds it, with NAT66: its package.nix sets buildFeatures, which naersk ignores, so without
-# cargoBuildOptions the binary lacks the ipv6 feature
+# naersk ignores the buildFeatures that package.nix of einat sets: without cargoBuildOptions the binary lacks NAT66
 {
   callPackage,
   lib,

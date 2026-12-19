@@ -1,6 +1,3 @@
-# Paseo settings of the consumer's, merged at each launch by home.sh into config.json where it doesn't set them yet:
-# over Paseo's defaults on a fresh home (config-defaults.json), below whatever the file holds after that, so a setting
-# changed in Paseo (Settings, `paseo daemon config set`) stays the user's, as the module's other settings do
 {
   lib,
   pkgs,
@@ -26,13 +23,13 @@ in
       }
     '';
     description = ''
-      Settings of Paseo's `~/.paseo/config.json`, merged in at each launch where the file doesn't set them yet: on a
-      fresh home over Paseo's own defaults, in an existing file only into keys it lacks (objects merged key by key, any
-      other value, a list too, whole). A key the file already has keeps its value, so these never undo a change made in
-      Paseo, and a key Paseo's defaults wrote before the setting was here (`daemon.relay.enabled`, `app.baseUrl`) is
-      changed in Paseo (`paseo daemon config set`). A setting dropped from here stays in the file. They land in the
-      store: set no secret, so no `daemon.auth` (set the password with `paseo daemon set-password`), and no `plugins`
-      (the option `plugins`).
+      Settings of `~/.paseo/config.json`, merged in at each launch where the file doesn't set them yet: on a fresh
+      home over the defaults of Paseo, in an existing file only into keys it lacks (objects key by key, any other
+      value whole, a list too). A key the file already has keeps its value, so these never undo a change made in
+      Paseo; change a key the defaults of Paseo wrote before the setting was here (`daemon.relay.enabled`,
+      `app.baseUrl`) in Paseo (`paseo daemon config set`). A setting dropped from here stays in the file. The settings
+      land in the Nix store: no secrets, so no `daemon.auth` (set the password with `paseo daemon set-password`), and
+      no `plugins` (the option `plugins`).
     '';
   };
 

@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# No browser in the sandbox; hands links (incl. OAuth sign-in) to the host via the OpenURI portal.
 # The D-Bus proxy blocks Introspect, so gdbus can't look up the signature: the options are typed explicitly
 status=0
 { err=$(gdbus call --session \

@@ -1,7 +1,3 @@
-# request-send as host commands of the permissions broker: the feature `features.request-send` on every launcher,
-# with an option of its own, `origins`. On, its body declares the capabilities request-send, which sends GET requests,
-# and request-send-write, which sends GET and POST requests, in that launcher's `permissions.commands`, each to the
-# configured origins through their proxies
 {
   config,
   lib,
@@ -22,11 +18,11 @@ let
           options = {
             proxy = mkOption {
               type = types.strMatching "https://[^/?#@]+";
-              description = "The HTTPS proxy (`https://host[:port]`) requests to the origin go through, which authenticates them as you, such as kmsproxy presenting your client certificate.";
+              description = "The HTTPS proxy (`https://host[:port]`) that requests to the origin go through, which authenticates them as you, such as kmsproxy presenting your client certificate.";
             };
             ca = mkOption {
               type = types.strMatching "/.+";
-              description = "A PEM file of the CAs the proxy's certificate and the origin's, as the proxy presents it, must chain to, and the only ones its requests trust.";
+              description = "A PEM file of the CAs that the certificates of the proxy and of the origin, as the proxy presents it, must chain to. The requests trust no other.";
             };
           };
         }
@@ -40,7 +36,6 @@ let
     };
   };
 
-  # The origins, which must be some and be https origins
   originsOf =
     o:
     let
@@ -82,7 +77,6 @@ let
   capabilities = o: {
     request-send = {
       description = "Send GET requests to ${lib.concatStringsSep ", " (originsOf o)} as you, through your authenticating proxy, for reading";
-      # The consent's words, for the user
       consent.title = "read from a service as you";
       bounding.origin = origin o;
       commands.send = {
@@ -130,7 +124,7 @@ let
 
 in
 {
-  # Declared, for its own option beside a feature's (features.nix takes every other name as a feature)
+  # Declared: a feature with an option of its own can't be free-form
   options.features = mkOption {
     type = types.submodule {
       options.request-send = mkOption {

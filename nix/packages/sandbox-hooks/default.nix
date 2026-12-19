@@ -6,7 +6,6 @@
 buildGoModule {
   pname = "sandbox-hooks";
   version = "0.1.0";
-  # The root module's go.mod, the binary's package and what it uses from internal/, so other changes don't rebuild it
   src = lib.fileset.toSource {
     root = ../../..;
     fileset = lib.fileset.unions [

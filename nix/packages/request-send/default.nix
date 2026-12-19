@@ -1,5 +1,3 @@
-# The host commands of the request-send and request-send-write capabilities (nix/home/sandbox/request-send.nix):
-# one HTTP request per call, sent through the user's authenticating proxy
 {
   buildGoModule,
   lib,
@@ -8,7 +6,6 @@
 buildGoModule {
   pname = "request-send";
   version = "0.1.0";
-  # The root module's go.mod and the binary's package, so other changes don't rebuild it
   src = lib.fileset.toSource {
     root = ../../..;
     fileset = lib.fileset.unions [

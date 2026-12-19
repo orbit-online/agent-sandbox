@@ -1,7 +1,6 @@
 # shellcheck shell=bash
-# What the host does in the sandbox's state dir and home, always confined by confine.sh (<sandbox>-state), so a
-# link the sandbox planted there resolves to its own files or to nothing. Files are replaced through a temp file and a
-# rename, which replaces a link rather than writing through it.
+# Always confined by confine.sh, so a link the sandbox planted resolves to its own files or to nothing. A file is
+# replaced through a temp file and a rename, which replaces a link instead of writing through it.
 # $1: the command
 #   home: the dirs, files and app config the sandbox expects, before a launch: the core's, then the app's (app_home,
 #     which the module puts ahead of the script, with the app's variables)
@@ -9,10 +8,9 @@
 #     ROOTS already, else "stale" and the paths the store lacks
 #   store-import ROOTS [none]: imports a nix-store --export stream from stdin (none: nothing to import) and roots ROOTS
 #   theme SCHEME: the GTK theme for the portal's color-scheme (1 = dark)
-#   resolv: stdin as the sandbox's resolv.conf (the launcher's dns.go)
+#   resolv: stdin as the resolv.conf of the sandbox
 : "${APP:?}" "${STATE_DIR:?}" "${SANDBOX_HOME:?}" "${RESOLV_CONF:?}" "${SCHEMA_DIR:?}"
 
-# Stdin to file $1, replacing whatever is there
 replace() {
   local tmp
   tmp=$(mktemp "$1.XXXXXX")
@@ -20,10 +18,9 @@ replace() {
   mv -fT "$tmp" "$1"
 }
 
-# File $1 through a command, for an app's config the app and the sandbox write too: the command ($3...) reads the
-# file's content on stdin, or $2 where the file is missing or empty, and its output replaces the file only when it
-# succeeded and wrote something. Otherwise (the file truncated, not the JSON the command takes) the file stays as it
-# was, a warning goes to stderr, which the launcher logs, and merge returns 1 for the caller to skip what depends on it
+# For a config of the app that the app and the sandbox write too: the command ($3...) reads file $1, or $2 when the
+# file is missing or empty, and its output replaces the file only when it succeeds and writes something. Otherwise the
+# file stays as it was and merge returns 1, for the caller to skip what depends on it
 merge() {
   local file=$1 default=$2 tmp
   shift 2
@@ -54,11 +51,11 @@ store-missing)
   nix-store --store "$store" --check-validity --print-invalid "${paths[@]}"
   ;;
 store-import)
-  # Unsigned local builds (the app, the patched asar) are fine: the stream comes from the host's own store
+  # Unsigned local builds are fine: the stream comes from the store of the host
   [[ ${3:-} == none ]] || nix-store --store "$store" --import >/dev/null
   mkdir -p "${root%/*}" "$STATE_DIR/nix/var/$APP"
   ln -sfn "${2:?}" "$root"
-  # The old closure is garbage now; store-gc.sh collects it from inside the sandbox
+  # store-gc.sh collects the old closure from inside the sandbox
   rm -f "$STATE_DIR/nix/var/$APP/gc-pending"
   : >"$STATE_DIR/nix/var/$APP/gc-pending"
   ;;
@@ -67,8 +64,7 @@ theme)
     gsettings set org.gnome.desktop.interface gtk-theme "Adwaita$([[ ${2:-} == 1 ]] && echo -dark)"
   ;;
 resolv)
-  # Target of the sandbox's /etc/resolv.conf, written in place: Nix binds the file into fixed-output builds, a rename
-  # would leave them on the old inode
+  # Written in place: Nix binds the file into fixed-output builds, and a rename would leave them on the old inode
   [[ -f $RESOLV_CONF && ! -L $RESOLV_CONF ]] || { rm -f "$RESOLV_CONF" && : >"$RESOLV_CONF"; }
   cat >"$RESOLV_CONF"
   ;;

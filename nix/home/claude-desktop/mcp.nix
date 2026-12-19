@@ -1,4 +1,3 @@
-# The app's own MCP servers: the sandbox's filesystem (its binds) and claude-code
 {
   lib,
   pkgs,
@@ -8,8 +7,8 @@
   ...
 }:
 let
-  # The Bash tool sources CLAUDE_ENV_FILE before each command. The Code tab gets this from the SessionStart hook,
-  # which claude mcp serve does not run. Drops the snapshot's ugrep/bfs shadows of grep and find
+  # The Bash tool sources CLAUDE_ENV_FILE before each command. claude mcp serve runs no SessionStart hook, which drops
+  # the ugrep and bfs functions of the shell snapshot that shadow grep and find
   bashEnv = pkgs.writeText "claude-bash-env" "unset -f grep find 2>/dev/null\n";
   servers = {
     filesystem = {
@@ -18,7 +17,7 @@ let
           name = "mcp-server-filesystem";
           runtimeInputs = [ pkgs.jq ];
           # Claude Desktop rejects the draft-07 $schema the server declares (modelcontextprotocol/servers#4841).
-          # The client's roots are dropped, so the CLI args stay the allowed dirs
+          # Without the roots of the client, the arguments stay the allowed directories
           text = ''
             jq -c --unbuffered 'select(.method != "notifications/roots/list_changed")
               | if .method == "initialize" then del(.params.capabilities.roots) end' |

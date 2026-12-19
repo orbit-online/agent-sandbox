@@ -1,6 +1,3 @@
-# The netns of the sandbox, connected through a netkit pair whose programs let it reach the network through the einat
-# uplinks alone (netns-netkit --help, nix/nixos/network.nix), so host services, routes and abstract sockets stay out of
-# reach. With permissions.network.enable off, lo alone. Always its own netns: there is no option to share the host's
 {
   lib,
   pkgs,
@@ -13,12 +10,11 @@
 let
   ids = sl.idsOf launcherName;
   net = config.permissions.network;
-  # The NixOS module's hooks (nix/nixos/hooks.nix), which its sandbox-hooks wrapper runs for every launcher
   osHooks = osConfig.agent-sandbox.hooks or {
     start = [ ];
     stop = [ ];
   };
-  # An IPv4 or IPv6 address (no prefix length or zone), all a nameserver line of resolv.conf takes
+  # A nameserver line of resolv.conf takes an address alone: no prefix length or zone
   octet = "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])";
   isIP =
     s:
@@ -27,8 +23,6 @@ let
       !lib.hasInfix "/" s
       && (builtins.tryEval (builtins.deepSeq (lib.network.ipv6.fromString s) true)).success
     );
-  # nixpak's bwrap, mode subid (cmd/launcher bwrap.go), whose helper sets up the netns before nixpak's launcher
-  # hears the sandbox is there and lets the app start (helper.go, netSetup)
   bwrapHost = sl.bwrapOf (
     [
       "--mode=subid"
@@ -54,21 +48,19 @@ let
         }
       )
     }"
-    # Without it the netns keeps what bwrap gives it: lo, up
     ++ lib.optional net.enable "--net=${
       builtins.toJSON {
         netnsNetkit = "${osConfig.security.wrapperDir}/netns-netkit";
         nsenter = lib.getExe' pkgs.util-linux "nsenter";
         ip = lib.getExe' pkgs.iproute2 "ip";
         inherit (net) mdns;
-        # In the order of their names
         hooks = lib.attrValues net.hooks;
         name = ids.sandbox;
       }
     }"
   );
-  # nixpak's pasta slot, where it runs pasta after bwrap's info and before it lets the app start. A no-op: the bwrap
-  # helper set the netns up already. nixpak only gives the sandbox a netns of its own with pasta on
+  # nixpak gives the sandbox a netns of its own only with pasta on. The bwrap helper sets the netns up, so pasta is a
+  # no-op
   netSetup = pkgs.writeShellApplication {
     name = "pasta";
     text = ":";
@@ -105,8 +97,8 @@ in
     example = lib.literalExpression ''{ mesh = "''${meshAddr}"; }'';
     description = ''
       Executables the launcher runs in the netns of the sandbox, by a name of your choosing, as the owner of its user
-      namespace (all capabilities over the netns, none on the host), once `eth0` is up and the NixOS module's
-      `agent-sandbox.hooks.start` ran, before the app starts: addresses and routes for devices such a hook moved in.
+      namespace (all capabilities over the netns, none on the host), once `eth0` is up and `agent-sandbox.hooks.start`
+      of the NixOS module ran, before the app starts: addresses and routes for devices such a hook moved in.
       They run one after the other in the order of their names (`10-mesh` before `20-routes`). With an empty
       environment, so a hook names what it runs by its store path. A hook that fails starts the sandbox without what
       it does, after a warning on the splash. Without `permissions.network.enable` none run.
@@ -119,9 +111,9 @@ in
     example = [ "192.168.1.1" ];
     description = ''
       The DNS servers of the sandbox, IPv4 or IPv6 addresses, which each launch writes to its resolv.conf. Empty: the
-      launcher follows systemd-resolved on the host, or NetworkManager without it, and gives the sandbox the servers of
-      the uplink with the default route (none of a VPN); with neither, the sandbox has no DNS. The sandbox reaches its
-      servers through the uplinks only: a resolver of the host, on 127.0.0.53 say, is out of its reach.
+      launcher follows systemd-resolved on the host, or NetworkManager without it, and gives the sandbox the servers
+      of the uplink with the default route, none of a VPN or of split DNS; with neither, the sandbox has no DNS. The
+      sandbox reaches a server through the uplinks only: a resolver of the host, on 127.0.0.53 say, is out of reach.
     '';
   };
 
@@ -132,8 +124,6 @@ in
       network = net.enable;
       hooks = osHooks.start ++ osHooks.stop != [ ];
     };
-    # Hardcoded, see netSetup. transparent: bind the host's /etc/hosts and resolv.conf (both covered in fhs.nix), no
-    # extra pasta args
     build.nixpak = [
       {
         bubblewrap.package = bwrapHost;

@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Host command calls, newest first: a line each (when, which command, how it ended) and its arguments a row each.
 // text is the whole list as plain text, for copying and the tests
 ColumnLayout {
     id: list

@@ -1,8 +1,7 @@
 # shellcheck shell=bash
-# Runs $COMMAND (state.sh) for the host in a bwrap that holds only its closure (read-only) and the directories named
-# before `--` (read-write). Those are the sandbox's to write, so it can plant links there, and swap them while it runs:
-# here a link resolves within this view, to the sandbox's own files or to nothing, never to the host's. Checking for
-# links in bash would race the running sandbox.
+# The sandbox writes the directories, so it can plant links there and swap them while it runs. In this view a link
+# resolves to files of the sandbox or to nothing, never to those of the host. Checking for links in bash would race
+# the running sandbox.
 # $@: the directories, `--`, then the arguments of $COMMAND
 : "${BWRAP:?}" "${CLOSURE:?}" "${COMMAND:?}"
 args=()

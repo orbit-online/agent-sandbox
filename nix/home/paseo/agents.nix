@@ -1,13 +1,8 @@
-# What the agents Paseo runs get without the user's doing: the sandbox's environment doc and the launcher's MCP servers
-# (build.mcpServers), in the form each agent reads.
-# Claude Code: the doc through its managed memory file, /etc/claude-code/CLAUDE.md, which imports the one at
-# environmentPath; the servers in ~/.claude.json's mcpServers (home.sh), which it reads whatever settingSources Paseo's
-# SDK sessions pass. Not /etc/claude-code/managed-mcp.json: that one is exclusive and would shut out Paseo's own
-# `paseo` server. Codex: both in its system config, /etc/codex/config.toml, a layer below the user's
-# ~/.codex/config.toml, merged table by table, the user's winning a key (codex-rs/config/src/loader/mod.rs, merge.rs,
-# rust-v0.172.0): the servers as mcp_servers, the doc inlined as developer_instructions, which Paseo puts ahead of its
-# own for a thread (codex-app-server-agent.ts). Nothing of Codex's is written into the home. Paseo leaves
-# CLAUDE_CONFIG_DIR and CODEX_HOME unset, so these are the files they read
+# Claude Code reads the mcpServers of ~/.claude.json whatever settingSources the SDK sessions of Paseo pass.
+# /etc/claude-code/managed-mcp.json is exclusive and would shut out the `paseo` server of Paseo.
+# Codex merges /etc/codex/config.toml below ~/.codex/config.toml table by table, the user winning a key (Codex
+# rust-v0.172.0). Paseo puts developer_instructions ahead of its own for a thread.
+# Paseo leaves CLAUDE_CONFIG_DIR and CODEX_HOME unset, so these are the files the agents read.
 {
   lib,
   pkgs,
@@ -20,8 +15,7 @@ let
   ids = sl.idsOf launcherName;
   servers = config.build.mcpServers;
   mcpServers = pkgs.writeText "paseo-mcp-servers${ids.suffix}.json" (builtins.toJSON servers);
-  # The doc as Codex gets it: the static part and this launcher's, without the frontmatter or the import (Codex
-  # follows none), and the servers with the keys Codex takes of a stdio one
+  # Codex follows no import, so the doc goes in whole. Of a stdio server it takes command, args and env alone.
   codexConfig =
     pkgs.runCommand "paseo-codex-config${ids.suffix}.toml"
       {
@@ -47,7 +41,7 @@ in
   options.claudeCode.environmentImport = lib.mkOption {
     type = lib.types.bool;
     default = true;
-    description = "Import the sandbox's environment doc (`${sl.app.environmentPath}`) into Claude Code's managed memory, `/etc/claude-code/CLAUDE.md`. Off for a user whose own instructions load what the agent knows of the sandbox, from the memo stores in `${sl.memoDir}`.";
+    description = "Import the environment doc of the sandbox (`${sl.app.environmentPath}`) into the managed memory of Claude Code, `/etc/claude-code/CLAUDE.md`. Turn it off when the instructions of the user load the memo stores in `${sl.memoDir}`.";
   };
 
   config = {
@@ -66,8 +60,8 @@ in
     build.stateVars = {
       MCP_SERVERS = "${mcpServers}";
       MCP_RECORD = "${ids.home}/.local/state/agent-sandbox/mcp-servers.json";
-      # Bound from the host as a file, the host's: left alone (and out of reach of the confined step, which binds
-      # directories)
+      # A file bound from the host belongs to the host, and is out of reach of the confined step, which binds
+      # directories
       CLAUDE_JSON = lib.optionalString (claudeJson == null) "${ids.home}/.claude.json";
     };
   };

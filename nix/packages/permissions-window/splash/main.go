@@ -77,8 +77,6 @@ func main() {
 	os.Exit(qt.QGuiApplication_Exec())
 }
 
-// load shows the QML at path with the property map splash (see state) and the logos as context properties.
-// QML warnings go to warn
 func load(opts docopt.Opts, path string, warn func(string)) (*qml.QQmlApplicationEngine, *qml.QQmlPropertyMap) {
 	splash := qml.NewQQmlPropertyMap()
 	publish(splash, newState())
@@ -112,8 +110,8 @@ func load(opts docopt.Opts, path string, warn func(string)) (*qml.QQmlApplicatio
 	return engine, splash
 }
 
-// take applies a line from the launcher and shows the result. Qt's requestActivate takes an activation token from the
-// environment, once (QWaylandXdgSurface), so it's set before the QML hears of the activation
+// requestActivate of Qt takes an activation token from the environment, once (QWaylandXdgSurface), so it is set
+// before the QML hears of the activation
 func take(m *qml.QQmlPropertyMap, st *state, line []byte) {
 	if err := st.apply(line); err != nil {
 		slog.Warn("Splash", "err", err)
@@ -125,7 +123,7 @@ func take(m *qml.QQmlPropertyMap, st *state, line []byte) {
 	publish(m, st)
 }
 
-// emit tells the launcher what the user chose; the tests record it
+// A variable, for the tests to record
 var emit = func(command string) { fmt.Println(command) }
 
 func publish(m *qml.QQmlPropertyMap, s *state) {

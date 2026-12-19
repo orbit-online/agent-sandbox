@@ -1,8 +1,3 @@
-# Features (docs/permissions.md, Features): named bundles of `permissions` entries behind a switch, each with a
-# description and a note. The module's own are declared here, with their bodies where they have one in `permissions`
-# options: dbus.nix holds those of notifications, open-uri and tray, request-send.nix that of request-send. Those that
-# are on show in the Permissions window's overview (permissions-broker.nix) and in the sandbox's environment doc
-# (environment.nix)
 {
   lib,
   config,
@@ -14,12 +9,11 @@ let
   inherit (lib) mkOption types;
   ids = sl.idsOf launcherName;
   on = lib.filterAttrs (_: f: f.enable) config.features;
-  # One line, as the window, the environment doc and the launcher's memo store show it
+  # The window, the environment doc and the memo store show it on one line
   line = s: builtins.match ".*[[:cntrl:]].*" s == null;
 in
 {
   options.features = mkOption {
-    # The module's own that have options of their own are declared (request-send.nix); every other name is a feature
     type = types.submodule { freeformType = types.attrsOf (types.submodule sl.feature); };
     default = { };
     example = lib.literalExpression ''
@@ -37,37 +31,35 @@ in
     '';
     description = ''
       Features: each bundles entries of `permissions` behind `enable`, with a `description` and a `note` that the
-      Permissions window and the sandbox's environment doc (`/etc/claude/environment.md` for Claude Desktop) show
-      while it is on. The module has its own: `notifications` and `open-uri`, which follow `permissions.network.enable`
+      Permissions window and the environment doc of the sandbox (`/etc/claude/environment.md` for Claude Desktop) show
+      while it is on. The module brings `notifications` and `open-uri`, which follow `permissions.network.enable`
       unless set, and `kvm`, `audio`, `gpu`, `cuda`, `tray`, `keep-awake` and `request-send`, which are off by default.
-      Add your own by name, with a body in `permissions`, written in the launcher's `permissions` options.
+      Add your own by name, with a body of `permissions` options of the launcher.
 
-      `open-uri` lets the sandbox call the OpenURI portal on the session bus. `xdg-open` and the links of the app go
-      through it, and the host opens the URI, a link in its browser. Any process in the sandbox can choose that URI,
-      so the feature is a way to send data out, and it stays one with `permissions.network.enable` off. So it is on by
-      default with the network and off without it, and setting it overrides that. While it is off, `xdg-open` fails
-      and says why.
+      `open-uri` lets the sandbox call the OpenURI portal. `xdg-open` and the links of the app go through it, and the
+      host opens the URI, a link in its browser. Any process in the sandbox can choose that URI, so the feature is a
+      way to send data out, with the network off too. While it is off, `xdg-open` fails and says why.
 
       `notifications` lets the sandbox call the notification portal, which the notifications of the app and
-      `notify-send` go through. Any process in the sandbox can choose what a notification contains, and the host
-      notification server may fetch what it refers to. So this feature is a way to send data out too, and it has the
-      same default. While it is off, posting a notification is refused.
+      `notify-send` go through. Any process in the sandbox can choose what a notification contains, and the
+      notification server of the host may fetch what it refers to: another way to send data out. While it is off,
+      posting a notification is refused.
 
       `tray` is a way to send data out as well: the desktop shows what the tray item of the app hands it, and no rule
-      of the D-Bus proxy filters that. Turning `open-uri`, `notifications` or `tray` on with `permissions.network.enable`
-      off leaves that way out open on a launcher that otherwise has no network.
+      of the D-Bus proxy filters that.
 
-      `gpu` widens the sandbox a lot. It binds `/dev/dri`, primary and render nodes, and where they exist NVIDIA's
-      `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-modeset`: the ioctl interfaces of the host's GPU drivers,
-      among the largest in the kernel, within reach of everything in the sandbox, so a driver bug is a way out.
-      Without it the app renders in software, with no WebGL. For less, leave it off and list the nodes you want in
-      `permissions.devices`.
+      Turning `open-uri`, `notifications` or `tray` on with `permissions.network.enable` off leaves that way out open
+      on a launcher that otherwise has no network.
 
-      `cuda` adds NVIDIA's `/dev/nvidia-uvm` where it exists, which CUDA opens at `cuInit` beside the nodes `gpu`
-      binds, and needs `gpu` on: the unified memory driver's ioctl interface, one more way out.
+      `gpu` binds `/dev/dri`, primary and render nodes, and where they exist `/dev/nvidiactl`, `/dev/nvidia0` and
+      `/dev/nvidia-modeset`: the ioctl interfaces of the GPU drivers of the host, among the largest in the kernel,
+      within reach of everything in the sandbox, so a driver bug is a way out. Without it the app renders in software,
+      with no WebGL. For less, leave it off and list the nodes you want in `permissions.devices`.
+
+      `cuda` adds `/dev/nvidia-uvm` where it exists, which CUDA opens at `cuInit` beside the nodes `gpu` binds, and
+      needs `gpu` on: the ioctl interface of the unified memory driver, one more way out.
     '';
   };
-  # The features that are on, by name, as the window's overview, the environment doc and the launcher's memo store list them
   options.build.features = mkOption {
     type = types.raw;
     internal = true;
@@ -86,9 +78,7 @@ in
         note = "Exposes the KVM interface of the host kernel: a KVM bug is a way out of the sandbox.";
         permissions.devices."/dev/kvm" = { };
       };
-      # nixpak's gpu, switched in core.nix: /dev/dri, the PCI devices in /sys and the host's graphics drivers at
-      # /run/opengl-driver, and fhs.nix the host's /etc/egl (NVIDIA's EGL external platforms). NVIDIA's driver needs its
-      # own nodes beside /dev/dri; bound if present, so a Mesa machine gets /dev/dri alone
+      # /dev/dri and the drivers come with the gpu of nixpak
       gpu = {
         description = "/dev/dri and the host's graphics drivers, and NVIDIA's device nodes where they exist";
         note = "Exposes the ioctl interfaces of the host's GPU drivers: a driver bug is a way out of the sandbox.";
@@ -98,16 +88,14 @@ in
           "/dev/nvidia-modeset" = { };
         };
       };
-      # CUDA on NVIDIA: libcuda from gpu's drivers, nvidiactl and nvidia0 from its nodes, and the unified memory
-      # driver's node, without which cuInit fails (CUDA_ERROR_UNKNOWN). Not /dev/nvidia-uvm-tools, which only the
-      # profilers' unified memory counters open
+      # Without nvidia-uvm, cuInit fails (CUDA_ERROR_UNKNOWN). nvidia-uvm-tools serves only the unified memory
+      # counters of profilers
       cuda = {
         description = "NVIDIA's /dev/nvidia-uvm where it exists, for CUDA beside the gpu feature";
         note = "Exposes the ioctl interface of NVIDIA's unified memory driver: a driver bug is a way out of the sandbox.";
         permissions.devices."/dev/nvidia-uvm" = { };
       };
-      # Its sockets sit in $XDG_RUNTIME_DIR, which no bind names (a bind's source is a path as written, and that one
-      # is known at launch alone), so core.nix has nixpak bind them and fhs.nix takes /etc/alsa: no body here
+      # No body: its sockets are in $XDG_RUNTIME_DIR, which is known at launch alone, so nixpak binds them
       audio = {
         description = "The PipeWire and PulseAudio sockets of the session, and /etc/alsa";
         note = "Unmediated access: microphone, camera and screen-cast streams included.";
@@ -117,15 +105,13 @@ in
         # PowerDevil (Plasma 6.6, daemon/powerdevilpolicyagent.cpp) releases any cookie for any caller, from one
         # counter. The proxy filters by method and path and tracks no cookies
         note = "UnInhibit takes a cookie, and Plasma releases any cookie for any caller: a process in the sandbox can drop the holds of other apps.";
-        # Chromium's power save blocker asks the bus whether the name has an owner, then calls these two. Suspend and
-        # Hibernate on the same object stay refused
+        # All that the power save blocker of Chromium calls
         permissions.bus."org.freedesktop.PowerManagement".call = [
           "org.freedesktop.PowerManagement.Inhibit.Inhibit@/org/freedesktop/PowerManagement/Inhibit"
           "org.freedesktop.PowerManagement.Inhibit.UnInhibit@/org/freedesktop/PowerManagement/Inhibit"
         ];
       };
     };
-    # The bodies of the features that are on
     permissions = lib.mkMerge (
       lib.mapAttrsToList (_: f: lib.mkIf f.enable f.permissions) config.features
     );

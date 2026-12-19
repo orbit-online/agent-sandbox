@@ -1,6 +1,3 @@
-# The launcher: <app>[-<name>] on the host's PATH (claude-desktop for Claude Desktop's default launcher), the Go
-# launcher (cmd/launcher, `launcher --help`) with the launcher's config and the sandbox's environment, which runs the
-# app's unit too; the splash it shows while the sandbox starts; and the .desktop file
 {
   lib,
   pkgs,
@@ -15,14 +12,12 @@ let
   ids = sl.idsOf launcherName;
   sandboxed = config.build.sandboxed;
   launcher = lib.getExe sl.packages.launcher;
-  # nixpak's sloth.env panics on unset variables, so filter the environment before its launcher.
-  # Unset passthrough variables expand to nothing
+  # sloth.env of nixpak panics on an unset variable: an unset passthrough variable is left out here
   vars = lib.concatStringsSep "\n  " (
     lib.mapAttrsToList (
       n: v: if v.value == null then "\${${n}+\"${n}=\$${n}\"}" else "\"${n}=${v.value}\""
     ) (lib.filterAttrs (_: v: v.enable) config.env)
   );
-  # The launcher with the sandbox's environment, expanded here in bash from the caller's, NUL-separated on fd 3
   wrapper = pkgs.writeShellApplication {
     name = ids.sandbox;
     text = ''
@@ -36,14 +31,12 @@ let
   launcherConfig = pkgs.writeText "launcher${ids.suffix}.json" (builtins.toJSON config.build.launcherConfig);
 in
 {
-  # The app's .desktop file as the core writes it for each launcher (config.build.package below), set by the app's
-  # modules. Name, Exec, StartupWMClass, Actions and MimeType are the core's
   options.build.desktop = {
     entries = mkOption {
       type = types.attrsOf types.str;
       default = { };
       internal = true;
-      description = "Other keys of [Desktop Entry]: Icon, Categories, Comment, Keywords, ….";
+      description = "Keys of [Desktop Entry] besides those the core writes (Name, Exec, StartupWMClass, Actions, MimeType): Icon, Categories, Comment, Keywords, ….";
     };
     execArgs = mkOption {
       type = types.str;
@@ -66,7 +59,7 @@ in
       );
       default = { };
       internal = true;
-      description = "The app's actions, by id, ahead of the core's (Shell, Permissions): the launcher run with `args`.";
+      description = "Actions of the app, by id, ahead of those of the core (Shell, Permissions): the launcher run with `args`.";
     };
     icons = mkOption {
       type = types.nullOr types.path;
@@ -80,13 +73,12 @@ in
     type = types.lines;
     default = "";
     internal = true;
-    description = "Bash the launcher's wrapper runs on the host ahead of the launcher, which may rewrite the arguments (`\"$@\"`) before they reach the launcher and so the app: Paseo makes a relative directory absolute.";
+    description = "Bash the wrapper runs on the host ahead of the launcher, which may rewrite the arguments (`\"$@\"`) before they reach the launcher and so the app: Paseo makes a relative directory absolute.";
   };
 
   options.splash = {
     logo = mkOption {
       type = types.nullOr types.path;
-      # A copy, see assets/README.md
       default = ./assets/orbit-landskab-farve.svg;
       defaultText = lib.literalMD "the Orbit logo, `assets/orbit-landskab-farve.svg`";
       description = "The main logo of the splash the launcher shows while the sandbox starts, for a light background.";
@@ -95,17 +87,15 @@ in
       type = types.nullOr types.path;
       default = ./assets/orbit-landskab-farve-negativ.svg;
       defaultText = lib.literalMD "the Orbit logo for dark backgrounds, `assets/orbit-landskab-farve-negativ.svg`";
-      description = "The splash's main logo for a dark background, when the desktop is dark. `logo` without it.";
+      description = "The main logo of the splash on a dark desktop. Without it, `logo`.";
     };
     agentLogo = mkOption {
       type = types.nullOr types.path;
-      # The app's module sets its icon
       default = null;
       description = "The logo of the agent the sandbox runs, beside the main logo and a bit smaller. The app's icon by default.";
     };
   };
 
-  # The launcher's config (cmd/launcher main.go), beside what the other modules put in it
   config.build.launcherConfig = {
     inherit (ids)
       appId
@@ -117,7 +107,7 @@ in
       ;
     inherit (ids) sandbox;
     inherit (config.build) appArgs;
-    # The app's name for the user, in the launcher's words ("Starting Claude")
+    # What the launcher calls the app ("Starting <app>")
     app = sl.app.displayName;
     unit = ids.appUnit;
     inherit (ids) journal sandboxJournal;
@@ -150,11 +140,8 @@ in
     ++ lib.optional (config.splash.agentLogo != null) "--agent-logo=${config.splash.agentLogo}";
   };
 
-  # Each launcher's .desktop file, written here from build.desktop, never upstream's: named by the launcher's app ID,
-  # its windows' StartupWMClass, running the launcher by name, found on PATH: gnome-shell keeps a .desktop file it read
-  # until it notices a change, which a profile switch doesn't make, and a store path there would run the launcher of the
-  # generation it read. The default launcher keeps the app's MIME types (its URL handler, claude://) and installs the
-  # app's icons. Nothing of nixpak's own launcher (its bin/) lands on PATH, whatever the app's program is called
+  # Exec runs the launcher by name from PATH: gnome-shell keeps a .desktop file until it notices a change, which a
+  # profile switch doesn't make, so a store path there would run the launcher of an old generation
   config.build.package =
     let
       d = config.build.desktop;

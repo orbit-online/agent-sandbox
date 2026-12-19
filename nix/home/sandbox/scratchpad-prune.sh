@@ -1,7 +1,5 @@
 # shellcheck shell=bash
-# Prunes Claude Code's per-uid temp dir (the session scratchpads, bound from the host so they survive restarts):
-# session dirs (<project>/<session>/) with nothing changed in 30 days, then emptied project dirs, and top-level
-# files as old (harness state such as cache-break-state-*.json). The harness' own top-level dirs stay, they hold sockets
+# The top-level dirs of the harness stay: they hold sockets
 dir=${CLAUDE_CODE_TMPDIR:-${TMPDIR:-/tmp}}/claude-$(id -u)
 [[ -d $dir ]] || exit 0
 # Project dirs are named after the project's path, so they start with a dash

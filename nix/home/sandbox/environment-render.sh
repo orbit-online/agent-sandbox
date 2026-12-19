@@ -1,9 +1,5 @@
 # shellcheck shell=bash
-# Renders the environment doc from the memo stores, which are its source: from the core's store ($CORE_SRC) and the
-# app's ($APP_SRC), with `<app>` and `<appId>` filled in ($APP, $APP_ID), writes $out/environment.md (every memo) and
-# $out/environment.memo (the app's store). The order: the start memos of the app, then of the core, then the core's
-# other memos, then the app's. A memo's `@heading` annotation starts its section; a memo without one continues the
-# section before it
+# The `@heading` annotation of a memo starts its section; a memo without one continues the section before it
 : "${CORE_SRC:?}" "${APP_SRC:?}" "${APP:?}" "${APP_ID:?}" "${out:?}"
 
 mkdir -p "$out"
@@ -15,7 +11,6 @@ awk -v out="$out" -v app="$APP" -v appid="$APP_ID" '
     gsub(/<app>/, app, s)
     return s
   }
-  # The memo read so far, into the group it belongs to
   function flush() {
     if (slug == "") return
     g = (start ? 0 : 2) + (fromapp ? 0 : 1)
@@ -48,7 +43,7 @@ awk -v out="$out" -v app="$APP" -v appid="$APP_ID" '
   sec == "instructions" { instr = instr $0 "\n" }
   END {
     flush()
-    # The app start memos first, then the core start memos, the core rest, the app rest
+    # The start memos of the app first, then those of the core, the rest of the core, the rest of the app
     split("0 0.5 3 2", order, " ")
     for (o = 1; o <= 4; o++) {
       g = order[o]

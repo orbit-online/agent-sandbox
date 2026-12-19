@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A request or a grant: a box in the base colour with its content in a column
 Pane {
     id: card
     default property alias content: column.data

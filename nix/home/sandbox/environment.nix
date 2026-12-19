@@ -1,6 +1,3 @@
-# What the agent in the sandbox knows about it: its environment doc at the app's environmentPath
-# (/etc/claude/environment.md for Claude Desktop), and the memo stores it's rendered from in sl.memoDir: the core's, the
-# app's and this launcher's
 {
   lib,
   pkgs,
@@ -13,11 +10,6 @@
 let
   inherit (lib) mkOption types;
   ids = sl.idsOf launcherName;
-  # The environment doc, for the agent's user instructions to import (the user's CLAUDE.md): an import of
-  # environmentFile (linked, so it's in the closure), the binds (minus the ro system ones), the features that are on and
-  # PATH as configured, then environmentText. claude-env reads `environment:` from the frontmatter. Claude Code, for
-  # one, follows imports four hops deep, and ~/.claude reaches this file in three (CLAUDE.md, the account's, the shared
-  # one), so environmentFile is the last that loads
   environmentDoc = pkgs.writeText "sandbox-environment.md" (
     ''
       ---
@@ -29,7 +21,6 @@ let
     ''
     + generated
   );
-  # The launcher's binds, features and PATH, as lines of Markdown, for the doc and the launcher's store
   binds =
     lib.concatMapStrings
         (
@@ -60,7 +51,6 @@ let
     ${lib.concatMapStrings (d: "`${d}`, then ") config.extraPath}the packages
     ${lib.concatMapStringsSep ", " lib.getName (sl.sandboxPackagesOf config)}.
   '';
-  # What the doc says of this launcher (binds, features, PATH, environmentText), without the frontmatter or the import
   generated = ''
     ## Binds
 
@@ -75,15 +65,14 @@ let
 
     ${path}${config.environmentText}
   '';
-  # The launcher's memo store types, documents and injects the container and the app, which the core's and the app's
-  # memos filter on. The other stores leave both names to it: memo takes an injected attribute, and documents a name,
-  # from the stores that type it
   memo = name: filter: text: ''
     -- ${name}/pragmas --
     filter=${filter}
     -- ${name}/instructions --
     ${text}
   '';
+  # Types, documents and injects environment.container and environment.app for the memos of all three stores: memo
+  # takes an injected attribute, and documents a name, only from a store that types it
   launcherStore = pkgs.writeText "agent-sandbox-launcher${ids.suffix}.memo" (
     ''
       What the launcher of this sandbox adds to the core's and the app's stores: its binds, features and PATH.
@@ -121,7 +110,7 @@ in
       type = types.path;
       default = "${sl.environment}/environment.md";
       defaultText = lib.literalMD "`environment.md`, rendered from the memo stores";
-      description = "What the agent in the sandbox knows about it, imported by the sandbox's environment doc (`${sl.app.environmentPath}`). Replace it to describe a consumer's own setup.";
+      description = "What the agent in the sandbox knows about it, imported by the environment doc of the sandbox (`${sl.app.environmentPath}`). Replace it to describe the setup of a consumer.";
     };
     memo.enable = mkOption {
       type = types.unspecified;
@@ -131,17 +120,15 @@ in
     environmentText = mkOption {
       type = types.lines;
       default = "";
-      description = "Appended to the sandbox's environment doc (`${sl.app.environmentPath}`), which the agent loads every session: per-user notes, `@` imports and read-when triggers. Also a memo of the launcher's store that every session gets.";
+      description = "Appended to the environment doc of the sandbox (`${sl.app.environmentPath}`), which the agent loads every session: per-user notes, `@` imports and read-when triggers. Also a memo every session gets, in the memo store of the launcher.";
     };
   };
 
-  # The doc, whole and in its parts, for an app that binds it somewhere else too or feeds an agent that doesn't follow
-  # `@` imports: `doc` the file bound at the app's environmentPath, `file` the static part it imports (environmentFile),
-  # `generated` this launcher's part, as text
   options.build.environment = mkOption {
     type = types.attrsOf types.anything;
     internal = true;
     readOnly = true;
+    description = "The environment doc, for an app that binds it elsewhere too or feeds an agent that follows no `@` imports: `doc` the file bound at environmentPath, `file` the part it imports (environmentFile), `generated` the part of this launcher as text, `store` the memo store of the launcher.";
     default = {
       store = launcherStore;
       doc = environmentDoc;

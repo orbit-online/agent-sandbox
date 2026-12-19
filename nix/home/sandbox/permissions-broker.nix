@@ -1,5 +1,3 @@
-# The permissions broker with permissions.broker.enable: its config, the grant directory bound read-only at
-# /run/permissions, the sandbox's `permissions` MCP server, and the Permissions window as a .desktop action
 {
   lib,
   pkgs,
@@ -11,7 +9,6 @@
 }:
 let
   ids = sl.idsOf launcherName;
-  # A launcher's host commands as the broker's config has them; the MCP server's copy, in the sandbox, without run
   commandsOf =
     withRun:
     lib.mapAttrsToList (
@@ -33,11 +30,9 @@ let
           // lib.optionalAttrs withRun { inherit (cmd) run consent; }
         ) c.commands;
       }
-      # The consent, in the user's words, is the broker's alone
+      # The consent, written for the user, stays with the broker
       // lib.optionalAttrs withRun { inherit (c) consent; }
     ) config.permissions.commands;
-  # The permissions broker's, under $XDG_RUNTIME_DIR/agent-sandbox: its grant directory, the sandbox's
-  # /run/permissions, and its control socket next to it, which isn't bound
   permissionsDir = ids.permissions;
   runtime = "\${XDG_RUNTIME_DIR}/${sl.runtimeDir}";
   permissionsUnit = "${ids.sandbox}-permissions";
@@ -46,7 +41,6 @@ let
   }";
   permissionsConfig = pkgs.writeText "permissions${ids.suffix}.json" (builtins.toJSON brokerConfig);
   brokerConfig = {
-    # Who the notifications and the window say asks
     inherit (sl.app) agent;
     inherit (ids) appId sandbox;
     grantDir = "${runtime}/${permissionsDir}";
@@ -60,15 +54,12 @@ let
       "${runtime}/${permissionsDir}-control.sock"
       permissionsTitle
     ];
-    # Every launcher's state directory, of every app, and the runtime directory, and anything holding one
     denied = map (s: s.stateDir) sl.allSandboxes ++ [ "\${XDG_RUNTIME_DIR}" ];
-    # The folders ceiling, by path
     folders = lib.mapAttrsToList (path: f: {
       inherit path;
       inherit (f) rw;
     }) (lib.filterAttrs (_: f: f.enable) config.permissions.folders);
-    # The helper of the port capability, the wrapper of the NixOS module; none, and no port capability, without a
-    # network
+    # null: no port capability
     netnsNetkit =
       if config.permissions.network.enable then "${osConfig.security.wrapperDir}/netns-netkit" else null;
     commands = commandsOf true;
@@ -81,11 +72,9 @@ let
       // lib.optionalAttrs (sock.path != null) { inherit (sock) path; }
       // lib.optionalAttrs (sock.grantedBy != null) { inherit (sock) grantedBy; }
     ) config.permissions.sockets;
-    # The standing grants, in the order of their names
     grants = map (g: { inherit (g) capability params; }) (
       lib.filter (g: g.enable) (lib.attrValues config.permissions.grants)
     );
-    # What the sandbox reaches from its start, for the window's read-only overview
     overview =
       let
         nixpak = config.build.sandboxed.config;
@@ -116,7 +105,7 @@ let
               )
             );
         inherit (config.build) devices;
-        # The features that are on, each with its description and note: what they add is among the rest
+        # What the features add is among the rest already
         inherit (config.build) features;
         dbus = config.build.dbusRules;
         network =
@@ -141,7 +130,7 @@ let
   };
 in
 {
-  # The broker's config as it goes to JSON, for the eval tests
+  # For the eval tests
   options.build.permissionsConfig = lib.mkOption {
     type = lib.types.raw;
     internal = true;
