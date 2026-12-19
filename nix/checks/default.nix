@@ -1356,8 +1356,8 @@ let
           };
         size = ''
           [Journal]
-          SystemMaxUse=128M
-          RuntimeMaxUse=16M
+          SystemMaxUse=512M
+          RuntimeMaxUse=64M
         '';
       in
       {

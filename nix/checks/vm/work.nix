@@ -59,7 +59,7 @@
                                       timeout=30)
       work_id = in_work("cat /etc/machine-id").strip()
       in_work(f"test -d /run/log/journal/{work_id} -a ! -e /var/log/journal/{work_id}")
-      assert "RuntimeMaxUse=16M" in in_work("cat /etc/systemd/journald.conf.d/size.conf")
+      assert "RuntimeMaxUse=64M" in in_work("cat /etc/systemd/journald.conf.d/size.conf")
       workstation.fail("systemctl is-active systemd-journald@claude-desktop-work_sandbox.socket")
       assert "claude-desktop-work_sandbox" not in workstation.succeed("systemctl show -P Wants sockets.target")
       workstation.fail("test -e ${workStateDir}/journal")

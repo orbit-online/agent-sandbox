@@ -485,7 +485,7 @@ up with the free space of the disk: a sandbox that logs more before the app
 is up can push the ready line out, and the splash then stays until the app
 ends.
 
-The journald of `sandbox` and `volatile` keeps at most 128 MiB in the state
-dir and 16 MiB in `/run` of the sandbox, by
+The journald of `sandbox` and `volatile` keeps at most 512 MiB in the state
+dir and 64 MiB in `/run` of the sandbox, by
 `files."/etc/systemd/journald.conf.d/size.conf"`, which a config replaces by
 that path (`.text` or `.source`, journald.conf(5)).

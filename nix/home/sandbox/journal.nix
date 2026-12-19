@@ -78,8 +78,8 @@ in
       '';
       files."/etc/systemd/journald.conf.d/size.conf".text = lib.mkDefault ''
         [Journal]
-        SystemMaxUse=128M
-        RuntimeMaxUse=16M
+        SystemMaxUse=512M
+        RuntimeMaxUse=64M
       '';
       build.userUnits = {
         "${app}-journald.socket" = ''
