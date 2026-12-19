@@ -107,7 +107,7 @@ in
 
           A read-write bind of `nix-store.id` in the own state dir lets the sandbox rewrite the record by which the
           launcher notices a store directory the sandbox put in place of the one it made: the launcher then keeps that
-          store instead of starting `nix/` afresh. (One of the state dir itself fails the assertion below, as bwrap
+          store instead of starting it afresh. (One of the state dir itself fails the assertion below, as bwrap
           binds `/nix` from it.)
 
           The launch follows no link in a source or a destination. A link before the last name fails the launch,

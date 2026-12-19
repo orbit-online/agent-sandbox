@@ -9,7 +9,7 @@
 #   store-import ROOTS [none]: imports a nix-store --export stream from stdin (none: nothing to import) and roots ROOTS
 #   theme SCHEME: the GTK theme for the portal's color-scheme (1 = dark)
 #   resolv: stdin as the resolv.conf of the sandbox
-: "${APP:?}" "${STATE_DIR:?}" "${SANDBOX_HOME:?}" "${RESOLV_CONF:?}" "${SCHEMA_DIR:?}"
+: "${APP:?}" "${NIX_DIR:?}" "${STORE_DIR:?}" "${SANDBOX_HOME:?}" "${RESOLV_CONF:?}" "${SCHEMA_DIR:?}"
 
 replace() {
   local tmp
@@ -34,8 +34,8 @@ merge() {
   fi
 }
 
-store="local?root=$STATE_DIR"
-root=$STATE_DIR/nix/var/nix/gcroots/$APP
+store="local?real=$STORE_DIR&state=$NIX_DIR/var/nix&log=$NIX_DIR/var/log/nix"
+root=$NIX_DIR/var/nix/gcroots/$APP
 case ${1:?} in
 home)
   mkdir -p "$SANDBOX_HOME/.config"
@@ -53,11 +53,11 @@ store-missing)
 store-import)
   # Unsigned local builds are fine: the stream comes from the store of the host
   [[ ${3:-} == none ]] || nix-store --store "$store" --import >/dev/null
-  mkdir -p "${root%/*}" "$STATE_DIR/nix/var/$APP"
+  mkdir -p "${root%/*}" "$NIX_DIR/var/$APP"
   ln -sfn "${2:?}" "$root"
   # store-gc.sh collects the old closure from inside the sandbox
-  rm -f "$STATE_DIR/nix/var/$APP/gc-pending"
-  : >"$STATE_DIR/nix/var/$APP/gc-pending"
+  rm -f "$NIX_DIR/var/$APP/gc-pending"
+  : >"$NIX_DIR/var/$APP/gc-pending"
   ;;
 theme)
   GSETTINGS_BACKEND=keyfile XDG_CONFIG_HOME=$SANDBOX_HOME/.config GSETTINGS_SCHEMA_DIR=$SCHEMA_DIR \

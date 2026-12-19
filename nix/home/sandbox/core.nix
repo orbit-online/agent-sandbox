@@ -47,7 +47,8 @@ let
     ++ config.build.stateInputs;
     vars = config.build.stateVars // {
       APP = sl.app.name;
-      STATE_DIR = ids.stateDir;
+      NIX_DIR = config.permissions.mounts."/nix".src;
+      STORE_DIR = config.permissions.mounts."/nix/store".src;
       SANDBOX_HOME = ids.home;
       RESOLV_CONF = "${ids.home}/.config/resolv.conf";
       SCHEMA_DIR = pkgs.glib.getSchemaPath pkgs.gsettings-desktop-schemas;
@@ -175,13 +176,14 @@ let
   # bwrap follows a link at a source, so a source of bwrapBinds beneath one the sandbox writes would mount what the
   # sandbox put there on the next launch (CVE-2024-42472 in Flatpak, L10).
   # Compared as written, so only for sources sourceRefusal lets through, which are clean.
-  # The store beneath /nix aside: the launcher checks it before every launch.
+  # The store directly in the source of /nix aside: the launcher checks it before every launch, and this checks the
+  # source of /nix.
   holder =
     written:
     let
       src = clean written;
     in
-    if sourceRefusal written != null || src == "${ids.stateDir}/nix/store" then
+    if sourceRefusal written != null || src == "${clean config.permissions.mounts."/nix".src}/store" then
       null
     else
       lib.findFirst (w: w != src && sl.holds w src) null writable;

@@ -392,13 +392,13 @@ filter=topic=agent-sandbox component=nix environment.container=agent-sandbox
 -- nix-store/annotations --
 @heading=## Nix
 -- nix-store/instructions --
-A single-user store of its own: `nix/` in the state dir, bound rw at
-`/nix`, and its `store/` bound again at `/nix/store`. The next launch
-refuses a `store/` that is a link. If `store/` isn't the one it recorded,
-or there's no record, it deletes
-`nix/` and copies the closure into a fresh one: what was installed in
-`/nix` before is gone then. No daemon, substitutes from cache.nixos.org
-only. The launcher copies the app's closure in and roots it
+A single-user store of its own, bound rw at `/nix` and `/nix/store`, by
+default from `nix/` in the state dir and its `store/` (the list of binds
+names the sources). The next launch refuses a store directory that is a
+link. If it isn't the one the launch recorded, or there's no record, it
+deletes both and copies the closure into a fresh store: what was
+installed in `/nix` before is gone then. No daemon, substitutes from
+cache.nixos.org only. The launcher copies the app's closure in and roots it
 (`/nix/var/nix/gcroots/<app>`); those paths are bound read-only on top.
 When it moves the root it leaves `/nix/var/<app>/gc-pending`, which starts
 `<app>-store-gc`.

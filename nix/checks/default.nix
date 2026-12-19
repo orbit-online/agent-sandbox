@@ -1081,6 +1081,77 @@ let
           failed = [ ];
         };
       };
+    # The store follows the source of /nix unless a config moves it too; the sources go through the refusal rule as
+    # any other
+    testStoreMounts =
+      let
+        of = l: {
+          srcs = map (p: l.permissions.mounts.${p}.src) [
+            "/nix"
+            "/nix/store"
+          ];
+          inherit (l.build.launcherConfig) nixDir storeDir;
+        };
+        sys = nixos (
+          lib.recursiveUpdate enabled {
+            permissions.mounts."/nix".src = "/mnt/disk/nix";
+            launchers.work.permissions.mounts = {
+              "/nix".src = "/mnt/disk/work-nix";
+              "/nix/store".src = "/mnt/fast/work-store";
+            };
+          }
+        );
+        cd = sys.config.home-manager.users.alice.agent-sandbox.claude-desktop;
+        other = "/home/alice/.local/share/agent-sandbox/claude-desktop/nix";
+        refusing = nixos (lib.recursiveUpdate enabled { launchers.work.permissions.mounts."/nix".src = other; });
+        state = "/home/alice/.local/share/agent-sandbox/claude-desktop";
+      in
+      {
+        expr = {
+          default = of alice.agent-sandbox.claude-desktop;
+          nix = of cd;
+          both = of cd.launchers.work;
+          failed = map (a: a.message) (failedAssertions sys);
+          refused = map (a: a.message) (failedAssertions refusing);
+        };
+        expected = {
+          default = {
+            srcs = [
+              "${state}/nix"
+              "${state}/nix/store"
+            ];
+            nixDir = "${state}/nix";
+            storeDir = "${state}/nix/store";
+          };
+          nix = {
+            srcs = [
+              "/mnt/disk/nix"
+              "/mnt/disk/nix/store"
+            ];
+            nixDir = "/mnt/disk/nix";
+            storeDir = "/mnt/disk/nix/store";
+          };
+          both = {
+            srcs = [
+              "/mnt/disk/work-nix"
+              "/mnt/fast/work-store"
+            ];
+            nixDir = "/mnt/disk/work-nix";
+            storeDir = "/mnt/fast/work-store";
+          };
+          failed = [ ];
+          refused =
+            map
+              (
+                b:
+                "agent-sandbox.claude-desktop: launchers.work.permissions.mounts.${b}, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
+              )
+              [
+                ''"/nix" binds ${other}''
+                ''"/nix/store" binds ${other}/store''
+              ];
+        };
+      };
     # nixpak binds nothing of the /etc of the host into M1, whose /etc the FHS env shows at /.host-etc
     testNoHostEtc =
       let

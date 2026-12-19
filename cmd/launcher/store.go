@@ -14,40 +14,48 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The store is the sandbox's to write, so Nix works on it only through cfg.State, confined to nix/; the stream it
-// imports comes from the host store
+// The store is the sandbox's to write, so Nix works on it only through cfg.State, confined to the sources of /nix and
+// /nix/store; the stream it imports comes from the host store
 func syncStore(cfg *config, progress func(float64)) error {
-	nixDir := filepath.Join(cfg.StateDir, "nix")
-	store := filepath.Join(nixDir, "store")
+	dirs := []string{cfg.NixDir, cfg.StoreDir}
 	// nixpak binds the store directory on its own, following a link there on the host. Nothing runs in the sandbox now
-	if fi, err := os.Lstat(store); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("%s is a link, which only the sandbox could have put there. Remove it", store)
+	if fi, err := os.Lstat(cfg.StoreDir); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a link, which only the sandbox could have put there. Remove it", cfg.StoreDir)
 	}
-	// The store directory the sync made, by device and inode, kept where the sandbox can't write. The sandbox can rename
-	// a directory that is a mountpoint where it runs from a namespace of its own (models/README.md, S12) and put a
-	// directory of its own in its place, which a check for a link misses
+	// The store directory the sync made, by device and inode, kept where the sandbox can't write, whichever disk the
+	// store is on. The sandbox can rename a directory that is a mountpoint where it runs from a namespace of its own
+	// (models/README.md, S12) and put a directory of its own in its place, which a check for a link misses
 	idFile := filepath.Join(cfg.StateDir, "nix-store.id")
-	if recorded, err := os.ReadFile(idFile); err != nil || strings.TrimSpace(string(recorded)) != devIno(store) {
-		// No record, or a store directory the sandbox put in place of the one recorded: nothing in nix/ can be trusted,
-		// and nothing in it is the host's, so it goes whole. As root of a userns holding the subuids and subgids of
-		// the user, so files a container in the sandbox made go too; confine.sh maps the user alone. rm doesn't follow
-		// links, and the sandbox isn't running
-		if _, err := os.Lstat(nixDir); err == nil {
+	if recorded, err := os.ReadFile(idFile); err != nil || strings.TrimSpace(string(recorded)) != devIno(cfg.StoreDir) {
+		// No record, or a store directory the sandbox put in place of the one recorded: nothing in the two can be
+		// trusted, and nothing in them is the host's, so they go whole. As root of a userns holding the subuids and
+		// subgids of the user, so files a container in the sandbox made go too; confine.sh maps the user alone. rm
+		// doesn't follow links, and the sandbox isn't running
+		var stale []string
+		for _, d := range dirs {
+			if _, err := os.Lstat(d); err == nil {
+				stale = append(stale, d)
+			}
+		}
+		if len(stale) > 0 {
 			fmt.Fprintf(os.Stderr, "%s: %s isn't the store directory this launcher recorded, so %s is deleted and the "+
-				"closure copied afresh\n", progName(cfg), store, nixDir)
-			rm := exec.Command(cfg.Tools.Unshare, "--map-auto", "--map-root-user", "rm", "-rf", nixDir)
+				"closure copied afresh\n", progName(cfg), cfg.StoreDir, strings.Join(stale, " and "))
+			rm := exec.Command(cfg.Tools.Unshare, append([]string{"--map-auto", "--map-root-user", "rm", "-rf", "--"},
+				stale...)...)
 			// unshare runs newuidmap and newgidmap from PATH
 			rm.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+":"+cfg.Tools.WrapperDir)
 			if out, err := rm.CombinedOutput(); err != nil {
-				return fmt.Errorf("Delete %s: %w: %s", nixDir, err, out)
+				return fmt.Errorf("Delete %s: %w: %s", strings.Join(stale, " and "), err, out)
 			}
 		}
 		// The record goes in before the first copy, so a sync that doesn't finish goes on in the same directory next
 		// time
-		if err := os.MkdirAll(store, 0o755); err != nil {
-			return err
+		for _, d := range dirs {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				return err
+			}
 		}
-		if err := os.WriteFile(idFile+".tmp", []byte(devIno(store)+"\n"), 0o644); err != nil {
+		if err := os.WriteFile(idFile+".tmp", []byte(devIno(cfg.StoreDir)+"\n"), 0o644); err != nil {
 			return err
 		}
 		if err := os.Rename(idFile+".tmp", idFile); err != nil {
@@ -60,7 +68,7 @@ func syncStore(cfg *config, progress func(float64)) error {
 		return fmt.Errorf("Query the sandbox closure: %w", err)
 	}
 	closure := strings.Fields(string(out))
-	missingCmd := exec.Command(cfg.State, nixDir, "--", "store-missing", cfg.StoreRoots)
+	missingCmd := exec.Command(cfg.State, append(dirs, "--", "store-missing", cfg.StoreRoots)...)
 	missingCmd.Stdin = strings.NewReader(strings.Join(closure, "\n") + "\n")
 	out, err = missingCmd.Output()
 	if err != nil {
@@ -81,7 +89,7 @@ func syncStore(cfg *config, progress func(float64)) error {
 			missing = append(missing, p)
 		}
 	}
-	importCmd := exec.Command(cfg.State, nixDir, "--", "store-import", cfg.StoreRoots)
+	importCmd := exec.Command(cfg.State, append(dirs, "--", "store-import", cfg.StoreRoots)...)
 	importCmd.Stderr = os.Stderr
 	if len(missing) == 0 {
 		importCmd.Args = append(importCmd.Args, "none")
@@ -90,7 +98,7 @@ func syncStore(cfg *config, progress func(float64)) error {
 		}
 		return nil
 	}
-	fmt.Fprintf(os.Stderr, "%s: Copying the sandbox closure to %s\n", progName(cfg), nixDir)
+	fmt.Fprintf(os.Stderr, "%s: Copying the sandbox closure to %s\n", progName(cfg), cfg.StoreDir)
 	return export(cfg, missing, importCmd, progress)
 }
 

@@ -88,7 +88,9 @@ type config struct {
 	User           account      `json:"user"` // The user in the sandbox
 	HomeDirs       []string     `json:"homeDirs"`
 	Binds          []bindSource `json:"binds"`
-	State          string       `json:"state"` // <sandbox>-state
+	State          string       `json:"state"`    // <sandbox>-state
+	NixDir         string       `json:"nixDir"`   // The source of /nix
+	StoreDir       string       `json:"storeDir"` // The source of /nix/store
 	StoreRoots     string       `json:"storeRoots"`
 	StoreRootsLink string       `json:"storeRootsLink"`
 	NixpakLauncher string       `json:"nixpakLauncher"`

@@ -73,3 +73,29 @@ func TestSyncStoreSwapped(t *testing.T) {
 		t.Error("nix/ kept with a store directory not the one recorded")
 	}
 }
+
+func TestSyncStoreElsewhere(t *testing.T) {
+	w := newWorld(t)
+	w.cfg.NixDir = filepath.Join(w.dir, "disk/nix")
+	w.cfg.StoreDir = filepath.Join(w.dir, "disk/store")
+	planted := filepath.Join(w.cfg.NixDir, "planted")
+	if err := os.MkdirAll(planted, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncStore(w.cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(planted); err == nil {
+		t.Error("The source of /nix kept without a record")
+	}
+	if _, err := os.Stat(filepath.Join(w.cfg.StateDir, "nix")); err == nil {
+		t.Error("nix/ made in the state dir")
+	}
+	recorded, _ := os.ReadFile(filepath.Join(w.cfg.StateDir, "nix-store.id"))
+	if string(recorded) != devIno(w.cfg.StoreDir)+"\n" || devIno(w.cfg.StoreDir) == "" {
+		t.Errorf("Recorded %q", recorded)
+	}
+	if c := w.calls(); !strings.Contains(c, "state "+w.cfg.NixDir+" "+w.cfg.StoreDir+" -- store-missing ") {
+		t.Errorf("Calls:\n%s", c)
+	}
+}

@@ -42,13 +42,13 @@ in
     env.NIX_CONF_DIR = "${sl.nixConf}";
     permissions.mounts = {
       "/nix" = {
-        src = "${ids.stateDir}/nix";
+        src = lib.mkDefault "${ids.stateDir}/nix";
         rw = true;
       };
       # A mount of its own, which the sandbox can't rename: processes of the host that join its mount namespace run
       # binaries from it
       "/nix/store" = {
-        src = "${ids.stateDir}/nix/store";
+        src = lib.mkDefault "${lib.removeSuffix "/" config.permissions.mounts."/nix".src}/store";
         rw = true;
       };
     };
@@ -75,6 +75,8 @@ in
         '';
       };
     build.launcherConfig = {
+      nixDir = config.permissions.mounts."/nix".src;
+      storeDir = config.permissions.mounts."/nix/store".src;
       storeRoots = "${storeRoots}";
       storeRootsLink = "${ids.sandbox}-store-roots";
     };

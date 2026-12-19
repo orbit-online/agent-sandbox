@@ -409,6 +409,18 @@ The rest of `/tmp` is a tmpfs, as are `/etc`, `/run` and `/var`: what the
 sandbox writes there is gone on restart. `/` itself is read-only. A launcher
 may bind anything of its own state dir; no launcher may bind another's.
 
+The store can live elsewhere, on another disk for example, by the sources of
+its two mounts. `/nix/store` follows the source of `/nix` unless set as well:
+
+```nix
+permissions.mounts."/nix".src = "/mnt/data/claude-desktop-nix";
+permissions.mounts."/nix/store".src = "/mnt/fast/claude-desktop-store";
+```
+
+Both directories belong to the sandbox alone: a launch that doesn't find the
+store directory it recorded (in `nix-store.id` of the state dir) deletes both
+and copies the closure in afresh.
+
 A launcher whose state is still at the earlier `~/.local/share/<app>[-<name>]`
 moves it to the new place at its first start, if nothing is there yet, and
 says so on the splash. When it can't, the start fails with the command to run.
