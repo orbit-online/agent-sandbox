@@ -41,6 +41,8 @@ names; on with the network) and `permissions.network.hooks` (executables run in 
 that order). On request, through the broker (see Permissions): `permissions.commands`, `permissions.sockets`,
 `permissions.folders` and `permissions.grants`. Each is an attrset, so one entry can be overridden or turned off
 (`permissions.binds."/srv/x".enable = false`).
+Where two launchers bind one folder read-write and one of them binds something below it, the other can detach that
+bind by renaming or removing its mount point; the first then sees what the folder itself holds at that path.
 
 Features bundle such entries behind a switch, `features.<name>.enable`, with a `description` and a `note` that the
 Permissions window and the environment doc show while it is on:

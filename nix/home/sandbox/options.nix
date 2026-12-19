@@ -54,10 +54,20 @@ in
           A source is an absolute path in its clean form (no `.`, `..` or empty segments; one trailing slash is
           fine). It may not hold or lie in the state dir of a launcher, except in `home/`, `nix/` or `tmp-scratchpad/`
           of this launcher; nor hold `$XDG_RUNTIME_DIR` or lie in the `.flatpak` or `agent-sandbox` dir there; nor be
-          or lie in `/proc` or `/var/run`; nor lie beneath the source of a read-write bind, the home and scratchpad of
-          the sandbox included, where the sandbox could put a link in its place, which the next launch would follow.
-          An assertion checks all of this. It reads the path as written: a source that is a link to one of these on
-          the host gets past it.
+          or lie in `/proc` or `/var/run`. An assertion checks all of this.
+
+          The launch follows no link in a source or a destination. A link before the last name fails the launch,
+          naming the link. A link at the last name of a source is mounted as the link, which the sandbox resolves
+          itself; a link at the last name of a destination gets the mount on top of it.
+
+          A bind is `nosuid`, and `nodev` unless its source is a device node.
+
+          bwrap binds `/sys`, `/nix`, `/nix/store` and `/etc/passwd`, `group` and `machine-id`, and follows links: a
+          source of one of them beneath the source of a read-write bind fails an assertion.
+
+          Where two launchers bind one folder read-write and one of them binds something below it, the other can
+          detach that bind by renaming or removing its mount point; the first then sees what the folder itself holds
+          at that path.
         '';
       };
       devices = mkOption {
@@ -81,7 +91,7 @@ in
         description = ''
           Device nodes mounted in the sandbox, keyed by their path, each only if it exists on the host at launch. No
           globs. Exposes the ioctl interface of the driver: a driver bug is a way out of the sandbox. Each is bound
-          read-write from its own path, so the assertions on the source of a bind hold for it too.
+          read-write from its own path, under the rules on the source of a bind.
         '';
       };
     };

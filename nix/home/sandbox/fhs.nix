@@ -2,6 +2,7 @@
   lib,
   pkgs,
   config,
+  hm,
   osConfig,
   sl,
   launcherName,
@@ -156,6 +157,7 @@ in
       }
     ];
     build.fhsBwrapArgs = [
+      "--chdir ${hm.home.homeDirectory}"
       # For app-pid.sh, which drops it before anything else runs
       "--cap-add CAP_CHECKPOINT_RESTORE"
       # Written by the bwrap of the launcher, mode parent
@@ -176,6 +178,8 @@ in
       args
       // {
         unsharePid = true;
+        # M1, where the bwrap of the FHS env starts, has no home: --chdir changes into it after the hold, once attached
+        chdirToPwd = false;
         runScript = "${lib.getExe appPidScript} ${args.runScript or "bash"}";
         extraBwrapArgs = args.extraBwrapArgs or [ ] ++ config.build.fhsBwrapArgs;
         profile = args.profile or "" + builtins.readFile ./fhs-profile.sh;

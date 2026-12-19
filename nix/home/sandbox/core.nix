@@ -62,19 +62,54 @@ let
     "nix"
     "tmp-scratchpad"
   ];
+  clean = src: if src == "/" then "/" else lib.removeSuffix "/" src;
+  writable =
+    lib.mapAttrsToList (_: b: clean b.src) (lib.filterAttrs (_: b: b.enable && b.rw) config.permissions.binds)
+    ++ [ ids.scratchpad ];
+  # The binds the bwrap of nixpak mounts in M1, which the bwrap of the FHS env passes on to M2:
+  # /sys, because the launcher binds the cgroup of the sandbox at /sys/fs/cgroup in M1, which a clone of the /sys of the
+  # host would leave out.
+  # The /etc files of the host, because the FHS env shows the /etc of M1 at /.host-etc, behind links at /etc/<name>.
+  # /nix and /nix/store, because nixpak binds the store paths of the closure over them.
+  bwrapBinds = [
+    "/sys"
+    "/nix"
+    "/nix/store"
+  ]
+  ++ map (e: "/etc/${e}") sl.hostEtc;
+  devices = lib.attrNames (lib.filterAttrs (_: d: d.enable) config.permissions.devices);
   mounts = pkgs.writeText "${ids.sandbox}-mounts.json" (
     builtins.toJSON {
-      mounts = map (f: {
-        kind = "ro";
-        source = "${f.source}";
-        dest = f.path;
-      }) (sl.byDepth config.files);
+      mounts =
+        map (b: {
+          kind = if b.rw then "rw" else "ro";
+          source = clean b.src;
+          dest = clean b.path;
+          inherit (b) optional;
+        }) (sl.byDepth (lib.filterAttrs (path: _: !lib.elem path bwrapBinds) config.permissions.binds))
+        ++ map (d: {
+          kind = "rw";
+          source = d;
+          dest = d;
+          optional = true;
+        }) devices
+        ++ [
+          {
+            kind = "rw";
+            source = ids.scratchpad;
+            dest = "/tmp/claude-{uid}";
+          }
+        ]
+        ++ map (f: {
+          kind = "ro";
+          source = "${f.source}";
+          dest = f.path;
+        }) (sl.byDepth config.files);
       inherit stateDirs;
       own = ownParts;
       inherit (sl) runtimeDir;
     }
   );
-  # Shallowest first, so nested binds override their parents. nixpak mounts all rw binds before the ro ones
   binds =
     rw:
     map (
@@ -86,8 +121,9 @@ let
           b.src
           b.path
         ]
-    ) (sl.byDepth (lib.filterAttrs (_: b: b.rw == rw) config.permissions.binds));
-  devices = lib.attrNames (lib.filterAttrs (_: d: d.enable) config.permissions.devices);
+    ) (
+      sl.byDepth (lib.filterAttrs (path: b: lib.elem path bwrapBinds && b.rw == rw) config.permissions.binds)
+    );
   # The checks read a source as written, so it must be the one spelling of itself (/run/./user/1000 is the runtime dir,
   # <state dir>/home/.. the state dir).
   # In /proc and /var/run every path of the host has another name, and the /proc of the host opens the root of every
@@ -95,7 +131,7 @@ let
   # A state dir, $XDG_RUNTIME_DIR and its .flatpak and agent-sandbox dirs hold the state of other sandboxes, the
   # sockets of the broker, and the nixpak instance info the broker and the launcher take as the identity of a sandbox.
   # The attach ceiling of the broker denies the same.
-  # A source that is a link on the host to one of these isn't seen here.
+  # The attach opens a source without following a link, so it mounts the path checked here.
   sourceRefusal =
     let
       runtime =
@@ -135,21 +171,11 @@ let
     _: b: b.enable && sourceRefusal b.src != null
   ) config.permissions.binds;
   refusedDevices = lib.filter (d: sourceRefusal d != null) devices;
-  # bwrap follows a link at a source, so a bind or device source beneath one the sandbox writes would mount what the
-  # sandbox put there on the next launch (CVE-2024-42472 in Flatpak, L10), even while it is a mount point (from a nested
-  # mount namespace, Attacker 6). A read-only bind there protects nothing: moved aside, its directory is the read-write
-  # one under another name.
+  # bwrap follows a link at a source, so a source of bwrapBinds beneath one the sandbox writes would mount what the
+  # sandbox put there on the next launch (CVE-2024-42472 in Flatpak, L10).
   # Compared as written, so only for sources sourceRefusal lets through, which are clean.
   # The store beneath /nix aside: the launcher checks it before every launch.
   holder =
-    let
-      clean = src: if src == "/" then "/" else lib.removeSuffix "/" src;
-      writable =
-        lib.mapAttrsToList (_: b: clean b.src) (
-          lib.filterAttrs (_: b: b.enable && b.rw) config.permissions.binds
-        )
-        ++ [ ids.scratchpad ];
-    in
     written:
     let
       src = clean written;
@@ -159,9 +185,8 @@ let
     else
       lib.findFirst (w: w != src && sl.holds w src) null writable;
   nestedBinds = lib.mapAttrs (_: b: b // { holder = holder b.src; }) (
-    lib.filterAttrs (_: b: b.enable && holder b.src != null) config.permissions.binds
+    lib.filterAttrs (path: b: b.enable && lib.elem path bwrapBinds && holder b.src != null) config.permissions.binds
   );
-  nestedDevices = lib.filter (d: holder d != null) devices;
 in
 {
   config = {
@@ -241,11 +266,7 @@ in
       ++ lib.mapAttrsToList (path: b: {
         assertion = false;
         message = "${ids.opt}permissions.binds.\"${path}\" binds ${b.src}, which lies beneath ${b.holder}, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it";
-      }) nestedBinds
-      ++ map (d: {
-        assertion = false;
-        message = "${ids.opt}permissions.devices.\"${d}\", which lies beneath ${holder d}, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it";
-      }) nestedDevices;
+      }) nestedBinds;
 
     build.sandboxed =
       inputs.nixpak.lib.nixpak
@@ -255,7 +276,7 @@ in
         }
         {
           config =
-            { sloth, ... }:
+            { ... }:
             {
               imports = [ config.sandbox ] ++ config.build.nixpak;
               flatpak.appId = ids.appId;
@@ -269,20 +290,13 @@ in
               bubblewrap = {
                 bindEntireStore = false;
                 bind.rw = binds true;
-                # A dev bind: nixpak mounts the /tmp tmpfs after the rw and ro binds and before the dev ones. The bwrap
-                # of the FHS env binds /tmp on with nodev
+                # After the /dev of nixpak
                 bind.dev = [
-                  [
-                    ids.scratchpad
-                    (sloth.concat' "/tmp/claude-" sloth.uid)
-                  ]
-                  # After the /dev of nixpak, like the devices
                   [
                     "/run/systemd/journal.${ids.sandboxJournal}/dev-log"
                     "/dev/log"
                   ]
-                ]
-                ++ devices;
+                ];
                 # Where sd-journal and systemd-cat look. None of the sockets of the host-side journal
                 bind.ro = binds false ++ [
                   [

@@ -108,7 +108,8 @@ namespace stays the host one: joining it needs CAP_SYS_ADMIN in init, so the re-
 | attach mounts | the helpers of the broker | M1, propagated to M2 | S11 |
 | the config of the daemon | Home Manager, in the host store | host only | nothing writes it at runtime |
 | helper binaries | nsenter, setpriv, ip | the host mounts | never resolved in M1 or M2 (S12; `nix/checks/execsites` keeps later ones to it); what runs with capabilities in a sandbox namespace runs with an empty environment, as the PATH of the sandbox may name a directory it writes |
-| a bind source | nixpak's bwrap, following a link there | the sandbox, where it writes the directory holding the source | the module refuses such a bind (L10); the store beneath `/nix` aside, which the launch checks itself. Not covered: a source beneath a folder the ceiling lets the user grant read-write |
+| a source or mount point of the mount list | subid-broker's helper | the sandbox, where it writes the directory holding the source, and a sandbox sharing a read-write bind, by a rename | L15: no link followed (`internal/nofollow`): one before the last name fails the attach, one at the last name of a source is attached as the link, one at the last name of a destination gets the mount on top of it; a destination is walked from the root of M2, again after the move and before the remount; the source against the refusals of the module, on its path |
+| a source of a bind bwrap mounts: `/sys`, `/nix`, the store, the host's `/etc` files | nixpak's bwrap, following a link there | the sandbox, where it writes the directory holding the source | the module refuses one beneath the source of a read-write bind (L10); the store beneath `/nix` aside, which the launch checks itself. Not covered: a source beneath a folder the ceiling lets the user grant read-write |
 | a re-entry | the launcher | U2, M2, P2 | the filtered environment, the standard streams and, on a terminal, its session; no other descriptor. TIOCSTI on that terminal needs CAP_SYS_ADMIN while `dev.tty.legacy_tiocsti` is off, as NixOS kernels have it (`vm-launch` checks it) |
 | the pid of the app | the init of the FHS env, with CAP_CHECKPOINT_RESTORE | P2 | dropped before the fork of the app (L4, L11) |
 | journal sockets of the `_sandbox` namespace (0666) | journald (17), root | M1, M2 and copies; the host side sockets aren't bound | trusted fields from the credentials and `/proc/<pid>` at flush, so a recycled pid lends the cgroup of a host process (S15); fields with a leading `_` refused from uid 1000; the size cap and rate limits of the namespace. The first root daemon the sandbox feeds directly; a flood rotates only its own namespace |
@@ -254,9 +255,10 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
 - L9. `share` runs before the bwrap of the FHS env copies M1, or the launcher goes on without attach, which the broker
   then refuses.
 - L10. No host step reads a host file into the sandbox, or writes one, through a path the sandbox can write: its home,
-  its store, the binds the launcher writes. Nor does a bind source lie on such a path: bwrap follows a link at a source,
-  so a bind beneath the source of a read-write bind would mount what the sandbox linked there (CVE-2024-42472 in
-  Flatpak). The module refuses those (not modelled; `testNestedBinds`).
+  its store, the binds the launcher writes. Nor does bwrap get a bind source on such a path: it follows a link at a
+  source, so a bind beneath the source of a read-write bind would mount what the sandbox linked there (CVE-2024-42472
+  in Flatpak). The module refuses those among the binds bwrap mounts (not modelled; `testNestedBinds`); the mount list
+  holds to L15.
 - L11. When the write of `app-pid.sh` to `ns_last_pid` succeeds, the app runs at `APP_PID` in P2 and keeps it, with the
   systemd --user manager there: nothing else forks between the write and the fork of the app.
 
@@ -371,7 +373,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | L1 | `launch.als`, `launch-fhs.als` | |
 | L4, L9 | `launch-fhs.als` | L9: `TestShareTooLate` |
 | L5, L6, L7 | `launch-reentry.als` | |
-| L8, L10 | `launch-host.als` | |
+| L8, L10 | `launch-host.als` | L10: `testNestedBinds` (nix-unit) |
 | L11 | `launch-pid.als` | |
 | L12-L16 | `launch-attach.als` | L12: `TestHoldKillsBeforeRelease`, `TestBwrapHoldRefused`, `TestHoldAttaches`, `TestAttachOrder`, `TestAttachFailedKeepsRootWritable`, the `claude-desktop` check (ChildCheck, NoBwrapRemount); L13: `TestAuthorizeHold`, `TestHoldServedOnce`, `TestHoldRefusedUsesItUp`; L14: `TestAttachOrder`, `TestHoldAttaches`; L15: `TestOpen`, `TestOpenMakes`, `TestOpenMagicLink`, `TestAttachSourceLinks`, `TestAttachRefused`, `TestAttachOptional`, `TestAttachDestLinks`, `TestAttachRename`; L16: `TestAttachOrder`, `TestAttachReadOnlyTree`, `TestCloneFlags` |
 | N1-N14 (N8 and N9 as `M1` and `M2`) | `network.als` | |

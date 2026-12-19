@@ -81,9 +81,11 @@ The modules carry a `key`, so a consumer may import them twice.
   ships the scripts, the user's hooks run them.
 - Anything that widens the sandbox (binds, D-Bus rules, sockets, env,
   devices) needs the user's go.
-- A bind's source never lies where the sandbox writes the directory that holds it: bwrap follows a link at a source,
-  so the next launch would mount what the sandbox put there. The module asserts it for `permissions.binds` and `permissions.devices`; a bind added
-  elsewhere (nixpak's config, a feature module) needs the same look, as `/nix/store` beneath `/nix` got in `store.go`.
+- A launcher mount goes in the mount list (`internal/attach`), which follows no link at a source or destination
+  (`internal/nofollow`). A bind left to bwrap, which follows a link at a source, never has its source where the
+  sandbox writes the directory that holds it: the module asserts it for the binds of `permissions.binds` that bwrap
+  mounts (`bwrapBinds` in `core.nix`); a bind added elsewhere (nixpak's config, a feature module) needs the same look,
+  as `/nix/store` beneath `/nix` got in `store.go`.
 - No aliases for renamed options: the module is alpha, and its consumers move in the same change.
 - Claude doesn't push. Commit locally; a human reviews and pushes.
 - A Go file stays under about 400 lines, tests included, and holds one

@@ -853,7 +853,8 @@ let
             ''launchers.work.permissions.binds."/srv/store" binds /home/alice/.local/share/claude-desktop-work/nix-store.id''
           ];
     };
-    # L10
+    # L10: only the binds bwrap mounts. The attacher opens the others without following a link the sandbox could put
+    # there (TestAttachSourceLinks)
     testNestedBinds = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -881,6 +882,8 @@ let
               permissions.binds."/srv/off/inner" = { };
               permissions.binds."/srv/work/inner" = { };
               launchers.work.permissions.binds."/srv/project/inner" = { };
+              permissions.binds."/etc/machine-id".src = "/srv/project/machine-id";
+              permissions.binds."/sys".src = "/srv/sys";
             }
           )
         )
@@ -888,13 +891,7 @@ let
       expected = map (
         b:
         "agent-sandbox.claude-desktop: ${b}, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it"
-      ) [
-        ''permissions.binds."/srv/elsewhere" binds /srv/project/secrets/, which lies beneath /srv/project''
-        ''permissions.binds."/srv/own" binds /home/alice/.local/share/claude-desktop/home/notes, which lies beneath /home/alice/.local/share/claude-desktop/home''
-        ''permissions.binds."/srv/project/vendor" binds /srv/project/vendor, which lies beneath /srv/project''
-        ''permissions.binds."/srv/scratch" binds /home/alice/.local/share/claude-desktop/tmp-scratchpad/x, which lies beneath /home/alice/.local/share/claude-desktop/tmp-scratchpad''
-        ''permissions.devices."/srv/project/dev/node", which lies beneath /srv/project''
-      ];
+      ) [ ''permissions.binds."/etc/machine-id" binds /srv/project/machine-id, which lies beneath /srv/project'' ];
     };
     testUnitsOwnNames = {
       expr = map (a: a.message) (
@@ -3323,21 +3320,12 @@ in
           need --unshare-net
           # nixpak adds it when pasta, the slot of the netns setup, is off, and it wins over --unshare-net.
           ! has --share-net || { echo "bwrap args share the host's network" >&2; exit 1; }
-          need --bind-try /srv/project /srv/project
-          need --ro-bind-try /srv/docs /srv/docs
-          need --ro-bind-try /srv/hidden /srv/hidden
+          need --ro-bind-try /sys /sys
+          need --ro-bind-try /etc/passwd /etc/passwd
           need --bind-try /home/alice/.local/share/claude-desktop/nix /nix
           # The store is bound on its own after /nix, so the sandbox can't rename it.
           need --bind-try /home/alice/.local/share/claude-desktop/nix/store /nix/store
           jq -e 'index("/nix") < index("/nix/store")' "$args" >/dev/null || { echo "bwrap args bind /nix/store before /nix" >&2; exit 1; }
-          need --bind-try /srv/claude /home/alice/.claude
-          need --dev-bind-try /dev/kvm /dev/kvm
-          need --dev-bind-try /dev/nvidiactl /dev/nvidiactl
-          need --dev-bind-try /dev/nvidia0 /dev/nvidia0
-          need --dev-bind-try /dev/nvidia-modeset /dev/nvidia-modeset
-          for d in /dev/kvm /dev/nvidiactl; do
-            (( $(jq --arg d "$d" '[.[] | select(. == $d)] | length' "$args") == 2 )) || { echo "bwrap args bind $d twice" >&2; exit 1; }
-          done
           need --dev-bind-try /dev/dri /dev/dri
           jq -e '. as $a | any(range(length); $a[.] == "--ro-bind-try" and ($a[. + 1] | type == "string" and endswith("-graphics-drivers")) and $a[. + 2] == "/run/opengl-driver")' \
             "$args" >/dev/null || { echo "bwrap args lack the graphics drivers at /run/opengl-driver" >&2; exit 1; }
@@ -3346,13 +3334,28 @@ in
           [[ $egl == /nix/store/*-etc/egl ]] || { echo "bwrap args lack /etc/egl from the store: $egl" >&2; exit 1; }
           [[ $(readlink "$egl/egl_external_platform.d") == /run/opengl-driver/share/egl/egl_external_platform.d/ ]] ||
             { echo "$egl/egl_external_platform.d doesn't link to /run/opengl-driver" >&2; exit 1; }
-          # The launcher of nixpak fills in the uid.
           has --tmpfs /tmp || { echo "bwrap args lack the /tmp tmpfs" >&2; exit 1; }
-          jq -e '. as $a | (index("--tmpfs") + 1) as $t | any(range($t; length); $a[.:. + 3] == ["--dev-bind-try",
-            "/home/alice/.local/share/claude-desktop/tmp-scratchpad", {type: "concat", a: "/tmp/claude-", b: {type: "uid"}}])' \
-            <"$args" >/dev/null || { echo "bwrap args lack the scratchpad bind after the /tmp tmpfs" >&2; exit 1; }
 
           mounts=$(grep -- '-claude-desktop-mounts\.json$' "$paths")
+          attached() {
+            jq -e --arg k "$1" --arg s "$2" --arg d "$3" --argjson o "''${4:-false}" \
+              '[.mounts[] | select(.dest == $d)] == [{kind: $k, source: $s, dest: $d, optional: $o}]' "$mounts" >/dev/null ||
+              { echo "the mount list lacks $*: $(jq -c --arg d "$3" '.mounts[] | select(.dest == $d)' "$mounts")" >&2; exit 1; }
+            ! has "$3" || { echo "bwrap args mount $3" >&2; exit 1; }
+          }
+          attached rw /home/alice/.local/share/claude-desktop/home /home/alice
+          attached rw /srv/project /srv/project
+          attached ro /srv/docs /srv/docs
+          attached ro /srv/hidden /srv/hidden
+          attached rw /srv/claude /home/alice/.claude
+          for d in /dev/kvm /dev/nvidiactl /dev/nvidia0 /dev/nvidia-modeset; do
+            attached rw "$d" "$d" true
+          done
+          # subid-broker fills in the uid.
+          jq -e '[.mounts[] | select(.dest == "/tmp/claude-{uid}")] == [{kind: "rw",
+            source: "/home/alice/.local/share/claude-desktop/tmp-scratchpad", dest: "/tmp/claude-{uid}"}]' "$mounts" >/dev/null ||
+            { echo "the mount list lacks the scratchpad" >&2; exit 1; }
+          ! grep -qF -- /tmp/claude- "$args" || { echo "bwrap args mount the scratchpad" >&2; exit 1; }
           dir=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test") | "\(.key) \(.value.kind) \(.value.source)"' "$mounts")
           file=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test/hello") | "\(.key) \(.value.kind) \(.value.source)"' "$mounts")
           [[ $dir == *" ro /nix/store/"*-other ]] || { echo "the mount list lacks the directory: $dir" >&2; exit 1; }
@@ -3368,6 +3371,8 @@ in
           fhs=$(grep -P -- '-claude-desktop-[^/]+-bwrap$' "$paths")
           ! grep -qP -- '--remount-ro /\s*\\?$|/etc/agent-sandbox-test' "$fhs" ||
             { echo "the FHS env's bwrap mounts the files or remounts /" >&2; exit 1; }
+          grep -qxP -- '\s*--chdir /home/alice' "$fhs" && ! grep -qF -- '--chdir "$(pwd)"' "$fhs" ||
+            { echo "the FHS env's bwrap doesn't start the app in its home" >&2; exit 1; }
           host=$(grep -rlF -- '--mode=subid' $(grep -- '-bwrap$' "$paths"))
           grep -qF -- "--mounts=$mounts" $host ||
             { echo "nixpak's bwrap doesn't hand subid-broker the mount list" >&2; exit 1; }

@@ -236,7 +236,7 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 	if out, err := root.CombinedOutput(); err != nil {
 		return fmt.Errorf("Root the sandbox closure: %w: %s", err, out)
 	}
-	// nixpak only passes bwrap the --*-bind-try variants, which skip a missing source
+	// The attach fails on these too, but only at the hold, after the app unit has started
 	for _, src := range cfg.RequiredBinds {
 		if _, err := os.Stat(src); err != nil {
 			return fmt.Errorf("Bind source %s is missing", src)

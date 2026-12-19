@@ -128,8 +128,9 @@ filter=topic=agent-sandbox component=filesystem environment.container=agent-sand
 a private tmpfs, gone on restart, except Claude Code's temp dir
 `/tmp/claude-<uid>`. That one, with the session scratchpads in it, is bound
 from `tmp-scratchpad/` in the state dir and survives. `/` is read-only:
-nothing new goes at the top level. `/etc`, `/run` and `/var` take writes
-and lose them on restart, as `/tmp` does.
+nothing new goes at the top level, nor in a top-level directory that only
+holds binds, such as `/home`. `/etc`, `/run` and `/var` take writes and
+lose them on restart, as `/tmp` does.
 -- home-rewrites/pragmas --
 filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
 -- home-rewrites/annotations --
@@ -147,6 +148,16 @@ filter=topic=agent-sandbox component=filesystem environment.container=agent-sand
 -- binds-live/instructions --
 `/proc/self/mountinfo` shows the live set of binds. The rest of the host
 (other repos, `~/.ssh`, the user's dotfiles) doesn't exist in here.
+-- binds-links/pragmas --
+filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
+-- binds-links/annotations --
+@heading=## What you can see
+-- binds-links/instructions --
+No link is ever followed to mount something for you. A link in the middle
+of the path of a bind source or mount point fails the next launch of the
+sandbox: keep the folders on those paths folders. A link at the end of such
+a path shows up in here as that link, resolved where you read it, so it
+dangles when what it names isn't in here.
 -- permissions-broker/pragmas --
 filter=topic=agent-sandbox component=permissions environment.container=agent-sandbox
 -- permissions-broker/annotations --
