@@ -23,7 +23,7 @@ Usage:
   launcher store-sync --config=<file>
   launcher theme --config=<file> [<scheme>]
   launcher bwrap --mode=<mode> --bwrap=<exe> --newuidmap=<exe> --newgidmap=<exe> [--subid-broker=<exe>]
-                 [--permissions-broker=<exe>] [--net=<json>] [--hooks=<json>] [--units=<json>]
+                 [--permissions-broker=<exe>] [--hold=<exe>] [--net=<json>] [--hooks=<json>] [--units=<json>]
                  [--] [<arg>...]
   launcher bwrap-helper <spec>
 
@@ -60,6 +60,8 @@ Options:
   --subid-broker=<exe>        subid-broker, for mode subid
   --permissions-broker=<exe>  The permissions broker, which shares
                               /run/permissions in mode parent
+  --hold=<exe>         subid-broker's sandbox-hold, for mode parent: bwrap's
+                       child waits after its last mount until it answers
   --net=<json>         The network setup, for mode subid (helper.go, netSetup)
   --hooks=<json>       The start hooks, for mode subid (helper.go,
                        sandboxHooks)
@@ -180,6 +182,7 @@ func runTool(opts docopt.Opts) error {
 	o.newgidmap, _ = opts.String("--newgidmap")
 	o.subidBroker, _ = opts.String("--subid-broker")
 	o.permissionsBroker, _ = opts.String("--permissions-broker")
+	o.hold, _ = opts.String("--hold")
 	if n, _ := opts.String("--net"); n != "" {
 		o.net = &netSetup{}
 		if err := json.Unmarshal([]byte(n), o.net); err != nil {

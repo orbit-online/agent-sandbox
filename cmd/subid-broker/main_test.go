@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -13,14 +14,19 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/orbit-online/agent-sandbox/internal/proc"
 )
 
-// Re-executed as the processes authorize inspects. wait: blocks until stdin closes. nest: also starts a wait child
+// Re-executed as the processes authorize and authorizeHold inspect. wait: blocks until stdin closes. nest: also starts a wait child
 // in a user namespace of its own and prints its pid
 func TestMain(m *testing.M) {
 	switch os.Getenv("SUBID_BROKER_TEST") {
 	case "wait":
 		io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	case "bwrap", "m1", "m2":
+		tree(os.Getenv("SUBID_BROKER_TEST"))
 		os.Exit(0)
 	case "nest":
 		child, _, err := start()
@@ -182,4 +188,122 @@ func TestServeEndsWithPid(t *testing.T) {
 	if _, err := os.Stat(sock); err == nil {
 		t.Error("Socket left behind")
 	}
+}
+
+// A sandbox's processes, as the hold sees them (README.md, Namespaces): bwrap on the host; its child m1 in U1, init of
+// a pid namespace of its own; m2 in U2 below it, with a mount namespace of its own, as the FHS env's bwrap child; u2
+// in U2 beside it in M1's mount namespace (m1's own, with its /proc); m3 in a user and mount namespace of m2's own, as the app's unshare -Urm.
+// Each prints its name and waits for stdin to close. With HOLD_SOCKET, m1 asks the broker there for m2's hold twice,
+// and once for its own, and prints the answers
+func tree(role string) {
+	spawn := func(name string, flags uintptr) int {
+		mode := name
+		if name == "u2" || name == "m3" {
+			mode = "wait"
+		}
+		cmd := exec.Command("/proc/self/exe")
+		cmd.Env = append(os.Environ(), "SUBID_BROKER_TEST="+mode, "SUBID_BROKER_NAME="+name)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		cmd.SysProcAttr = ownUserns()
+		cmd.SysProcAttr.Cloneflags |= flags
+		if err := cmd.Start(); err != nil {
+			os.Stderr.WriteString("Start " + name + ": " + err.Error() + "\n")
+			os.Exit(1)
+		}
+		os.Stdout.WriteString(name + "\n")
+		return cmd.Process.Pid
+	}
+	switch role {
+	case "bwrap":
+		spawn("m1", syscall.CLONE_NEWPID|syscall.CLONE_NEWNS)
+	case "m1":
+		// A /proc of its pid namespace, where Go writes its children's maps, as bwrap's --proc
+		err := unix.Mount("", "/", "", unix.MS_PRIVATE|unix.MS_REC, "")
+		if err == nil {
+			err = unix.Mount("proc", "/proc", "proc", 0, "")
+		}
+		if err != nil {
+			os.Stderr.WriteString("Mount m1's /proc: " + err.Error() + "\n")
+			os.Exit(1)
+		}
+		m2 := spawn("m2", syscall.CLONE_NEWNS)
+		spawn("u2", 0)
+		if os.Getenv("HOLD_SOCKET") != "" {
+			holdRequests(m2)
+		}
+	case "m2":
+		spawn("m3", syscall.CLONE_NEWNS)
+	}
+	io.Copy(io.Discard, os.Stdin)
+}
+
+// m1's requests, by pids of its own pid namespace, as the launcher's helper asks
+func holdRequests(m2 int) {
+	os.Setenv("SUBID_BROKER_SOCKET", os.Getenv("HOLD_SOCKET"))
+	for i := 0; i < 500; i++ {
+		if _, err := os.Stat(os.Getenv("HOLD_SOCKET")); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	for i, pid := range []int{m2, m2, os.Getpid()} {
+		answer := "ok"
+		if err := request("hold\n", pid); err != nil {
+			answer = err.Error()
+		}
+		os.Stdout.WriteString("answer" + strconv.Itoa(i) + " " + answer + "\n")
+	}
+}
+
+type sandboxTree struct {
+	cmd  *exec.Cmd
+	in   io.WriteCloser
+	pids map[string]int
+	out  *bufio.Reader
+}
+
+// newTree starts a sandbox's processes (tree), and with socket m1's requests to the broker there. Their pids on the
+// host come from the process tree, by the name each has in its environment
+func newTree(t *testing.T, socket string) *sandboxTree {
+	t.Helper()
+	cmd := exec.Command("/proc/self/exe")
+	cmd.Env = append(os.Environ(), "SUBID_BROKER_TEST=bwrap", "HOLD_SOCKET="+socket)
+	cmd.Stderr = os.Stderr
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	tr := &sandboxTree{cmd: cmd, in: in, pids: map[string]int{"bwrap": cmd.Process.Pid}, out: bufio.NewReader(out)}
+	t.Cleanup(func() { in.Close(); cmd.Wait() })
+	for range 4 {
+		if _, err := tr.out.ReadString('\n'); err != nil {
+			t.Fatalf("Read the tree's names: %v", err)
+		}
+	}
+	var walk func(pid int)
+	walk = func(pid int) {
+		children, _ := proc.Children(pid)
+		for _, f := range children {
+			child, _ := strconv.Atoi(f)
+			env, _ := os.ReadFile(fmt.Sprintf("/proc/%d/environ", child))
+			for _, v := range strings.Split(string(env), "\x00") {
+				if name, ok := strings.CutPrefix(v, "SUBID_BROKER_NAME="); ok {
+					tr.pids[name] = child
+				}
+			}
+			walk(child)
+		}
+	}
+	walk(cmd.Process.Pid)
+	if len(tr.pids) != 5 {
+		t.Fatalf("The tree's pids: %v", tr.pids)
+	}
+	return tr
 }

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/docopt/docopt-go"
 	"golang.org/x/sys/unix"
@@ -36,6 +37,11 @@ does, or right away if it's gone already.
 Called as newuidmap or newgidmap, it takes shadow's arguments
 (<pid> <inner> <outer> <count>...) and sends the request to
 $SUBID_BROKER_SOCKET, by default /run/subid-broker.sock.
+
+Called as sandbox-hold <pid>, it asks for the process <pid>, the FHS env's
+bwrap child held on its block fd, to be let go. The broker answers that once
+per launch, and only for a process whose mount namespace is owned by a user
+namespace whose parent is the sandbox's, the one of bwrap's child.
 `
 
 const defaultSocket = "/run/subid-broker.sock"
@@ -50,6 +56,8 @@ func main() {
 		os.Exit(client("uid", os.Args[1:]))
 	case "newgidmap":
 		os.Exit(client("gid", os.Args[1:]))
+	case "sandbox-hold":
+		os.Exit(holdClient(os.Args[1:]))
 	}
 	// The broker's helper, run through nsenter in the target's parent user namespace
 	if len(os.Args) == 3 && os.Args[1] == "write-map" {
@@ -100,39 +108,45 @@ func parseMap(args []string) (int, string, error) {
 }
 
 func client(kind string, args []string) int {
-	fail := func(err error) int {
+	pid, idMap, err := parseMap(args)
+	if err == nil {
+		err = request(kind+"\n"+idMap, pid)
+	}
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "new%smap: %s\n", kind, err)
 		return 1
 	}
-	pid, idMap, err := parseMap(args)
-	if err != nil {
-		return fail(err)
-	}
+	return 0
+}
+
+// request sends body with a pidfd of pid to the broker and waits for its answer
+func request(body string, pid int) error {
 	pidfd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
-		return fail(fmt.Errorf("Open pidfd for %d: %w", pid, err))
+		return fmt.Errorf("Open pidfd for %d: %w", pid, err)
 	}
+	defer unix.Close(pidfd)
 	socket := os.Getenv("SUBID_BROKER_SOCKET")
 	if socket == "" {
 		socket = defaultSocket
 	}
 	conn, err := net.DialUnix("unixpacket", nil, &net.UnixAddr{Name: socket, Net: "unixpacket"})
 	if err != nil {
-		return fail(fmt.Errorf("Connect to the broker: %w", err))
+		return fmt.Errorf("Connect to the broker: %w", err)
 	}
 	defer conn.Close()
-	if _, _, err := conn.WriteMsgUnix([]byte(kind+"\n"+idMap), unix.UnixRights(pidfd), nil); err != nil {
-		return fail(fmt.Errorf("Send request: %w", err))
+	if _, _, err := conn.WriteMsgUnix([]byte(body), unix.UnixRights(pidfd), nil); err != nil {
+		return fmt.Errorf("Send request: %w", err)
 	}
 	reply := make([]byte, 4096)
 	n, err := conn.Read(reply)
 	if err != nil {
-		return fail(fmt.Errorf("Read reply: %w", err))
+		return fmt.Errorf("Read reply: %w", err)
 	}
 	if r := string(reply[:n]); r != "ok" {
-		return fail(fmt.Errorf("%s", r))
+		return errors.New(r)
 	}
-	return 0
+	return nil
 }
 
 func serve(socket string, pid int) error {
@@ -157,6 +171,7 @@ func serve(socket string, pid int) error {
 		waitExit(pidfd)
 		l.Close()
 	}()
+	srv := &server{bwrap: pid, bwrapPidfd: pidfd}
 	for {
 		conn, err := l.AcceptUnix()
 		if err != nil {
@@ -168,7 +183,7 @@ func serve(socket string, pid int) error {
 		go func() {
 			defer conn.Close()
 			reply := "ok"
-			if err := handle(conn); err != nil {
+			if err := srv.handle(conn); err != nil {
 				slog.Warn("Refused", "err", err)
 				reply = err.Error()
 			}
@@ -187,7 +202,13 @@ func waitExit(pidfd int) {
 	}
 }
 
-func handle(conn *net.UnixConn) error {
+// What a request is answered with besides itself: bwrap's process, and whether the hold was asked for already
+type server struct {
+	bwrap, bwrapPidfd int
+	held              atomic.Bool
+}
+
+func (srv *server) handle(conn *net.UnixConn) error {
 	buf := make([]byte, 16384)
 	oob := make([]byte, unix.CmsgSpace(4))
 	n, oobn, _, _, err := conn.ReadMsgUnix(buf, oob)
@@ -207,6 +228,9 @@ func handle(conn *net.UnixConn) error {
 	targetPidfd := fds[0]
 	defer unix.Close(targetPidfd)
 	kind, idMap, _ := strings.Cut(string(buf[:n]), "\n")
+	if kind == "hold" {
+		return srv.hold(conn, targetPidfd)
+	}
 	if kind != "uid" && kind != "gid" {
 		return fmt.Errorf("Unknown map kind %q", kind)
 	}
@@ -215,23 +239,13 @@ func handle(conn *net.UnixConn) error {
 		return err
 	}
 
-	raw, err := conn.SyscallConn()
+	uid, peerPidfd, err := peer(conn)
 	if err != nil {
-		return fmt.Errorf("Get client socket: %w", err)
-	}
-	var cred *unix.Ucred
-	peerPidfd := -1
-	var credErr error
-	if err := raw.Control(func(fd uintptr) {
-		if cred, credErr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED); credErr == nil {
-			peerPidfd, credErr = unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_PEERPIDFD)
-		}
-	}); err != nil || credErr != nil {
-		return fmt.Errorf("Get client credentials: %w", errors.Join(err, credErr))
+		return err
 	}
 	defer unix.Close(peerPidfd)
 
-	parent, dir, pid, err := authorize(peerPidfd, int(cred.Uid), targetPidfd)
+	parent, dir, pid, err := authorize(peerPidfd, uid, targetPidfd)
 	if err != nil {
 		return err
 	}
@@ -308,7 +322,9 @@ func writeMap(kind string) error {
 	return nil
 }
 
-func openUserns(pidfd, uid int) (int, int, error) {
+func openUserns(pidfd, uid int) (int, int, error) { return openNs(pidfd, uid, "user") }
+
+func openNs(pidfd, uid int, kind string) (int, int, error) {
 	pid, err := proc.PidOf(pidfd)
 	if err != nil {
 		return -1, 0, err
@@ -320,9 +336,9 @@ func openUserns(pidfd, uid int) (int, int, error) {
 	if int(st.Uid) != uid {
 		return -1, 0, fmt.Errorf("Process %d belongs to uid %d, not %d", pid, st.Uid, uid)
 	}
-	fd, err := unix.Open("/proc/"+strconv.Itoa(pid)+"/ns/user", unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	fd, err := unix.Open("/proc/"+strconv.Itoa(pid)+"/ns/"+kind, unix.O_RDONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return -1, 0, fmt.Errorf("Open user namespace of %d: %w", pid, err)
+		return -1, 0, fmt.Errorf("Open %s namespace of %d: %w", kind, pid, err)
 	}
 	// The pidfd outlives a recycled pid, so a successful signal 0 means the checks above were about this process
 	if err := unix.PidfdSendSignal(pidfd, 0, nil, 0); err != nil {

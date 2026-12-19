@@ -54,7 +54,7 @@ var sites = map[string]site{
 	"cmd/launcher/dns.go:dns.syncRoutes":                     {class: passes},
 	"cmd/permissions-broker/internal/mounts/helpers.go:inM1": {class: hostMounts},
 	"cmd/permissions-broker/internal/mounts/tree.go:Attach":  {class: hostMounts},
-	"cmd/subid-broker/main.go:handle":                        {class: hostMounts},
+	"cmd/subid-broker/main.go:server.handle":                 {class: hostMounts},
 }
 
 // The functions that call setns, each with its callers. Each joins M1 after its exec on the host mounts and must reach

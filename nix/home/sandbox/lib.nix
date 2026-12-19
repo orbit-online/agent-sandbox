@@ -158,6 +158,7 @@ rec {
     "--newuidmap=${lib.getExe' packages.subid-broker "newuidmap"}"
     "--newgidmap=${lib.getExe' packages.subid-broker "newgidmap"}"
     "--permissions-broker=${lib.getExe packages.permissions-broker}"
+    "--hold=${lib.getExe' packages.subid-broker "sandbox-hold"}"
   ];
 
   # Written by the activation of the host, so bound from its /etc

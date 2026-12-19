@@ -21,13 +21,14 @@ import (
 const (
 	bwrapInfoFd  = 20
 	bwrapBlockFd = 21
+	bwrapHoldFd  = 24
 )
 
 type bwrapOpts struct {
-	mode, bwrap, newuidmap, newgidmap, subidBroker, permissionsBroker string
-	net                                                               *netSetup
-	hooks                                                             *sandboxHooks
-	units                                                             *hostUnits
+	mode, bwrap, newuidmap, newgidmap, subidBroker, permissionsBroker, hold string
+	net                                                                     *netSetup
+	hooks                                                                   *sandboxHooks
+	units                                                                   *hostUnits
 }
 
 type helperSpec struct {
@@ -38,6 +39,7 @@ type helperSpec struct {
 	CgRoot    string        `json:"cgRoot,omitempty"` // The cgroup of the app's unit
 	Ctl       []string      `json:"ctl,omitempty"`    // The controllers for sandbox/
 	Forward   bool          `json:"forward"`          // Pass the info on to nixpak's launcher
+	Hold      string        `json:"hold,omitempty"`   // sandbox-hold
 	Net       *netSetup     `json:"net,omitempty"`
 	Hooks     *sandboxHooks `json:"hooks,omitempty"`
 	Units     *hostUnits    `json:"units,omitempty"`
@@ -117,6 +119,7 @@ func runBwrap(o bwrapOpts, args []string) error {
 			return err
 		}
 		pass = args
+		spec.Hold = o.hold
 		// Before this bwrap copies the mount namespace, so folder grants mounted later reach the app
 		if fi, err := os.Stat("/run/permissions"); err == nil && fi.IsDir() {
 			if err := exec.Command(o.permissionsBroker, "share").Run(); err != nil {
@@ -146,12 +149,15 @@ func execBwrap(bwrap string, spec helperSpec, forward *os.File, args []string) e
 	if err != nil {
 		return err
 	}
+	var holdR, holdW *os.File
+	if spec.Hold != "" {
+		if holdR, holdW, err = os.Pipe(); err != nil {
+			return err
+		}
+	}
 	helper := exec.Command(self, "bwrap-helper", string(js))
 	helper.Stdout, helper.Stderr = os.Stdout, os.Stderr
-	helper.ExtraFiles = []*os.File{infoR, blockW}
-	if forward != nil {
-		helper.ExtraFiles = append(helper.ExtraFiles, forward)
-	}
+	helper.ExtraFiles = []*os.File{infoR, blockW, forward, holdW}
 	if err := helper.Start(); err != nil {
 		return fmt.Errorf("Start the helper: %w", err)
 	}
@@ -159,6 +165,10 @@ func execBwrap(bwrap string, spec helperSpec, forward *os.File, args []string) e
 	blockW.Close()
 	if forward != nil {
 		forward.Close()
+	}
+	// Only the helper holds it: bwrap takes EOF as a go too
+	if holdW != nil {
+		holdW.Close()
 	}
 	// bwrap roots the cgroup namespace of its child where bwrap is when it clones it
 	if spec.CgRoot != "" {
@@ -174,8 +184,15 @@ func execBwrap(bwrap string, spec helperSpec, forward *os.File, args []string) e
 	}
 	// systemd-cat would hold whatever fds this process passes bwrap
 	endHostLog()
-	argv := append([]string{bwrap, "--unshare-user", "--info-fd", strconv.Itoa(bwrapInfoFd), "--userns-block-fd",
-		strconv.Itoa(bwrapBlockFd)}, args...)
+	argv := []string{bwrap, "--unshare-user", "--info-fd", strconv.Itoa(bwrapInfoFd), "--userns-block-fd",
+		strconv.Itoa(bwrapBlockFd)}
+	if holdR != nil {
+		if err := unix.Dup2(int(holdR.Fd()), bwrapHoldFd); err != nil {
+			return err
+		}
+		argv = append(argv, "--block-fd", strconv.Itoa(bwrapHoldFd))
+	}
+	argv = append(argv, args...)
 	return syscall.Exec(bwrap, argv, os.Environ())
 }
 

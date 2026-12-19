@@ -27,6 +27,7 @@ buildGoModule {
     wrapProgram $out/bin/subid-broker --prefix PATH : ${lib.makeBinPath [ util-linux ]}
     ln -s subid-broker $out/bin/newuidmap
     ln -s subid-broker $out/bin/newgidmap
+    ln -s subid-broker $out/bin/sandbox-hold
   '';
   meta = {
     description = "Write uid and gid maps for user namespaces inside a sandbox";

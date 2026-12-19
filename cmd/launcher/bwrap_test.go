@@ -53,16 +53,16 @@ func recorder(t *testing.T, dir, name, status string) string {
 	return p
 }
 
-func launch(t *testing.T, dir, newuidmap string) error {
+func launch(t *testing.T, dir, bwrap, newuidmap, options string) error {
 	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(self)
-	cmd.Env = append(os.Environ(), "LAUNCHER_TEST_MAIN=bwrap --mode=parent --bwrap="+fakeBwrap(t, dir)+
+	cmd.Env = append(os.Environ(), "LAUNCHER_TEST_MAIN=bwrap --mode=parent --bwrap="+bwrap+
 		" --newuidmap="+newuidmap+" --newgidmap="+recorder(t, dir, "newgidmap", "0")+
-		" --permissions-broker="+recorder(t, dir, "broker", "0")+" -- --die-with-parent -- app")
+		" --permissions-broker="+recorder(t, dir, "broker", "0")+options+" -- --die-with-parent -- app")
 	cmd.Stderr = os.Stderr
 	done := make(chan error, 1)
 	if err := cmd.Start(); err != nil {
@@ -81,7 +81,7 @@ func launch(t *testing.T, dir, newuidmap string) error {
 
 func TestBwrapParent(t *testing.T) {
 	dir := t.TempDir()
-	if err := launch(t, dir, recorder(t, dir, "newuidmap", "0")); err != nil {
+	if err := launch(t, dir, fakeBwrap(t, dir), recorder(t, dir, "newuidmap", "0"), ""); err != nil {
 		t.Fatal(err)
 	}
 	read := func(name string) string {
@@ -106,7 +106,7 @@ func TestBwrapParent(t *testing.T) {
 
 func TestBwrapMapFails(t *testing.T) {
 	dir := t.TempDir()
-	err := launch(t, dir, recorder(t, dir, "newuidmap", "1"))
+	err := launch(t, dir, fakeBwrap(t, dir), recorder(t, dir, "newuidmap", "1"), "")
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != -1 {
 		t.Errorf("bwrap ended with %v, not killed", err)

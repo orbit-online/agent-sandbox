@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,7 +72,7 @@ func runHelper(specJSON string) error {
 		return err
 	}
 	// Holding nixpak's info fd, what the helper runs would keep nixpak's launcher waiting for the end of the info
-	for fd := 3; fd <= 5; fd++ {
+	for fd := 3; fd <= 6; fd++ {
 		unix.CloseOnExec(fd)
 	}
 	if spec.Units != nil {
@@ -86,15 +87,19 @@ func runHelper(specJSON string) error {
 		return fmt.Errorf("No child pid from bwrap: %q", data)
 	}
 	pid, _ := strconv.Atoi(string(m[1]))
-	if err := helperSteps(spec, data, pid, bwrapPid, block); err != nil {
-		syscall.Kill(pid, syscall.SIGKILL)
+	pidfd, pidfdErr := unix.PidfdOpen(pid, 0)
+	if err := helperSteps(spec, data, pid, pidfd, bwrapPid, block); err != nil {
+		// Before this process ends and closes the hold's write end, on which the child would go on
+		if pidfdErr != nil || unix.PidfdSendSignal(pidfd, unix.SIGKILL, nil, 0) != nil {
+			syscall.Kill(pid, syscall.SIGKILL)
+		}
 		syscall.Kill(bwrapPid, syscall.SIGKILL)
 		return err
 	}
 	return nil
 }
 
-func helperSteps(spec helperSpec, info []byte, pid, bwrapPid int, block *os.File) error {
+func helperSteps(spec helperSpec, info []byte, pid, pidfd, bwrapPid int, block *os.File) error {
 	if spec.CgRoot != "" {
 		for path, p := range map[string]int{"/supervisor/cgroup.procs": bwrapPid, "/sandbox/app/cgroup.procs": pid} {
 			if err := os.WriteFile(spec.CgRoot+path, []byte(strconv.Itoa(p)), 0); err != nil {
@@ -120,6 +125,11 @@ func helperSteps(spec helperSpec, info []byte, pid, bwrapPid int, block *os.File
 	}
 	if _, err := block.Write([]byte("\n")); err != nil {
 		return err
+	}
+	if spec.Hold != "" {
+		if err := holdChild(spec.Hold, pid, pidfd, os.NewFile(6, "hold"), holdSetup, holdAnswer); err != nil {
+			return err
+		}
 	}
 	// On the host alone: the bwrap of the FHS env runs this helper too
 	if spec.Units != nil {
@@ -150,6 +160,57 @@ func helperSteps(spec helperSpec, info []byte, pid, bwrapPid int, block *os.File
 		forward.Close()
 	}
 	return nil
+}
+
+// How long bwrap's child may take to get to its hold, and subid-broker to answer for it
+const (
+	holdSetup  = 10 * time.Second
+	holdAnswer = 60 * time.Second
+)
+
+// holdChild lets bwrap's child pid go on, by writing to hold, once it waits there after its last mount and the tool
+// (sandbox-hold) answered for it. Anything else kills the child through pidfd before this returns: the hold's write
+// end closing, with this process, lets the child go on as a write does (models/launch-attach.als, L12,
+// KillBeforeRelease)
+func holdChild(tool string, pid, pidfd int, hold *os.File, setup, answer time.Duration) error {
+	err := waitHeld(pid, setup)
+	if err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), answer)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, tool, strconv.Itoa(pid))
+		cmd.Stdout, cmd.Stderr = hostOut, hostOut
+		if err = cmd.Run(); err != nil {
+			err = fmt.Errorf("%s: %w", tool, err)
+		}
+	}
+	if err != nil {
+		if kerr := unix.PidfdSendSignal(pidfd, unix.SIGKILL, nil, 0); kerr != nil && !errors.Is(kerr, unix.ESRCH) {
+			return errors.Join(err, fmt.Errorf("Kill bwrap's child: %w", kerr))
+		}
+		return err
+	}
+	_, err = hold.Write([]byte("\n"))
+	return err
+}
+
+// waitHeld returns once pid holds no CAP_SYS_ADMIN any more: bwrap's child drops the capabilities of its setup right
+// before it reads its block fd, after its last mount and pivot_root (bubblewrap.c, 0.13.1), and keeps only those
+// --cap-add asks for. Not /proc/<pid>/syscall, which Yama keeps from a process that isn't the child's ancestor
+func waitHeld(pid int, timeout time.Duration) error {
+	for end := time.Now().Add(timeout); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		data, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+		if err != nil {
+			return errors.New("bwrap's child exited before its hold")
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			if v, ok := strings.CutPrefix(line, "CapEff:"); ok {
+				if caps, err := strconv.ParseUint(strings.TrimSpace(v), 16, 64); err == nil && caps&(1<<unix.CAP_SYS_ADMIN) == 0 {
+					return nil
+				}
+			}
+		}
+	}
+	return fmt.Errorf("bwrap's child didn't get to its hold within %s", timeout)
 }
 
 func (n *netSetup) run(pid int) error {
