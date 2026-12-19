@@ -11,7 +11,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Each client's share and the whole bound bytes and file descriptors; what's given back can be taken again
 func TestBudget(t *testing.T) {
 	b := &Budget{MaxBytes: 100, MaxFDs: 10, ClientBytes: 60, ClientFDs: 6}
 	a1, a2 := b.Account(), b.Account()
@@ -40,7 +39,6 @@ func TestBudget(t *testing.T) {
 	}
 }
 
-// A signal carrying n bytes
 func big(n int) *dbus.Message {
 	return &dbus.Message{Type: dbus.TypeSignal, Headers: map[dbus.HeaderField]dbus.Variant{
 		dbus.FieldPath: dbus.MakeVariant(dbus.ObjectPath("/a")), dbus.FieldInterface: dbus.MakeVariant("a.b"),
@@ -48,7 +46,6 @@ func big(n int) *dbus.Message {
 	}, Body: []any{strings.Repeat("x", n)}}
 }
 
-// A reader on one end of a socket pair, and the other end
 func readerPair(t *testing.T) (*Reader, int) {
 	t.Helper()
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
@@ -67,7 +64,6 @@ func readerPair(t *testing.T) (*Reader, int) {
 	return r, fds[0]
 }
 
-// A message read counts on top of the reader's buffer, until it's released
 func TestReaderAccounting(t *testing.T) {
 	for _, tc := range []struct {
 		share int64
@@ -91,7 +87,6 @@ func TestReaderAccounting(t *testing.T) {
 	}
 }
 
-// What a sender queues counts until it's written
 func TestSenderAccounting(t *testing.T) {
 	b := &Budget{MaxBytes: 1 << 30, MaxFDs: 100, ClientBytes: 100 << 10, ClientFDs: 10}
 	acct := b.Account()

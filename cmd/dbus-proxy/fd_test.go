@@ -7,7 +7,6 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// File descriptors pass both ways: one the client sends, one in the service's reply
 func TestFDPassing(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)

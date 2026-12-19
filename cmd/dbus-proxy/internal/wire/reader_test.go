@@ -10,7 +10,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// A Hello to the bus
 func hello() *dbus.Message {
 	return &dbus.Message{Type: dbus.TypeMethodCall, Headers: map[dbus.HeaderField]dbus.Variant{
 		dbus.FieldDestination: dbus.MakeVariant("org.freedesktop.DBus"),
@@ -28,7 +27,6 @@ func stdinFDs(n int) []int {
 	return fds
 }
 
-// A message without a serial is refused as it's read
 func TestSerialZero(t *testing.T) {
 	r, w := readerPair(t)
 	msg, _ := Encode(hello(), 0)
@@ -38,7 +36,6 @@ func TestSerialZero(t *testing.T) {
 	}
 }
 
-// A message may claim at most MaxMessageFDs, even when that many arrived (in two sendmsgs)
 func TestMaxMessageFDs(t *testing.T) {
 	r, w := readerPair(t)
 	msg, err := Encode(withUnixFDs(hello(), MaxMessageFDs+1), 1)
@@ -53,7 +50,6 @@ func TestMaxMessageFDs(t *testing.T) {
 	}
 }
 
-// File descriptors that no message claims stop at MaxPendingFDs
 func TestMaxPendingFDs(t *testing.T) {
 	r, w := readerPair(t)
 	for i := 0; i*MaxMessageFDs <= MaxPendingFDs; i++ {
@@ -70,7 +66,6 @@ func withUnixFDs(m *dbus.Message, n uint32) *dbus.Message {
 	return m
 }
 
-// A message claiming more file descriptors than arrived is refused; one that claims those that came gets them
 func TestFDClaim(t *testing.T) {
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
 	if err != nil {
@@ -114,7 +109,6 @@ func TestFDClaim(t *testing.T) {
 	}
 }
 
-// Bodies stay bytes unless the proxy looks into them
 func TestBodyNotDecoded(t *testing.T) {
 	r, w := readerPair(t)
 	msg, _ := Encode(big(10), 1)

@@ -7,13 +7,12 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Order is a byte order to write in: binary.LittleEndian or binary.BigEndian
 type Order interface {
 	binary.ByteOrder
 	binary.AppendByteOrder
 }
 
-// A writer of marshalled values, its offsets those of a body (8-aligned at 0)
+// Offsets are those of a body, which starts 8-aligned.
 type writer struct {
 	b     []byte
 	order Order
@@ -51,7 +50,6 @@ func alignOf(c byte) int {
 	return 4
 }
 
-// The first single complete type of a valid signature
 func firstType(s string) string {
 	switch s[0] {
 	case 'a':
@@ -73,13 +71,11 @@ func firstType(s string) string {
 	return s[:1]
 }
 
-// A string for a body: short text, UTF-8 beyond ASCII among it
 func text(t *rapid.T) string {
 	return rapid.SampledFrom([]string{"", "x", "token", "héllo", "日本", strings.Repeat("z", 300)}).Draw(t, "text")
 }
 
-// value writes one value of single complete type typ; variants nest at most depth more, and arrays below the third
-// level hold at most one element, so a deep signature's body stays small
+// Arrays below the third level hold at most one element, so the body of a deep signature stays small.
 func (w *writer) value(t *rapid.T, typ string, depth int) { w.valueIn(t, typ, depth, 0) }
 
 func (w *writer) valueIn(t *rapid.T, typ string, depth, arrays int) {
@@ -136,7 +132,7 @@ func (w *writer) valueIn(t *rapid.T, typ string, depth, arrays int) {
 	}
 }
 
-// Body: the values of a valid signature without 'h', marshalled in order
+// For a valid signature without 'h'.
 func Body(order Order, sig string) *rapid.Generator[[]byte] {
 	if sig == "" {
 		return rapid.Just([]byte(nil))
@@ -152,8 +148,6 @@ func Body(order Order, sig string) *rapid.Generator[[]byte] {
 	})
 }
 
-// BodyMiss: a body that contradicts its signature: cut short, with bytes after the values, a boolean of 2, a string
-// without its nul or of invalid UTF-8, nonzero padding, or arbitrary bytes
 func BodyMiss(order Order, sig string, body []byte) *rapid.Generator[[]byte] {
 	return rapid.Custom(func(t *rapid.T) []byte {
 		out := append([]byte(nil), body...)

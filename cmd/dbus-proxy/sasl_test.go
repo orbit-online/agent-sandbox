@@ -13,7 +13,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// libdbus's client (dbus-send) through the proxy
 func TestLibdbusClient(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
@@ -27,7 +26,7 @@ func TestLibdbusClient(t *testing.T) {
 
 func hexUID(uid int) string { return hex.EncodeToString([]byte(strconv.Itoa(uid))) }
 
-// sd-bus's way: EXTERNAL without an initial response, everything up to the first message in one write
+// As sd-bus does it: EXTERNAL without an initial response, everything up to the first message in one write.
 func TestPipelinedSASL(t *testing.T) {
 	bus := startBus(t)
 	conn := dialRaw(t, startProxy(t, bus))
@@ -52,7 +51,6 @@ func TestPipelinedSASL(t *testing.T) {
 	}
 }
 
-// After authenticating, a message longer than the limit ends the connection before the proxy reads it
 func TestMessageBounds(t *testing.T) {
 	bus := startBus(t)
 	addr := startProxy(t, bus)

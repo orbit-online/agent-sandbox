@@ -9,9 +9,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The reader's header checks against the specification's model (internal/spec) and the proxy's documented rules on
-// top: for generated messages, valid and broken at the header or the bytes, the message is read exactly when the
-// model takes it, with the fields the model reads, and refused otherwise. Bodies pass as they came either way
 func TestParseAgainstSpec(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		m := gen.Message(gen.GrammarNames(), rapid.Uint32()).Draw(t, "msg")

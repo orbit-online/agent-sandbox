@@ -7,7 +7,6 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// NameOwnerChanged reaches the client for names it may see, and for their owner's unique name when it leaves
 func TestNameOwnerChanged(t *testing.T) {
 	bus := startBus(t)
 	c := connect(t, startProxy(t, bus, policy("org.test.Seen", "see")))

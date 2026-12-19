@@ -11,12 +11,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The state machine's reference model (machine_test.go): what each client may see and send under the rules,
-// models/proxy.als's state. Unique names are the parties' roles (svc0, c1), well-known names have dots. The rule
-// matching itself is internal/rules', which its tests check against internal/spec's model of the config; the model
-// owns everything that changes over time: the names each client's proxy learned, pending calls both ways, the bus's
-// owners and match rules.
-
 const (
 	lazyName  = "org.test.Lazy"
 	sigIface  = "org.test.Sig"
@@ -24,21 +18,17 @@ const (
 	pingMatch = "type='signal',interface='org.test.Sig',member='Ping'"
 )
 
-// The proxy's configs in the machine's world, from internal/gen: the world's names, paths, interfaces and members
 var configNames = gen.ConfigNames{Name: rapid.SampledFrom(allNames), Path: rapid.SampledFrom(configPaths),
 	Iface: rapid.SampledFrom(configIfaces), Member: rapid.SampledFrom([]string{"Echo", "Other", "Ping", "Iface"})}
 
-// The paths and interfaces of the configs, which generated version calls ask about too
 var configPaths, configIfaces = []string{"/org/test", "/org", "/"}, []string{svcIface, sigIface, "org.test"}
 
-// Names services take, names clients ask for, and every name a call may go to
 var (
 	svcNames    = []string{"org.test.Talk", "org.test.Call", "org.test.See", "org.test.Hidden", lazyName}
 	clientNames = []string{"org.test.Own", "org.test.Talk", "org.test.Hidden"}
 	allNames    = append(append([]string{}, svcNames...), "org.test.Own")
 )
 
-// What one client's proxy knows of a unique name: its own policy and the names it was seen owning (names.go)
 type refID struct {
 	policy rules.Policy
 	owned  []string
@@ -55,22 +45,20 @@ type peerKey struct {
 	serial uint32
 }
 
-// A call let through awaiting its reply: the callee's role ("bus" for the bus) and the call's token
 type refCall struct {
-	to, tok string
+	to, tok string // to is a role, or "bus"
 }
 
 type refClient struct {
 	role            string
 	helloed, closed bool
 	table           map[string]*refID
-	pending         map[uint32]refCall // its calls let through awaiting a reply, by serial
-	peer            map[peerKey]bool   // calls to it awaiting its reply
-	sent            []uint32           // serials it used
-	matches         map[string]int     // its own match rules
+	pending         map[uint32]refCall
+	peer            map[peerKey]bool
+	sent            []uint32
+	matches         map[string]int
 }
 
-// A call to a service awaiting the service's reply
 type refIncoming struct {
 	from   string
 	serial uint32
@@ -79,25 +67,26 @@ type refIncoming struct {
 
 type refSvc struct {
 	role string
-	in   []refIncoming      // calls to it, unanswered
-	out  map[uint32]refCall // its calls to clients, by serial
+	in   []refIncoming
+	out  map[uint32]refCall
 }
 
+// The model reuses the rule matching of internal/rules, which its tests check against internal/spec, and models what
+// changes over time. Unique names are the roles of the parties (svc0, c1); well-known names have dots.
 type model struct {
 	rules   *rules.Rules
 	static  *rules.Set
-	owners  map[string]string // well-known name -> role
+	owners  map[string]string // Well-known name to role
 	clients map[string]*refClient
 	svcs    map[string]*refSvc
-	lazy    []peerKey // StartServiceByName calls waiting for org.test.Lazy's owner: the caller and serial
+	lazy    []peerKey // StartServiceByName calls waiting for an owner of org.test.Lazy
 	// The calls between connections the bus awaits a reply to: it refuses another with the same caller, serial and
 	// callee, and forgets one when the callee answers or either leaves
 	busPending map[busKey]bool
-	// What each party should receive in this step, as rec() writes it
+	// What each party should receive in this step
 	want map[string][]string
 }
 
-// The model of a proxy with the config cfg
 func newModel(cfg []byte) *model {
 	rs, err := rules.Decode(cfg)
 	if err != nil {
@@ -138,7 +127,6 @@ func (c *refClient) addOwned(role, name string) {
 	}
 }
 
-// The policy and filters of a name for client c, as its proxy's lookup has them
 func (m *model) lookup(c *refClient, name string) (rules.Policy, []*rules.Filter) {
 	var p rules.Policy
 	var fs []*rules.Filter
@@ -165,19 +153,16 @@ func (m *model) lookup(c *refClient, name string) (rules.Policy, []*rules.Filter
 	return p, fs
 }
 
-// Whether the proxy's match rules cover a NameOwnerChanged of name: the rules' names
 func (m *model) watches(name string) bool {
 	return slices.Contains(m.rules.Names(), name)
 }
 
-// lookupNames is what the proxy does when it starts watching names (lookupNames): the owner of each
 func (m *model) lookupNames(c *refClient, names []string) {
 	for _, n := range names {
 		c.addOwned(m.owners[n], n)
 	}
 }
 
-// The clients connected and registered, in role order
 func (m *model) registered() []*refClient {
 	var out []*refClient
 	for _, r := range mapsKeys(m.clients) {
@@ -188,7 +173,6 @@ func (m *model) registered() []*refClient {
 	return out
 }
 
-// The keys of a map, sorted
 func mapsKeys[V any](mp map[string]V) []string {
 	out := make([]string, 0, len(mp))
 	for k := range mp {
@@ -208,7 +192,6 @@ func (m *model) rec(role string, format string, args ...any) {
 	m.want[role] = append(m.want[role], fmt.Sprintf(format, args...))
 }
 
-// The names the bus lists: its own, the well-known names owned and every registered connection's unique name
 func (m *model) busNames() []string {
 	out := []string{busName, "obs"}
 	// The test binary the bus started for org.test.Lazy never connects

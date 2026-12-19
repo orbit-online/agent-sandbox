@@ -8,7 +8,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// A connection's state alone, for what a real bus won't let a test arrange, with a config
+// For what a real bus won't let a test arrange.
 func testJudge(t *testing.T, config string) *Judge {
 	t.Helper()
 	rs, err := rules.Decode([]byte(config))
@@ -19,7 +19,6 @@ func testJudge(t *testing.T, config string) *Judge {
 	return New(r, false)
 }
 
-// A message as the proxy would read it
 func fakeMessage(t *testing.T, typ dbus.Type, serial uint32, headers map[dbus.HeaderField]any, body ...any) *wire.Message {
 	t.Helper()
 	h := map[dbus.HeaderField]dbus.Variant{}
@@ -40,8 +39,6 @@ func fakeMessage(t *testing.T, typ dbus.Type, serial uint32, headers map[dbus.He
 	return m
 }
 
-// A reply to a call to the bus is taken only from the bus: a peer's, with the serial of the client's pending
-// GetNameOwner, is dropped and the call stays pending
 func TestBusReplyOnlyFromBus(t *testing.T) {
 	j := testJudge(t, `{}`)
 	j.awaitBus[7] = expect{kind: expectHello, fromBus: true}
@@ -62,7 +59,6 @@ func TestBusReplyOnlyFromBus(t *testing.T) {
 	}
 }
 
-// A unique name the client may see is forgotten once it leaves the bus
 func TestForgetLeftName(t *testing.T) {
 	j := testJudge(t, `{"org.test.Seen": {"policy": "see"}}`)
 	if err := j.names.addOwned(":1.5", "org.test.Seen"); err != nil {
@@ -79,7 +75,6 @@ func TestForgetLeftName(t *testing.T) {
 	}
 }
 
-// The client's reply goes only to the caller that's waiting for it
 func TestReplyToCaller(t *testing.T) {
 	j := testJudge(t, `{}`)
 	j.awaitPeer[peerCall{":1.7", 4}] = struct{}{}
@@ -104,8 +99,6 @@ func TestReplyToCaller(t *testing.T) {
 	}
 }
 
-// A version the rules give is answered in the owner's place, Chromium's FileChooser probe the case: the call goes to
-// the bus as a Ping and the bus's reply becomes the version. Another property, interface or path follows the rules
 func TestVersionAnswered(t *testing.T) {
 	const portal, path = "org.freedesktop.portal.Desktop", dbus.ObjectPath("/org/freedesktop/portal/desktop")
 	j := testJudge(t, `{"`+portal+`": {"call": ["org.freedesktop.DBus.Properties.Get@`+string(path)+`"],

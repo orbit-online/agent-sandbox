@@ -8,8 +8,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// What the generators mean to be valid is, by the specification's model, and what they mean to break mostly is: a
-// body for a valid signature matches it, a valid signature is valid, a valid name parses
 func TestGeneratorsAgainstSpec(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		sig := ValidSignature().Draw(t, "sig")
@@ -31,8 +29,6 @@ func TestGeneratorsAgainstSpec(t *testing.T) {
 	})
 }
 
-// A config without misses from valid names is valid by the specification's model, and the near misses are mostly
-// refused
 func TestConfigAgainstSpec(t *testing.T) {
 	valid := ConfigNames{Name: WellKnownName().Filter(spec.WellKnownName), Path: ObjectPath().Filter(spec.Path),
 		Iface: InterfaceName().Filter(spec.Interface), Member: MemberName().Filter(spec.Member)}

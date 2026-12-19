@@ -13,8 +13,7 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Properties.Get calls near a version the config gives get the specification's verdict, and an answer carries the
-// version. The judge machine's configs give versions too rarely to rely on it for these
+// The configs of TestJudgeMachine give versions too rarely to rely on it for these.
 func TestVersionAgainstSpec(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		var entries []string

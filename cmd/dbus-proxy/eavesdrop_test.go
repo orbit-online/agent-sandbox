@@ -4,7 +4,6 @@ import (
 	"testing"
 )
 
-// BecomeMonitor and eavesdropping match rules are refused; the bus itself allows them
 func TestEavesdropRefused(t *testing.T) {
 	bus := startBus(t)
 	const rule = "type='method_call',eavesdrop=true"

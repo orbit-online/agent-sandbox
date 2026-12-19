@@ -6,8 +6,7 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Field is one header field to write: its code, the variant's signature, and its value as that signature lays it out
-// (Str for s, o and g, U32 for u, Raw for anything else)
+// Str holds an s, o or g value, U32 a u value, Raw any other.
 type Field struct {
 	Code byte
 	Sig  string
@@ -16,7 +15,7 @@ type Field struct {
 	Raw  []byte
 }
 
-// Msg is a message to write as it stands, whatever the specification says of it
+// Written as it stands, whatever the specification says of it.
 type Msg struct {
 	Big    bool // Big-endian
 	Type   byte
@@ -26,7 +25,6 @@ type Msg struct {
 	Body   []byte
 }
 
-// Order is the byte order the message is written in
 func (m *Msg) Order() Order {
 	if m.Big {
 		return binary.BigEndian
@@ -34,7 +32,6 @@ func (m *Msg) Order() Order {
 	return binary.LittleEndian
 }
 
-// Encode lays the message out on the wire: the fixed header, the fields each 8-aligned, padding, the body
 func (m *Msg) Encode() []byte {
 	order := m.Order()
 	end := byte('l')
@@ -65,10 +62,8 @@ func (m *Msg) Encode() []byte {
 	return append(w.b, m.Body...)
 }
 
-// The known fields' types
 var fieldSig = map[byte]string{1: "o", 2: "s", 3: "s", 4: "s", 5: "u", 6: "s", 7: "s", 8: "g", 9: "u"}
 
-// Str is the field's string value, "" when it's missing
 func (m *Msg) Str(code byte) string {
 	for _, f := range m.Fields {
 		if f.Code == code {
@@ -78,7 +73,6 @@ func (m *Msg) Str(code byte) string {
 	return ""
 }
 
-// Set replaces or adds a field
 func (m *Msg) Set(f Field) {
 	for i := range m.Fields {
 		if m.Fields[i].Code == f.Code {
@@ -89,13 +83,9 @@ func (m *Msg) Set(f Field) {
 	m.Fields = append(m.Fields, f)
 }
 
-// StrField and U32Field are a known field of its own type
 func StrField(code byte, v string) Field { return Field{Code: code, Sig: fieldSig[code], Str: v} }
 func U32Field(code byte, v uint32) Field { return Field{Code: code, Sig: "u", U32: v} }
 
-// Perturb breaks a message's header the way a near miss does, now and then: a required field dropped, a field twice,
-// a known field of another type (laid out alike or not), an unknown field code, an unknown type or flag, version or
-// byte order. Returns whether it changed anything
 func Perturb(t *rapid.T, m *Msg) bool {
 	if rapid.IntRange(0, 4).Draw(t, "perturb") > 0 || len(m.Fields) == 0 {
 		return false
@@ -108,7 +98,7 @@ func Perturb(t *rapid.T, m *Msg) bool {
 	case 1:
 		m.Fields = append(m.Fields, f)
 	case 2:
-		// Another type: strings and object paths are laid out alike, so only the type tells them apart
+		// Strings and object paths are laid out alike, so only the type tells them apart
 		other := map[string]string{"s": "o", "o": "s", "g": "s", "u": "s"}[f.Sig]
 		g := Field{Code: f.Code, Sig: other, Str: f.Str}
 		if other == "s" && f.Sig == "u" {
@@ -128,7 +118,6 @@ func Perturb(t *rapid.T, m *Msg) bool {
 	return true
 }
 
-// Args sets the body to the given arguments, strings, uint32s and string arrays, with their signature
 func (m *Msg) Args(args ...any) {
 	w := &writer{order: m.Order()}
 	sig := ""

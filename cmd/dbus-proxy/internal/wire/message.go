@@ -1,6 +1,5 @@
-// Package wire reads and writes the proxy's D-Bus messages: each read bounded, its header fields parsed and checked,
-// its body decoded only where the proxy looks into it; the write queue of each side; and the budget of bytes and file
-// descriptors the clients share
+// Package wire reads, checks and writes the D-Bus messages of the proxy, within a budget of bytes and file
+// descriptors.
 package wire
 
 import (
@@ -13,21 +12,18 @@ import (
 )
 
 const (
-	// The longest message either side may send. The sandbox's traffic is small: portal calls, notifications and the
-	// tray, whose largest payloads are icons (a 512x512 ARGB pixmap is 1 MiB). 4 MiB leaves room for a 1024x1024
-	// one, an eighth of dbus-daemon's own default of 32 MiB, and keeps what a client can make the proxy hold small
+	// The largest messages of the sandbox are tray icons: a 512x512 ARGB pixmap is 1 MiB. 4 MiB fits a 1024x1024
+	// one and is an eighth of the 32 MiB default of dbus-daemon.
 	MaxMessageSize = 4 << 20
-	// The most file descriptors one sendmsg carries (the kernel's SCM_MAX_FD), so the most a message can pass on
+	// SCM_MAX_FD of the kernel: one sendmsg carries no more.
 	MaxMessageFDs = 253
-	// File descriptors received ahead of the message that claims them
+	// Received ahead of the message that claims them.
 	MaxPendingFDs = 4 * MaxMessageFDs
-	// The longest SASL line (dbus-daemon's and xdg-dbus-proxy's limit)
+	// The limit of dbus-daemon and xdg-dbus-proxy.
 	MaxAuthLine = 16 << 10
 )
 
-// One D-Bus message as read: the parsed header, the byte order, its bytes as they came (the body is raw's tail) and
-// the file descriptors it carries, which the holder closes or passes on. The body is decoded only where the proxy
-// looks into it (DecodeBody)
+// The holder of a Message closes its file descriptors or passes them on.
 type Message struct {
 	*dbus.Message
 	serial  uint32
@@ -39,26 +35,23 @@ type Message struct {
 	acct    *Account
 }
 
-// Serial shadows godbus's, which a message parsed here doesn't set
+// Serial shadows the one of godbus, which a message parsed here doesn't set.
 func (m *Message) Serial() uint32 { return m.serial }
 
-// FDs are the file descriptors the message carries
 func (m *Message) FDs() []int { return m.fds }
 
-// TakeFDs hands the file descriptors over to the caller
 func (m *Message) TakeFDs() []int {
 	fds := m.fds
 	m.fds = nil
 	return fds
 }
 
-// CloseFDs closes the file descriptors the message still holds
 func (m *Message) CloseFDs() {
 	m.acct.closeFDs(m.fds)
 	m.fds = nil
 }
 
-// Release gives back what the message's bytes took from the budget, once it's handled
+// Release gives the bytes of the message back to the budget.
 func (m *Message) Release() {
 	if m.raw != nil {
 		m.acct.give(len(m.raw), 0)
@@ -66,7 +59,6 @@ func (m *Message) Release() {
 	}
 }
 
-// Header is a string or object path header field, "" when it's missing
 func (m *Message) Header(f dbus.HeaderField) string {
 	v, ok := m.Headers[f]
 	if !ok {
@@ -90,9 +82,8 @@ func (m *Message) ReplySerial() (uint32, bool) {
 	return s, ok
 }
 
-// DecodeBody decodes the body into Body, for a body no larger than limit, so a client can't make the proxy spend more
-// on decoding than what it looks for takes, and only one that holds valid values of its signature (canonical).
-// Whether Body holds it
+// The limit keeps what a client can make the proxy decode down to what the proxy inspects. A body that isn't
+// canonical stays undecoded.
 func (m *Message) DecodeBody(limit int) bool {
 	if m.decoded {
 		return m.Body != nil
@@ -113,7 +104,7 @@ func (m *Message) DecodeBody(limit int) bool {
 	return m.Body != nil
 }
 
-// godbus's decoder, which recovers its own panics; this guards against any it doesn't
+// The decoder of godbus recovers its own panics; this catches any it misses.
 func decode(raw []byte) (msg *dbus.Message, err error) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -123,19 +114,16 @@ func decode(raw []byte) (msg *dbus.Message, err error) {
 	return dbus.DecodeMessageWithFDs(bytes.NewReader(raw), nil)
 }
 
-// Encode encodes the message as forwarded: the header fields parsed and checked here, re-encoded by godbus in the
-// original byte order, then the body as it came, so the bus routes by exactly the fields the proxy checked
+// The header is encoded again from the fields the proxy checked, so the bus routes by exactly those.
 func (m *Message) Encode() ([]byte, error) {
 	hdr := &dbus.Message{Type: m.Type, Flags: m.Flags, Headers: m.Headers}
 	return encodeWith(hdr, m.order, m.serial, m.body)
 }
 
-// Encode encodes a message of the proxy's own, little-endian, with the given serial
 func Encode(m *dbus.Message, serial uint32) ([]byte, error) {
 	return encodeWith(m, binary.LittleEndian, serial, nil)
 }
 
-// Encodes msg with the given serial; a non-nil body replaces msg's (empty) one
 func encodeWith(msg *dbus.Message, order binary.ByteOrder, serial uint32, body []byte) ([]byte, error) {
 	var buf bytes.Buffer
 	if _, err := msg.EncodeToWithFDs(&buf, order); err != nil {

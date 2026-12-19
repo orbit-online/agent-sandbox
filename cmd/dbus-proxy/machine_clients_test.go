@@ -10,12 +10,8 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The state machine's client actions, the attacker's moves in models/proxy.als: connect, Hello, disconnect, calls to
-// names allowed and hidden with fresh, reused and forged serials, and replies to the calls it got, asked or not
-
 const machineClients = 3
 
-// pick draws one of roles, or skips the action when there are none
 func pick(t *rapid.T, roles []string, label string) string {
 	if len(roles) == 0 {
 		t.Skip("no " + label)
@@ -23,7 +19,6 @@ func pick(t *rapid.T, roles []string, label string) string {
 	return rapid.SampledFrom(roles).Draw(t, label)
 }
 
-// The clients connected (helloed or not), and those registered on the bus
 func (mc *machine) open() []string {
 	var out []string
 	for _, r := range mapsKeys(mc.m.clients) {
@@ -42,7 +37,6 @@ func (mc *machine) registered() []string {
 	return out
 }
 
-// Connect: a client connects through the proxy and authenticates
 func (mc *machine) Connect(t *rapid.T) {
 	if len(mc.open()) >= machineClients {
 		t.Skip("enough clients")
@@ -58,8 +52,6 @@ func (mc *machine) connect() string {
 	return role
 }
 
-// Hello: a client registers; a second Hello is refused. The proxy watches the rules' names and looks up their owners
-// (initialNameOps)
 func (mc *machine) Hello(t *rapid.T) {
 	var fresh []string
 	for _, r := range mc.open() {
@@ -93,7 +85,6 @@ func (mc *machine) hello(t *rapid.T, role string) {
 	m.rec(role, "S NameAcquired bus -> %s [%s]", role, role)
 }
 
-// Disconnect: a client hangs up
 func (mc *machine) Disconnect(t *rapid.T) {
 	role := pick(t, mc.open(), "client")
 	mc.clients[role].conn.Close()
@@ -105,8 +96,6 @@ func (mc *machine) fresh(p *party) uint32 {
 	return p.serial
 }
 
-// drawSerial: mostly fresh, sometimes one the client used (a pending one when there is), sometimes in the proxy's
-// range
 func (mc *machine) drawSerial(t *rapid.T, c *refClient, p *party) uint32 {
 	switch rapid.SampledFrom([]string{"fresh", "fresh", "fresh", "fresh", "fresh", "fresh", "fresh", "fresh", "reused", "reused", "reused", "forged"}).Draw(t, "serial") {
 	case "reused":
@@ -129,7 +118,6 @@ func (mc *machine) drawSerial(t *rapid.T, c *refClient, p *party) uint32 {
 	return mc.fresh(p)
 }
 
-// destinations: every name a call may go to, the services' and clients' unique names included
 func (mc *machine) destinations() []string {
 	out := append(append([]string{}, allNames...), "svc0", "svc1")
 	for _, r := range mapsKeys(mc.clients) {
@@ -140,7 +128,6 @@ func (mc *machine) destinations() []string {
 	return out
 }
 
-// The bus name of a destination: a role's unique name, or the name itself
 func (mc *machine) busNameOf(name string) string {
 	if p := mc.party(name); p != nil && p.unique != "" {
 		return p.unique
@@ -158,8 +145,6 @@ func echoCall(dest, member, tok string) *dbus.Message {
 	}, Body: []any{tok}}
 }
 
-// Call: a registered client calls a method of a name, a service's or another client's, with a drawn serial; or
-// carrying the serial of a call it got as a reply serial
 func (mc *machine) Call(t *rapid.T) {
 	role := pick(t, mc.registered(), "client")
 	c, p := mc.m.clients[role], mc.clients[role]
@@ -210,7 +195,6 @@ func (mc *machine) Call(t *rapid.T) {
 	m.callTo(target, role, serial, member, tok, dest)
 }
 
-// busCalls records a call the bus routes from caller to callee, false when one with that serial awaits callee's reply
 func (m *model) busCalls(caller string, serial uint32, callee string) bool {
 	k := busKey{caller, serial, callee}
 	if m.busPending[k] {
@@ -220,7 +204,6 @@ func (m *model) busCalls(caller string, serial uint32, callee string) bool {
 	return true
 }
 
-// callTo delivers a call let through to its target, a service or a client
 func (m *model) callTo(target, from string, serial uint32, member, tok, dest string) {
 	if svc := m.svcs[target]; svc != nil {
 		svc.in = append(svc.in, refIncoming{from, serial, tok})
@@ -232,9 +215,8 @@ func (m *model) callTo(target, from string, serial uint32, member, tok, dest str
 	}
 }
 
-// guard is what comes before any rule for a call (fromClient, judgeClient): a serial in the proxy's range ends the
-// connection. It returns how the proxy refuses this call: with an error, or by ending the connection when the serial
-// awaits a reply already (the refusal is a Ping on that serial)
+// A refusal goes to the bus as a Ping on the serial of the call, so on a serial that awaits a reply already it ends
+// the connection instead.
 func (m *model) guard(c *refClient, serial uint32, tok string) (func(string), bool) {
 	c.sent = append(c.sent, serial)
 	if serial > judge.MaxClientSerial {
@@ -248,7 +230,6 @@ func (m *model) guard(c *refClient, serial uint32, tok string) (func(string), bo
 	}, true
 }
 
-// letThrough: a call with a serial still awaiting its reply ends the connection (expectFromBus)
 func (m *model) letThrough(c *refClient, serial uint32) bool {
 	if _, ok := c.pending[serial]; ok {
 		m.leave(c.role)
@@ -274,8 +255,6 @@ func sortedKeys(mp map[peerKey]bool) []peerKey {
 	return out
 }
 
-// Reply: a registered client answers a call it got, or one it didn't (another caller's serial), with a return or an
-// error. Only a reply to a call it got, sent to its caller, passes (judgeClient)
 func (mc *machine) Reply(t *rapid.T) {
 	role := pick(t, mc.registered(), "client")
 	c, p := mc.m.clients[role], mc.clients[role]
@@ -314,8 +293,7 @@ func replyMsg(dest string, rs uint32, isErr bool, tok string) *dbus.Message {
 
 const errTest = "org.test.Error.Nope"
 
-// answer: from's reply to caller's serial reaches the caller: a service gets any, a client's proxy only one to a
-// call it let through. A reply to a caller gone from the bus comes back to a service as an error to its message sent
+// A reply to a caller gone from the bus comes back to a service as an error.
 func (m *model) answer(caller, from string, serial uint32, isErr bool, tok string, sent uint32) {
 	delete(m.busPending, busKey{caller, serial, from})
 	if m.owner(caller) == "" {

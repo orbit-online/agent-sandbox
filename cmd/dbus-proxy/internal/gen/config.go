@@ -8,12 +8,10 @@ import (
 	"pgregory.net/rapid"
 )
 
-// ConfigNames are where a config's names and its rules' parts come from
 type ConfigNames struct {
 	Name, Path, Iface, Member *rapid.Generator[string]
 }
 
-// One name's entry: its members' keys and JSON values, in order
 type cfgEntry struct {
 	name   string
 	fields [][2]string
@@ -32,7 +30,6 @@ func quoteList(l []string) string {
 	return "[" + strings.Join(q, ",") + "]"
 }
 
-// A rule: any method, an interface's, or one method, on any path, one, or a subtree; never empty
 func cfgRule(t *rapid.T, n ConfigNames) string {
 	var method, path string
 	switch rapid.IntRange(0, 4).Draw(t, "method") {
@@ -59,7 +56,6 @@ func cfgRule(t *rapid.T, n ConfigNames) string {
 	return method + path
 }
 
-// Versions: up to k IFACE@PATH, each once, with a uint32
 func cfgVersions(t *rapid.T, n ConfigNames, k int) string {
 	var members []string
 	seen := map[string]bool{}
@@ -73,7 +69,6 @@ func cfgVersions(t *rapid.T, n ConfigNames, k int) string {
 	return "{" + strings.Join(members, ",") + "}"
 }
 
-// An entry: a policy, call and broadcast rules, or both, its fields in any order
 func cfgEntryOf(t *rapid.T, n ConfigNames, name string) cfgEntry {
 	e := cfgEntry{name: name}
 	if p := rapid.SampledFrom([]string{"", "see", "talk", "own"}).Draw(t, "policy"); p != "" {
@@ -102,7 +97,6 @@ func cfgEntryOf(t *rapid.T, n ConfigNames, name string) cfgEntry {
 	return e
 }
 
-// Renders entries as a JSON object, with whitespace between the tokens now and then
 func render(t *rapid.T, entries []cfgEntry) string {
 	ws := func() string { return rapid.SampledFrom([]string{"", "", " ", "\n  "}).Draw(t, "ws") }
 	var b strings.Builder
@@ -124,11 +118,7 @@ func render(t *rapid.T, entries []cfgEntry) string {
 	return b.String()
 }
 
-// Config: the proxy's static rules as JSON. Without misses, valid when the names drawn are: up to five names, each
-// once. With them, a near miss one time in three: a field unknown or of another case, a policy that isn't, a name
-// that isn't (a wildcard, a unique name, the bus driver's), a name or field twice, an entry giving nothing, a rule
-// or version that isn't, a null, not an object, data after it, a cap reached and passed (names, rules, versions,
-// bytes), or cut short
+// Without misses, the config is valid when the names drawn are. With them, one in three is a near miss.
 func Config(n ConfigNames, misses bool) *rapid.Generator[[]byte] {
 	return rapid.Custom(func(t *rapid.T) []byte {
 		var entries []cfgEntry
@@ -153,7 +143,7 @@ func cfgMiss(t *rapid.T, n ConfigNames, entries []cfgEntry) string {
 		}
 		return &entries[rapid.IntRange(0, len(entries)-1).Draw(t, "entry")]
 	}
-	// Sets a field of some entry, in place if it has one: a field twice is a miss of its own
+	// In place when the entry has the field: a field twice is a miss of its own
 	set := func(key, val string) {
 		e := some()
 		for i, f := range e.fields {
@@ -197,7 +187,6 @@ func cfgMiss(t *rapid.T, n ConfigNames, entries []cfgEntry) string {
 	case 9:
 		return render(t, entries) + rapid.SampledFrom([]string{"{}", "x", ",", "null", "}"}).Draw(t, "after")
 	case 10:
-		// 64 names may be, 65 may not
 		entries = nil
 		for i := range rapid.SampledFrom([]int{64, 65}).Draw(t, "count") {
 			entries = append(entries, cfgEntry{name: fmt.Sprintf("org.test.N%d", i), fields: [][2]string{{"policy", `"see"`}}})
@@ -209,14 +198,13 @@ func cfgMiss(t *rapid.T, n ConfigNames, entries []cfgEntry) string {
 		}
 		set(rapid.SampledFrom([]string{"call", "broadcast"}).Draw(t, "kind"), quoteList(rules))
 	case 12:
-		// About the 64 KiB cap
 		s := render(t, entries)
 		return s + strings.Repeat(" ", max(0, rapid.SampledFrom([]int{64<<10 - 1, 64 << 10, 64<<10 + 1}).Draw(t, "size")-len(s)))
 	case 13:
 		s := render(t, entries)
 		return s[:rapid.IntRange(0, len(s)-1).Draw(t, "cut")]
 	case 14:
-		// A field null beside one that gives the entry something, so the null alone is what's wrong
+		// Beside a field that gives the entry something, so the null alone is what's wrong
 		e := some()
 		field := rapid.SampledFrom([]string{"policy", "call", "broadcast", "versions"}).Draw(t, "null field")
 		other := [2]string{"policy", quote("see")}
@@ -225,7 +213,6 @@ func cfgMiss(t *rapid.T, n ConfigNames, entries []cfgEntry) string {
 		}
 		e.fields = rapid.Permutation([][2]string{other, {field, "null"}}).Draw(t, "null order")
 	case 15:
-		// A version that isn't, beside one that is: its key, its value, the object, a key twice
 		good := quote(n.Iface.Draw(t, "iface")+"@"+n.Path.Draw(t, "path")) + ":1"
 		bad := rapid.SampledFrom([]string{`"org.test.I":1`, `"org.test.I@/a/*":1`, `"@/a":1`, `"org.test.I@":1`,
 			`"I@/a":1`, `"org.test.I@/a@/b":1`, `"org.test.I@a":1`, `"org.test.I.*@/a":1`, `"org.test.I@/a":-1`,
@@ -235,7 +222,6 @@ func cfgMiss(t *rapid.T, n ConfigNames, entries []cfgEntry) string {
 		val := "{" + strings.Join(rapid.Permutation([]string{good, bad}).Draw(t, "versions order"), ",") + "}"
 		set("versions", rapid.SampledFrom([]string{val, "[]", `"x"`, "1", `["org.test.I@/a"]`}).Draw(t, "versions"))
 	case 16:
-		// 64 versions may be, 65 may not
 		members := make([]string, rapid.SampledFrom([]int{64, 65}).Draw(t, "count"))
 		for i := range members {
 			members[i] = fmt.Sprintf(`"org.test.I%d@/":%d`, i, i)

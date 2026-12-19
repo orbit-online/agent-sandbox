@@ -8,7 +8,6 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// A reply to a call that was let through reaches the client, an error reply too
 func TestReply(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
@@ -22,7 +21,6 @@ func TestReply(t *testing.T) {
 	wantErr(t, "error reply", err, "org.freedesktop.DBus.Error.UnknownMethod")
 }
 
-// Collects what a connection receives
 func eavesdrop(t *testing.T, conn *dbus.Conn) func(time.Duration) []*dbus.Message {
 	ch := make(chan *dbus.Message, 64)
 	detachOnCleanup(t, conn, ch)
@@ -57,7 +55,6 @@ func countType(ms []*dbus.Message, typ dbus.Type, member string) int {
 	return n
 }
 
-// A reply nobody asked for is refused both ways. The test's bus allows them, as a control shows
 func TestUnaskedReply(t *testing.T) {
 	bus := startBus(t)
 	target := connect(t, bus)
@@ -81,8 +78,7 @@ func TestUnaskedReply(t *testing.T) {
 	}
 }
 
-// A call carrying the reply serial of a pending call to the client isn't taken for its reply: xdg-dbus-proxy passes
-// it unchecked
+// CVE-2026-94422
 func TestReplySerialOnCall(t *testing.T) {
 	bus := startBus(t)
 	svc := connect(t, bus)
@@ -92,7 +88,6 @@ func TestReplySerialOnCall(t *testing.T) {
 	svcGot := eavesdrop(t, svc)
 	c := connect(t, startProxy(t, bus))
 	clientGot := eavesdrop(t, c)
-	// A peer calls the client, which never answers
 	peer := connect(t, bus)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

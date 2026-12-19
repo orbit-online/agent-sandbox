@@ -9,7 +9,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// The error a refused call becomes, "" when it isn't refused
 func refusal(t *testing.T, j *Judge, m *wire.Message) string {
 	t.Helper()
 	a, err := j.FromClient(m)
@@ -22,7 +21,6 @@ func refusal(t *testing.T, j *Judge, m *wire.Message) string {
 	return j.awaitBus[m.Serial()].rewrite.Headers[dbus.FieldErrorName].Value().(string)
 }
 
-// A message as the proxy would read it, with the given serial
 func fakeEncoded(t *testing.T, msg *dbus.Message, serial uint32) *wire.Message {
 	t.Helper()
 	data, err := wire.Encode(msg, serial)
@@ -47,9 +45,8 @@ func driverCall(t *testing.T, serial uint32, iface, member string, args ...any) 
 	return fakeEncoded(t, m, serial)
 }
 
-// The bus driver's methods the proxy has no case for are refused (verdict's default): UpdateActivationEnvironment
-// sets the environment, LD_PRELOAD included, of every service the bus activates later, and the rest of the driver's
-// interface may grow. Whatever the rules: a client with talk on everything it names
+// UpdateActivationEnvironment sets the environment, LD_PRELOAD included, of every service the bus activates later,
+// and the interface of the bus driver may grow.
 func TestBusDriverDefaultDeny(t *testing.T) {
 	rs, err := rules.Decode([]byte(`{"org.test.A": {"policy": "own"}}`))
 	if err != nil {
@@ -66,9 +63,7 @@ func TestBusDriverDefaultDeny(t *testing.T) {
 	}
 }
 
-// Monitoring is refused before any rule is looked at (readsOthersTraffic): the Monitoring interface whatever the
-// member, BecomeMonitor on the bus's interface or without one. The verdict's default refuses these calls too, so this
-// guard is pinned on its own here
+// The default of verdict refuses these too; this pins the guard that comes before any rule.
 func TestMonitoringGuard(t *testing.T) {
 	for i, c := range []struct{ iface, member string }{
 		{"org.freedesktop.DBus.Monitoring", "BecomeMonitor"}, {"org.freedesktop.DBus.Monitoring", "Other"},
@@ -87,7 +82,6 @@ func TestMonitoringGuard(t *testing.T) {
 	}
 }
 
-// The bus's Introspectable interface passes, whatever the member
 func TestBusIntrospectable(t *testing.T) {
 	j := testJudge(t, `{}`)
 	if got := refusal(t, j, driverCall(t, 10, "org.freedesktop.DBus.Introspectable", "Introspect")); got != "" {
@@ -95,9 +89,7 @@ func TestBusIntrospectable(t *testing.T) {
 	}
 }
 
-// A bus call's body is decoded only up to maxInspectBody: an AddMatch whose body is a large string array costs no
-// decoding (decoded, its half a million strings would cost as many allocations), and one whose rule is a string past
-// the cap is refused unread, though the rule itself asks for nothing
+// Decoded, the string array would cost half a million allocations.
 func TestInspectCap(t *testing.T) {
 	j := testJudge(t, `{}`)
 	big := make([]string, (wire.MaxMessageSize-1024)/8)
@@ -108,7 +100,7 @@ func TestInspectCap(t *testing.T) {
 	if got := refusal(t, j, m); got != ErrAccessDenied {
 		t.Errorf("AddMatch of a string array: %q", got)
 	}
-	// The cap is 4 KiB, as docs/permissions.md has it: a rule of 4 KiB with its length and nul is past it
+	// With its length and nul, a rule of 4 KiB is past the cap
 	rule := "type='signal',arg0='" + strings.Repeat("x", 4<<10) + "'"
 	if got := refusal(t, j, driverCall(t, 11, busIface, "AddMatch", rule)); got != ErrAccessDenied {
 		t.Errorf("AddMatch past the cap: %q", got)

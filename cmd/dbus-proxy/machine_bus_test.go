@@ -7,13 +7,8 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/rules"
 )
 
-// The reference model's bus side: what the bus does when names change hands or a connection leaves, and what each
-// client's proxy lets through of what the bus sends it (frombus.go)
-
 const errNoReply = "org.freedesktop.DBus.Error.NoReply"
 
-// fromPeer judges a call or signal from sender to client t, as judgeBus does: a broadcast passes by the sender's
-// rules, and what passes makes the sender visible to t; a call then awaits t's reply. Reports whether it reaches t
 func (m *model) fromPeer(t *refClient, sender string, broadcast, call bool, serial uint32, path, iface, member string) bool {
 	if t == nil || t.closed || !t.helloed {
 		return false
@@ -31,8 +26,6 @@ func (m *model) fromPeer(t *refClient, sender string, broadcast, call bool, seri
 	return true
 }
 
-// replyTo judges a reply from sender to client t's serial rs: only to a call let through, and to a call to the bus
-// only from the bus. Returns the call it answers
 func (m *model) replyTo(t *refClient, sender string, rs uint32) (refCall, bool) {
 	if t == nil || t.closed || !t.helloed {
 		return refCall{}, false
@@ -45,8 +38,6 @@ func (m *model) replyTo(t *refClient, sender string, rs uint32) (refCall, bool) 
 	return call, true
 }
 
-// nameOwnerChanged is the bus's signal, which reaches each client whose proxy watches the name, and passes there
-// for names it may see; their new owners take on the name's rules (passNameOwnerChanged)
 func (m *model) nameOwnerChanged(name, old, new string) {
 	for _, c := range m.registered() {
 		if !m.watches(name) {
@@ -60,7 +51,6 @@ func (m *model) nameOwnerChanged(name, old, new string) {
 	}
 }
 
-// acquired: role took name. The bus tells it and the watchers, and answers the starts waiting for the name
 func (m *model) acquired(name, role string) {
 	m.owners[name] = role
 	m.rec(role, "S NameAcquired bus -> %s [%s]", role, name)
@@ -76,7 +66,7 @@ func (m *model) acquired(name, role string) {
 	m.lazy = nil
 }
 
-// released: role let go of name, or left the bus (lost false: nothing tells it)
+// lost is false when role left the bus, and nothing tells it.
 func (m *model) released(name, role string, lost bool) {
 	delete(m.owners, name)
 	if lost {
@@ -85,7 +75,6 @@ func (m *model) released(name, role string, lost bool) {
 	m.nameOwnerChanged(name, role, "")
 }
 
-// leave: connections left the bus. Their names go, and the bus answers the calls they hadn't with NoReply
 func (m *model) leave(roles ...string) {
 	var gone []string
 	for _, role := range roles {
@@ -131,7 +120,6 @@ func (m *model) left(role string) {
 	}
 }
 
-// owner is a name's owner as a call routes to it: a well-known name's owner, a registered unique name, or none
 func (m *model) owner(name string) string {
 	if strings.Contains(name, ".") {
 		return m.owners[name]

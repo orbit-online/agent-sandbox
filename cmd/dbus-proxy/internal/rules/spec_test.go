@@ -10,9 +10,7 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Generated configs, valid and near misses (internal/gen), are taken exactly when the specification's model of the
-// config takes them, and then give every name the model's policy, calls, broadcasts and versions. 3000 configs in about a
-// fifth of a second, unless the command line says otherwise
+// Cheap, so more configs by default: 3000 take about a fifth of a second.
 func TestConfigAgainstSpec(t *testing.T) {
 	set := false
 	flag.Visit(func(f *flag.Flag) { set = set || f.Name == "rapid.checks" })

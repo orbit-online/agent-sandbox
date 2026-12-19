@@ -13,8 +13,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Serve against the specification's server (spec.SASLServer) for generated input sent at once: the same replies, then
-// the same end: the connection closed, authenticated with or without file descriptors, or waiting for more
 func TestSASLAgainstSpec(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
 		sent := gen.SASL(os.Getuid()).Draw(rt, "sent")
@@ -59,7 +57,7 @@ func TestSASLAgainstSpec(t *testing.T) {
 	})
 }
 
-// How long to wait for Serve's end: a moment when it's due, a little longer to see it doesn't come
+// The long wait only bounds a failure when the end is due; the short one shows that it doesn't come.
 func waitFor(want spec.SASLOutcome) time.Duration {
 	if want.Closed || want.Begun {
 		return 2 * time.Second

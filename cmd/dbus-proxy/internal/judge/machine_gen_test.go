@@ -10,13 +10,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The judge machine's generated messages: names and bodies from the grammar (internal/gen) mixed with the machine's
-// own, valid and broken, calls to the bus driver with any method, byte-level mutations. The reader takes a message
-// exactly when the specification's model does, and the judge's verdict is the model's (spec.ProxyVerdict). Its
-// destinations are well-known names, the bus, the client itself and unique names no one owns: the proxy's table of
-// what peers own is the end-to-end machine's to check
-
-// What the oracle knows of the connection: the machine's state
 type oracleView struct {
 	m        *judgeMachine
 	awaiting map[uint32]bool
@@ -46,11 +39,11 @@ func (v oracleView) Version(name, path, iface string) (uint32, bool) {
 	return v.m.cfg.Version(name, path, iface)
 }
 
-func (v oracleView) Asked(string, uint32) bool   { return false } // No peer calls the client here
+func (v oracleView) Asked(string, uint32) bool   { return false } // No peer calls the client in this machine
 func (v oracleView) Awaiting(serial uint32) bool { return v.awaiting[serial] }
 func (v oracleView) HelloSent() bool             { return v.m.hello }
 
-// Names a generated message goes to or names: the machine's, the bus's, the client's own, the grammar's
+// The unique names here own nothing: TestProxyMachine checks the table of what peers own.
 func machineNames() gen.Names {
 	names := append(append([]string{busName, self, ":1.42"}, wellKnown...), "org.test.Unruled")
 	dest := rapid.OneOf(rapid.SampledFrom(names), rapid.SampledFrom(names), gen.WellKnownName(), gen.UniqueName())
@@ -58,7 +51,6 @@ func machineNames() gen.Names {
 		Member: rapid.OneOf(rapid.Just("M"), gen.MemberName()), ErrorName: gen.InterfaceName()}
 }
 
-// Members of the bus driver: those the proxy passes, those it doesn't, and the grammar's
 var driverMembers = []string{"UpdateActivationEnvironment", "BecomeMonitor", "ReloadConfig", "GetMachineId",
 	"GetConnectionUnixProcessID", "GetConnectionCredentials", "GetAdtAuditSessionData", "ListQueuedOwners",
 	"GetConnectionSELinuxSecurityContext", "GetConnectionUnixUser", "NameHasOwner", "GetNameOwner",
@@ -68,7 +60,6 @@ var driverMembers = []string{"UpdateActivationEnvironment", "BecomeMonitor", "Re
 var driverIfaces = []string{busIface, busIface, busIface, "", "org.freedesktop.DBus.Monitoring",
 	"org.freedesktop.DBus.Introspectable", "org.freedesktop.DBus.Peer", "org.freedesktop.DBus.Properties"}
 
-// A call to the bus driver: any member on any of its interfaces, a name or a match rule as its first argument
 func genDriverCall(t *rapid.T, m *gen.Msg) {
 	m.Type = 1
 	m.Fields = nil
@@ -96,7 +87,6 @@ func genDriverCall(t *rapid.T, m *gen.Msg) {
 	gen.Perturb(t, m)
 }
 
-// Generated: the client sends a generated message, perhaps to the bus driver, perhaps mutated at the byte level
 func (m *judgeMachine) Generated(t *rapid.T) {
 	msg := gen.Message(machineNames(), rapid.Uint32Range(1, m.serial+1)).Draw(t, "msg")
 	switch rapid.IntRange(0, 4).Draw(t, "kind") {
@@ -144,7 +134,7 @@ func (m *judgeMachine) Generated(t *rapid.T) {
 		awaiting[s] = true
 	}
 	if sm.Serial <= MaxClientSerial {
-		// A mutation may have made it a later serial: the fresh ones go past it
+		// A mutation may have raised the serial: the fresh ones go past it
 		m.serial = max(m.serial, sm.Serial)
 	}
 	want := spec.ProxyVerdict(sm, oracleView{m, awaiting})
@@ -174,7 +164,6 @@ func (m *judgeMachine) Generated(t *rapid.T) {
 	}
 }
 
-// A generated message let through: D1 for its destination, and the bus's answer
 func (m *judgeMachine) forwarded(t *rapid.T, sm *spec.Message, toBus, wantsReply bool, serial uint32, member string) {
 	dest := sm.Str(spec.FieldDestination)
 	if !toBus && dest != "" && !m.allowed(dest, sm.Str(spec.FieldPath), sm.Str(spec.FieldInterface), member) {
@@ -200,7 +189,6 @@ func (m *judgeMachine) forwarded(t *rapid.T, sm *spec.Message, toBus, wantsReply
 	}
 }
 
-// checkRefusal: a refusal's reply as the judge made it carries the error the oracle said
 func (m *judgeMachine) checkRefusal(t *rapid.T, rs uint32, a Action) {
 	want, ok := m.refusals[rs]
 	if !ok {
@@ -233,7 +221,6 @@ func (m *judgeMachine) checkRefusal(t *rapid.T, rs uint32, a Action) {
 	}
 }
 
-// The serials of the client's calls awaiting a reply from the bus side: let through or refused through a Ping, sorted
 func (m *judgeMachine) awaiting() []uint32 {
 	var out []uint32
 	for s := range m.pending {

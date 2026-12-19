@@ -8,14 +8,12 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// One header field as it goes on the wire, little-endian: its code, the variant's signature and value
 type rawField struct {
 	code byte
 	sig  byte
-	val  any // string, or uint32 for 'u'
+	val  any
 }
 
-// A message of type typ with exactly these header fields and no body, serial 1
 func rawMessage(typ dbus.Type, fields ...rawField) []byte {
 	var h []byte
 	for i, f := range fields {
@@ -50,9 +48,7 @@ var (
 	memberField = rawField{byte(dbus.FieldMember), 's', "M"}
 )
 
-// What the header checks refuse, each on its own: a field twice, a known field of the wrong type (an object path
-// where a string goes, laid out alike), an unknown field, and what godbus's IsValid checks (the required fields,
-// names). A well-formed call passes, as the control
+// An object path is laid out as a string, so "the wrong type" fails on the signature alone.
 func TestHeaderChecks(t *testing.T) {
 	if _, err := Parse(rawMessage(dbus.TypeMethodCall, pathField, memberField)); err != nil {
 		t.Fatalf("Control: %v", err)
@@ -73,7 +69,6 @@ func TestHeaderChecks(t *testing.T) {
 	}
 }
 
-// Encoding stops at MaxMessageSize, the cap a forwarded message keeps too
 func TestEncodeCap(t *testing.T) {
 	m := hello()
 	m.Headers[dbus.FieldSignature] = dbus.MakeVariant(dbus.SignatureOf(""))
@@ -87,7 +82,6 @@ func TestEncodeCap(t *testing.T) {
 	}
 }
 
-// DecodeBody decodes nothing past its limit
 func TestDecodeLimit(t *testing.T) {
 	m := hello()
 	m.Headers[dbus.FieldSignature] = dbus.MakeVariant(dbus.SignatureOf(""))
@@ -107,7 +101,6 @@ func TestDecodeLimit(t *testing.T) {
 	}
 }
 
-// Padding is nul: between header fields, and between the header and the body
 func TestPaddingNul(t *testing.T) {
 	// The path field ends at 16+4+4+3 = 27, padded to 32 before the member; the member's ends at 32+4+4+2 = 42,
 	// padded to 48 before the body

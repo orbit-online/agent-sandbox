@@ -13,8 +13,8 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// A buffer the proxy's goroutines write and the test reads; the replies that order them pass through a socket, which
-// the race detector doesn't see
+// The goroutines of the proxy write it and the test reads it. The replies that order them pass through a socket,
+// which the race detector doesn't see.
 type lockedBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -26,7 +26,6 @@ func (b *lockedBuffer) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
-// The log lines a proxy's refusals write, one string each
 func captureRefusals(p *Proxy) func() []string {
 	b := &lockedBuffer{}
 	p.refusals = newRefusals(slog.New(slog.NewTextHandler(b, nil)))
@@ -37,8 +36,6 @@ func captureRefusals(p *Proxy) func() []string {
 	}
 }
 
-// A refused call is logged with its header fields, at its 1st and 10th time; a call the rules allow isn't, nor is
-// its body. A call that wants no reply is dropped, and logged all the same
 func TestRefusalsLogged(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
@@ -53,7 +50,7 @@ func TestRefusalsLogged(t *testing.T) {
 		wantErr(t, "Other", err, errAccessDenied)
 	}
 	c.Object(svcName, "/org/test/noreply").Go(svcIface+".Other", dbus.FlagNoReplyExpected, nil, "x")
-	// The no-reply call has no reply to wait for: a refused call after it is logged after it
+	// The no-reply call has no reply to wait for, but a refused call after it is logged after it
 	_, err := call(c, svcName, "/org/test/sub/obj", svcIface+".Other", "y")
 	wantErr(t, "Other", err, errAccessDenied)
 	got := lines()
@@ -78,8 +75,8 @@ func TestRefusalsLogged(t *testing.T) {
 	}
 }
 
-// A bus call about a hidden name is logged with the name, the answers the proxy makes up too: Chromium asks
-// NameHasOwner before it calls a service and gives up on false without a word. One about a visible name isn't
+// Chromium asks NameHasOwner before it calls a service and gives up on false without a word, so the answers the proxy
+// makes up are logged too.
 func TestRefusalsNameHidden(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
@@ -113,7 +110,6 @@ func TestRefusalsNameHidden(t *testing.T) {
 	}
 }
 
-// Ten refused calls at the same time, from clients of their own, count up to one 10th line
 func TestRefusalsConcurrent(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
@@ -156,7 +152,6 @@ func refusedCall(t *testing.T, member string) *wire.Message {
 	return m
 }
 
-// Past maxRefusalKeys kinds the rest share one count, logged as "other"; long fields are cut
 func TestRefusalsBounded(t *testing.T) {
 	var buf bytes.Buffer
 	r := newRefusals(slog.New(slog.NewTextHandler(&buf, nil)))

@@ -35,14 +35,13 @@ Names are exact; any rule or version makes its name visible. Broadcasts pass by 
 own. The client can't monitor the bus or eavesdrop, whatever the rules (docs/permissions.md, D-Bus).
 `
 
-// Tells the launcher the proxy is ready, then waits for it to close its end
 func syncFD(fd int) error {
 	if _, err := unix.Write(fd, []byte("x")); err != nil {
 		return fmt.Errorf("Write to --fd %d: %w", fd, err)
 	}
 	for {
-		// No events asked for: poll returns on POLLHUP or POLLERR alone, which a pipe's write end gets when the
-		// read end closes
+		// No events asked for: poll returns on POLLHUP or POLLERR alone, which the write end of a pipe gets when
+		// the read end closes
 		fds := []unix.PollFd{{Fd: int32(fd)}}
 		_, err := unix.Poll(fds, -1)
 		if err != nil && !errors.Is(err, unix.EINTR) {
@@ -72,7 +71,7 @@ func run(opts docopt.Opts) error {
 		return err
 	}
 	defer l.Close()
-	// A launcher's splash takes this line as the proxy being up
+	// The launcher reads this line as the proxy being up
 	slog.Info("Listening", "path", path)
 	go func() { served <- p.Serve(l) }()
 	if s, ok := opts["--fd"].(string); ok {

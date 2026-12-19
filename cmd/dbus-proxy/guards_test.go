@@ -12,7 +12,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Serials above judge.MaxClientSerial are the proxy's, and serial 0 is none: either ends the connection
 func TestClientSerials(t *testing.T) {
 	bus := startBus(t)
 	addr := startProxy(t, bus)
@@ -25,8 +24,8 @@ func TestClientSerials(t *testing.T) {
 	}
 }
 
-// A client that asked for file descriptors and then cancelled: the proxy agreed with the bus already, so only the
-// proxy stands between the client's lack of them and fds either way
+// The client asks for file descriptors, then cancels. The proxy agreed with the bus already, so only the proxy stands
+// between fds and a client that has none.
 const cancelledFDs = "\x00AUTH EXTERNAL %s\r\nNEGOTIATE_UNIX_FD\r\nCANCEL\r\nAUTH EXTERNAL %s\r\nBEGIN\r\n"
 
 func rawWithoutFDs(t *testing.T, addr string) *rawClient {
@@ -75,8 +74,6 @@ func TestUnnegotiatedFDs(t *testing.T) {
 	}
 }
 
-// Calls to the bus the proxy refuses on their own: without an interface, a match rule that isn't a string, the
-// bus's other interfaces. The bus itself takes the first, as the control shows
 func TestBusCallsRefused(t *testing.T) {
 	bus := startBus(t)
 	noIface := func(member string, args ...any) *dbus.Message {
@@ -100,7 +97,6 @@ func TestBusCallsRefused(t *testing.T) {
 			t.Errorf("%s(%v): got %q", m.Headers[dbus.FieldMember], m.Body, r.Header(dbus.FieldErrorName))
 		}
 	}
-	// A member the proxy handles on the bus's own interface, on another
 	for i, iface := range []string{"org.freedesktop.DBus.Properties", "org.test.Other"} {
 		m := busCall("ListNames")
 		m.Headers[dbus.FieldInterface] = dbus.MakeVariant(iface)
@@ -111,7 +107,6 @@ func TestBusCallsRefused(t *testing.T) {
 	}
 }
 
-// A method call without a destination is refused by the proxy
 func TestNoDestinationCall(t *testing.T) {
 	bus := startBus(t)
 	rc := rawConnect(t, startProxy(t, bus))
@@ -123,7 +118,6 @@ func TestNoDestinationCall(t *testing.T) {
 	}
 }
 
-// A peer that called the client becomes visible to it
 func TestCallerVisible(t *testing.T) {
 	bus := startBus(t)
 	c := connect(t, startProxy(t, bus))
@@ -139,7 +133,6 @@ func TestCallerVisible(t *testing.T) {
 	}
 }
 
-// A client with another uid is refused before SASL
 func TestPeerUID(t *testing.T) {
 	bus := startBus(t)
 	addr := startProxyWith(t, bus, func(p *Proxy) { p.uid = os.Getuid() + 1 })
@@ -150,7 +143,6 @@ func TestPeerUID(t *testing.T) {
 	}
 }
 
-// File descriptors sent along with SASL end the connection
 func TestFDsDuringAuth(t *testing.T) {
 	bus := startBus(t)
 	conn := dialRaw(t, startProxy(t, bus))
@@ -169,7 +161,6 @@ func TestFDsDuringAuth(t *testing.T) {
 	}
 }
 
-// A call right after Hello to the owner of a name the rules mention waits until the proxy knows that owner
 func TestHelloHold(t *testing.T) {
 	bus := startBus(t)
 	svc := startService(t, bus, "org.test.Svc.Sub")

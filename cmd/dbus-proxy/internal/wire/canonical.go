@@ -9,11 +9,9 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// godbus's decoder takes bodies the D-Bus specification refuses: trailing bytes, padding that isn't nul, booleans
-// past 1, strings with a nul or invalid UTF-8. A body the proxy looks into must be what godbus's encoder writes for the
-// values it read, and its strings valid, or the proxy reads no arguments from it, as if it had none
-
-// Whether body, decoded into values under sig, is exactly their encoding, with every string valid
+// The decoder of godbus takes bodies the D-Bus specification refuses: trailing bytes, padding that isn't nul,
+// booleans past 1, strings with a nul or invalid UTF-8. A body the proxy looks into must be what the encoder of godbus
+// writes for the values it read, with every string valid, or the proxy reads no arguments from it.
 func canonical(order binary.ByteOrder, sig dbus.Signature, values []any, body []byte) bool {
 	for _, v := range values {
 		if !validStrings(v) {
@@ -37,7 +35,6 @@ func canonical(order binary.ByteOrder, sig dbus.Signature, values []any, body []
 
 func validString(s string) bool { return utf8.ValidString(s) && !strings.Contains(s, "\x00") }
 
-// Every string, object path and signature in a decoded value is valid UTF-8 without a nul
 func validStrings(v any) bool {
 	switch x := v.(type) {
 	case string:

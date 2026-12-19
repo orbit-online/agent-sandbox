@@ -8,7 +8,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// What may wait to be written to one side, in bytes: one message of the largest size, or many smaller ones
 const maxQueued = MaxMessageSize
 
 type outMsg struct {
@@ -16,8 +15,8 @@ type outMsg struct {
 	fds  []int
 }
 
-// Writes messages to one side in the order they're queued, on a goroutine of its own, so a reader never blocks on
-// the side it reads from. A full queue blocks the reader that fills it, which stops reading its side in turn
+// A reader never blocks on the side it reads from. A full queue blocks the reader that fills it, which then stops
+// reading its own side.
 type Sender struct {
 	acct   *Account
 	conn   *net.UnixConn
@@ -36,9 +35,8 @@ func NewSender(conn *net.UnixConn, acct *Account) *Sender {
 	return s
 }
 
-// Queues a message; its file descriptors belong to the Sender from here, closed once written or dropped. They
-// stay on the client's Account until then (the reader took them); the bytes are taken here. A client over its
-// share is refused, and its connection ends
+// Send owns fds from the call on, on an error too. They count on the Account from the reader until written; the
+// bytes count from here.
 func (s *Sender) Send(data []byte, fds []int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -59,7 +57,6 @@ func (s *Sender) Send(data []byte, fds []int) error {
 	return nil
 }
 
-// Stops the Sender: queued messages are dropped and their file descriptors closed
 func (s *Sender) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -72,7 +69,6 @@ func (s *Sender) Close() {
 	s.cond.Broadcast()
 }
 
-// Writes until closed or a write fails
 func (s *Sender) Run() error {
 	for {
 		s.mu.Lock()
@@ -102,7 +98,6 @@ func (s *Sender) Run() error {
 	}
 }
 
-// The file descriptors go with the message's first bytes; whatever sendmsg left goes after
 func (s *Sender) write(m outMsg) error {
 	data := m.data
 	if len(m.fds) > 0 {

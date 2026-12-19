@@ -7,7 +7,6 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// A name without a rule is hidden: not listed, no owner, a call to it unknown
 func TestHidden(t *testing.T) {
 	bus := startBus(t)
 	svc := startService(t, bus)
@@ -26,7 +25,6 @@ func TestHidden(t *testing.T) {
 	wantErr(t, "GetNameOwner of a hidden name", err, errNameHasNoOwner)
 }
 
-// see makes a name visible but no more: a call to it is denied rather than unknown
 func TestSee(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
@@ -44,7 +42,6 @@ func TestSee(t *testing.T) {
 	wantErr(t, "call to a seen name", err, errAccessDenied)
 }
 
-// talk lets any call through, and its reply back; by the owner's unique name too
 func TestTalk(t *testing.T) {
 	bus := startBus(t)
 	svc := startService(t, bus)
@@ -61,12 +58,10 @@ func TestTalk(t *testing.T) {
 			}
 		}
 	}
-	// TALK isn't OWN
 	err := busCallOn(c, "RequestName", svcName+".Mine", uint32(0))
 	wantErr(t, "RequestName without own", err, errServiceUnknown)
 }
 
-// own lets the client take a name, and only that one
 func TestOwn(t *testing.T) {
 	bus := startBus(t)
 	c := connect(t, startProxy(t, bus, policy("org.test.Mine", "own"), policy("org.test.Seen", "see")))
@@ -78,7 +73,6 @@ func TestOwn(t *testing.T) {
 	wantErr(t, "RequestName of a seen name", err, errAccessDenied)
 	_, err = c.RequestName("org.test.Other", dbus.NameFlagDoNotQueue)
 	wantErr(t, "RequestName of a hidden name", err, errServiceUnknown)
-	// Another client on the bus reaches it there
 	other := connect(t, bus)
 	if _, err := call(other, "org.test.Mine", "/", "org.freedesktop.DBus.Peer.Ping"); err != nil {
 		t.Errorf("Ping the owned name from the bus: %v", err)

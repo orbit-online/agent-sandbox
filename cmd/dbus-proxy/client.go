@@ -13,10 +13,8 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// Time a client gets to authenticate
 const authTimeout = 30 * time.Second
 
-// One client's connection and its bus connection: a reader each way judging what it reads, and a sender each way
 type client struct {
 	p             *Proxy
 	conn, bus     *net.UnixConn
@@ -50,7 +48,6 @@ func (p *Proxy) handle(conn *net.UnixConn) {
 	c.run()
 }
 
-// Checks the peer, connects to the bus and authenticates both sides
 func (c *client) connect() error {
 	c.clientR = wire.NewReader(c.conn, c.acct)
 	peer, err := peerUID(c.conn)
@@ -87,7 +84,6 @@ func (c *client) connect() error {
 	return nil
 }
 
-// Forwards both ways until either side ends or breaks a rule, then closes both
 func (c *client) run() {
 	c.j = judge.New(c.p.rules, c.unixFDs)
 	c.toClient = wire.NewSender(c.conn, c.acct)
@@ -129,7 +125,6 @@ func (c *client) readClient(done chan struct{}) error {
 		if err != nil {
 			return err
 		}
-		// After Hello, the client's next message waits until the proxy knows who owns the rules' names
 		if h := c.j.Held(); h != nil {
 			select {
 			case <-h:
@@ -172,8 +167,6 @@ func (c *client) readBus() error {
 	}
 }
 
-// Does what the judge said: m forwarded to to (the sender owns its file descriptors from there), replaced or dropped,
-// then the proxy's own calls to the bus
 func (c *client) act(a judge.Action, m *wire.Message, to, bus *wire.Sender) error {
 	switch a.Verdict {
 	case judge.Forward:

@@ -1,16 +1,11 @@
 package spec
 
-// Signatures ("Type System", "Valid Signatures"): at most 255 bytes, of single complete types, arrays nested at most 32
-// deep and structs at most 32, structs not empty, dict entries only as an array's element, of two types, the first
-// basic
-
 const (
 	MaxSignature   = 255
 	MaxArrayDepth  = 32
 	MaxStructDepth = 32
 )
 
-// Validity of a check the specification may leave open
 type Validity int
 
 const (
@@ -21,7 +16,6 @@ const (
 	Unspecified
 )
 
-// BasicType: a type code of a basic type
 func BasicType(c byte) bool {
 	switch c {
 	case 'y', 'b', 'n', 'q', 'i', 'u', 'x', 't', 'd', 'h', 's', 'o', 'g':
@@ -36,8 +30,6 @@ type sigParser struct {
 	worst Validity
 }
 
-// One single complete type from p.pos, with the arrays and structs (and, as libdbus counts them, dict entries)
-// around it
 func (p *sigParser) single(arrays, structs, dicts int) bool {
 	if p.pos >= len(p.s) {
 		return false
@@ -93,7 +85,7 @@ func (p *sigParser) single(arrays, structs, dicts int) bool {
 	return false
 }
 
-// Signature: a sequence of single complete types (the empty one included), as a message's body has
+// "Type System" and "Valid Signatures"
 func Signature(s string) Validity {
 	if len(s) > MaxSignature {
 		return Invalid
@@ -107,7 +99,6 @@ func Signature(s string) Validity {
 	return p.worst
 }
 
-// SingleType: exactly one single complete type, as a variant holds
 func SingleType(s string) Validity {
 	if s == "" || len(s) > MaxSignature {
 		return Invalid

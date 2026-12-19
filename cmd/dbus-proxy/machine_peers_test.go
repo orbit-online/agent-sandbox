@@ -7,15 +7,11 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The state machine's other parties: services straight on the bus (names acquired and released, calls to clients,
-// replies asked and forged, broadcasts)
-
 func (mc *machine) drawSvc(t *rapid.T) (*party, *refSvc) {
 	p := mc.w.svcs[rapid.IntRange(0, len(mc.w.svcs)-1).Draw(t, "svc")]
 	return p, mc.m.svcs[p.role]
 }
 
-// Acquire: a service asks for a name, without queueing
 func (mc *machine) Acquire(t *rapid.T) {
 	p, svc := mc.drawSvc(t)
 	name := rapid.SampledFrom(svcNames).Draw(t, "name")
@@ -34,7 +30,6 @@ func (mc *machine) Acquire(t *rapid.T) {
 	}
 }
 
-// Release: a service lets go of a name
 func (mc *machine) Release(t *rapid.T) {
 	p, svc := mc.drawSvc(t)
 	name := rapid.SampledFrom(svcNames).Draw(t, "name")
@@ -53,7 +48,6 @@ func (mc *machine) Release(t *rapid.T) {
 	}
 }
 
-// CallClient: a peer calls a client, by its unique name or a name the client may own
 func (mc *machine) CallClient(t *rapid.T) {
 	p, svc := mc.drawSvc(t)
 	var dests []string
@@ -77,7 +71,6 @@ func (mc *machine) CallClient(t *rapid.T) {
 	m.callTo(target, svc.role, serial, "Echo", tok, dest)
 }
 
-// ServiceReply: a service answers a call it got, with a return or an error
 func (mc *machine) ServiceReply(t *rapid.T) {
 	p, svc := mc.drawSvc(t)
 	if len(svc.in) == 0 {
@@ -92,12 +85,9 @@ func (mc *machine) ServiceReply(t *rapid.T) {
 	mc.m.answer(in.from, svc.role, in.serial, isErr, tok, sent)
 }
 
-// ForgeReply: a peer sends a client a reply it wasn't asked for: to a call of the client's that awaits another's
-// reply (the bus's, as a pending start), or to a serial the client used or never did. The test's bus lets it through;
-// the proxy takes it only for a call awaiting a reply, and for a call to the bus only from the bus
 func (mc *machine) ForgeReply(t *rapid.T) {
 	p, svc := mc.drawSvc(t)
-	// Clients awaiting replies first
+	// Clients awaiting replies first, as rapid draws earlier entries more often
 	var waiting, idle []string
 	for _, r := range mc.registered() {
 		if len(mc.m.clients[r].pending) > 0 {
@@ -108,7 +98,7 @@ func (mc *machine) ForgeReply(t *rapid.T) {
 	}
 	role := pick(t, append(waiting, idle...), "client")
 	c := mc.m.clients[role]
-	// Calls to the bus first: rapid draws earlier entries more often
+	// Calls to the bus first
 	var serials, others []uint32
 	for s, call := range c.pending {
 		if call.to == "bus" {
@@ -128,7 +118,6 @@ func (mc *machine) ForgeReply(t *rapid.T) {
 	mc.m.answer(role, svc.role, rs, isErr, tok, sent)
 }
 
-// Broadcast: a service emits a signal to every connection whose match rules take it, or to one client
 func (mc *machine) Broadcast(t *rapid.T) {
 	p, svc := mc.drawSvc(t)
 	member := rapid.SampledFrom([]string{"Ping", "Pong"}).Draw(t, "member")

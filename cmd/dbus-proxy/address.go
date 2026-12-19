@@ -9,8 +9,7 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// A bus address's unix transports, the only kind a session or system bus address names here: path= and abstract=,
-// tried in order. Other transports and keys are skipped; an address with no usable entry is an error
+// Unix transports only: the only kind a bus address names here.
 func parseAddress(addr string) ([]*net.UnixAddr, error) {
 	var out []*net.UnixAddr
 	for _, entry := range strings.Split(addr, ";") {

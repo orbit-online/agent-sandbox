@@ -9,18 +9,15 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// Distinct refusals counted before the rest share one count, and the length a logged field is cut to: the client
-// picks both, so neither the map nor the log grows with what it sends
+// The client picks what it sends, so these alone bound the map and the log.
 const (
 	maxRefusalKeys  = 1024
 	maxRefusalField = 256
 )
 
-// What a refusal is logged by: the message's header fields and the name a bus call asked about, nothing else of
-// its body
+// Nothing of the body but the name a bus call asked about.
 type refusalKey struct{ typ, dest, path, iface, member, name, err string }
 
-// refusals logs what the proxy refuses a client: a kind of refusal the first time, then at its 10th, 100th, ...
 type refusals struct {
 	log    *slog.Logger
 	mu     sync.Mutex

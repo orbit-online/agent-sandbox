@@ -19,8 +19,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// With DBUS_PROXY_MAIN set the test binary is the proxy, for the tests of its command line; with DBUS_PROXY_LAZY
-// the activatable service the state machine's bus starts (machine_world_test.go)
+// With DBUS_PROXY_MAIN set the test binary is the proxy, for the tests of its command line; with DBUS_PROXY_LAZY it
+// is the activatable service the bus of TestProxyMachine starts.
 func TestMain(m *testing.M) {
 	if os.Getenv("DBUS_PROXY_LAZY") != "" {
 		lazyHelper()
@@ -38,9 +38,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// A dbus-daemon of the test's own. It lets anyone send unrequested replies, so the proxy is what refuses them. Calls
-// don't time out: the bus's NoReply errors would take calls off the proxy's pending count, so on a slow machine
-// TestPendingReplyCaps never reached the cap
+// Anyone may send unrequested replies, so the proxy is what refuses them. Calls don't time out: the NoReply errors of
+// the bus would take calls off the pending count of the proxy.
 const busConfig = `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig>
@@ -64,7 +63,6 @@ const busConfig = `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Con
 </busconfig>
 `
 
-// Starts a dbus-daemon and returns its address
 func startBus(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -79,14 +77,13 @@ func startBus(t *testing.T) string {
 	return "unix:path=" + sock
 }
 
-// What runBus needs of a *testing.T or a *rapid.T
 type fatalCleaner interface {
 	Fatalf(format string, args ...any)
 	Cleanup(func())
 }
 
-// Starts cmd, a dbus-daemon, and returns once it listens. Its socket file appears at bind(), before listen(), when a
-// connect is refused; --print-address writes the address only once the bus listens
+// The socket file appears at bind(), before listen(), when a connect is still refused; --print-address writes the
+// address only once the bus listens.
 func runBus(t fatalCleaner, cmd *exec.Cmd) {
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -107,7 +104,7 @@ func runBus(t fatalCleaner, cmd *exec.Cmd) {
 	}
 }
 
-// How long runBus waits for a bus to listen. It bounds a failure only
+// Bounds a failure only.
 const busStartTimeout = 60 * time.Second
 
 func waitFor(t *testing.T, ok func() bool) {
@@ -121,16 +118,12 @@ func waitFor(t *testing.T, ok func() bool) {
 	t.Fatal("Timed out waiting")
 }
 
-// A config's entry giving name a policy, for startProxy
 func policy(name, p string) string { return fmt.Sprintf(`%q: {"policy": %q}`, name, p) }
 
-// A config's entry giving name one rule of kind, "call" or "broadcast"
 func ruled(name, kind, rule string) string { return fmt.Sprintf(`%q: {%q: [%q]}`, name, kind, rule) }
 
-// A config of the entries given
 func config(entries ...string) string { return "{" + strings.Join(entries, ", ") + "}" }
 
-// A config file of the entries given, for the proxy run as a command
 func configFile(t *testing.T, entries ...string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "config.json")
@@ -140,13 +133,11 @@ func configFile(t *testing.T, entries ...string) string {
 	return path
 }
 
-// Starts a proxy in the test's process with a config of the entries given, returning the address clients connect to
 func startProxy(t *testing.T, bus string, entries ...string) string {
 	t.Helper()
 	return startProxyWith(t, bus, nil, entries...)
 }
 
-// startProxy, with tweak applied to the proxy before it serves
 func startProxyWith(t *testing.T, bus string, tweak func(*Proxy), entries ...string) string {
 	t.Helper()
 	sock := filepath.Join(t.TempDir(), "proxy")
@@ -171,7 +162,6 @@ func startProxyWith(t *testing.T, bus string, tweak func(*Proxy), entries ...str
 	return "unix:path=" + sock
 }
 
-// A godbus connection, authenticated and registered
 func connect(t *testing.T, addr string) *dbus.Conn {
 	t.Helper()
 	conn, err := dbus.Dial(addr)
@@ -188,9 +178,9 @@ func connect(t *testing.T, addr string) *dbus.Conn {
 	return conn
 }
 
-// Eavesdrops conn into ch, and takes ch back before connect's cleanup closes conn: godbus's Close closes the
-// channel but leaves it set, so a message its reader took just before would be sent on it, a panic (v5.2.4).
-// Once Eavesdrop(nil) returns no reader holds ch, so it is closed here, ending a range over it
+// Close of godbus closes the eavesdrop channel but leaves it set, so a message its reader took just before would be
+// sent on it, a panic (v5.2.4). Once Eavesdrop(nil) returns no reader holds ch, so it is closed here, ending a range
+// over it.
 func detachOnCleanup(t *testing.T, conn *dbus.Conn, ch chan *dbus.Message) {
 	conn.Eavesdrop(ch)
 	t.Cleanup(func() {
@@ -199,13 +189,11 @@ func detachOnCleanup(t *testing.T, conn *dbus.Conn, ch chan *dbus.Message) {
 	})
 }
 
-// The test service: org.test.Svc on the bus exporting testObj at /org/test and /org/test/sub/obj
 type testObj struct{}
 
 func (testObj) Echo(s string) (string, *dbus.Error) { return s, nil }
 func (testObj) Other(string) (string, *dbus.Error)  { return "other", nil }
 
-// Reads what the fd it's given holds
 func (testObj) ReadFD(fd dbus.UnixFD) (string, *dbus.Error) {
 	f := os.NewFile(uintptr(fd), "fd")
 	defer f.Close()
@@ -214,7 +202,6 @@ func (testObj) ReadFD(fd dbus.UnixFD) (string, *dbus.Error) {
 	return string(b[:n]), nil
 }
 
-// Returns a pipe's read end holding "from service"
 func (testObj) GiveFD() (dbus.UnixFD, *dbus.Error) {
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -253,7 +240,6 @@ func call(conn *dbus.Conn, dest string, path dbus.ObjectPath, method string, arg
 	return c, c.Err
 }
 
-// The D-Bus error name of err, or "" for none
 func errName(err error) string {
 	var de dbus.Error
 	if errors.As(err, &de) {
@@ -299,7 +285,6 @@ func listNames(t *testing.T, conn *dbus.Conn) string {
 	return " " + strings.Join(names, " ") + " "
 }
 
-// The signals a connection gets within a short wait
 func signals(conn *dbus.Conn, wait time.Duration) func() []*dbus.Signal {
 	ch := make(chan *dbus.Signal, 64)
 	conn.Signal(ch)

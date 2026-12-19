@@ -8,25 +8,21 @@ import (
 )
 
 const (
-	// Bytes one client may hold in the proxy: its two readers' buffers, a message being handled each way and both
-	// write queues, a message's worth each
+	// A message each for two read buffers, a message in hand each way and two write queues.
 	maxClientBytes = 6 * MaxMessageSize
-	// Bytes all clients together may hold
-	maxTotalBytes = 128 << 20
-	// File descriptors one client may hold, received and not yet passed on: its readers' pending ones and its queues'
+	maxTotalBytes  = 128 << 20
+	// Received and not yet passed on, in both readers and both queues.
 	maxClientFDs = 2 * MaxPendingFDs
 )
 
-// What all clients hold together, against limits the proxy can live with
 type Budget struct {
-	mu               sync.Mutex
-	bytes, fds       int64
-	MaxBytes, MaxFDs int64
-	// Each client's share
+	mu                     sync.Mutex
+	bytes, fds             int64
+	MaxBytes, MaxFDs       int64
 	ClientBytes, ClientFDs int64
 }
 
-// The file descriptors all clients may hold: half the soft RLIMIT_NOFILE, the rest left for sockets and the runtime
+// Clients may hold half the soft RLIMIT_NOFILE; the rest is for sockets and the runtime.
 func NewBudget() *Budget {
 	var rl unix.Rlimit
 	MaxFDs := int64(1024)
@@ -36,7 +32,7 @@ func NewBudget() *Budget {
 	return &Budget{MaxBytes: maxTotalBytes, MaxFDs: MaxFDs, ClientBytes: maxClientBytes, ClientFDs: maxClientFDs}
 }
 
-// One client's share of the Budget. A nil Account counts nothing (a reader in a unit test)
+// The share of one client in the Budget. A nil Account counts nothing, for readers in unit tests.
 type Account struct {
 	b                *Budget
 	mu               sync.Mutex
@@ -48,7 +44,6 @@ func (b *Budget) Account() *Account {
 	return &Account{b: b, MaxBytes: b.ClientBytes, MaxFDs: b.ClientFDs}
 }
 
-// Takes bytes and file descriptors from the client's share and the whole; refused when either would go over
 func (a *Account) take(bytes, fds int) error {
 	if a == nil || (bytes == 0 && fds == 0) {
 		return nil
@@ -84,7 +79,6 @@ func (a *Account) give(bytes, fds int) {
 	a.b.fds -= int64(fds)
 }
 
-// Closes file descriptors the Account holds and gives them back
 func (a *Account) closeFDs(fds []int) {
 	for _, fd := range fds {
 		unix.Close(fd)

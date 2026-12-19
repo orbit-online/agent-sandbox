@@ -12,24 +12,21 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// What one read takes in
 const readChunk = 64 << 10
 
-// Reads a connection's bytes and the file descriptors that come with them, bounded throughout
 type Reader struct {
 	acct *Account
 	conn *net.UnixConn
-	data []byte // Read and not consumed yet
-	fds  []int  // Received and not claimed by a Message yet
+	data []byte
+	fds  []int
 	oob  []byte
-	held int // The buffer's capacity, taken from the Account
+	held int // Capacity of data, as taken from the Account
 }
 
 func NewReader(conn *net.UnixConn, acct *Account) *Reader {
 	return &Reader{conn: conn, acct: acct, oob: make([]byte, unix.CmsgSpace(MaxMessageFDs*4))}
 }
 
-// Swaps the buffer for one of the given capacity, holding what's unread, and accounts for the difference
 func (r *Reader) resize(capacity int) error {
 	if capacity > r.held {
 		if err := r.acct.take(capacity-r.held, 0); err != nil {
@@ -49,11 +46,9 @@ func (r *Reader) resize(capacity int) error {
 	return nil
 }
 
-// Reads until n bytes are buffered
 func (r *Reader) fill(n int) error {
 	for len(r.data) < n {
 		if cap(r.data)-len(r.data) < readChunk {
-			// Grow toward what's needed, a chunk at least, never past the largest Message
 			want := max(len(r.data)+readChunk, min(2*len(r.data), n), n)
 			want = min(want, MaxMessageSize+readChunk)
 			if want <= len(r.data) {
@@ -109,7 +104,6 @@ func (r *Reader) takeFDs(oob []byte) error {
 	return nil
 }
 
-// Takes n bytes out of the buffer; an emptied buffer is dropped and given back
 func (r *Reader) consume(n int) []byte {
 	out := make([]byte, n)
 	copy(out, r.data[:n])
@@ -120,14 +114,13 @@ func (r *Reader) consume(n int) []byte {
 	return out
 }
 
-// Closes the file descriptors no Message claimed and gives back the buffer
 func (r *Reader) Close() {
 	r.acct.closeFDs(r.fds)
 	r.fds = nil
 	r.resize(0)
 }
 
-// ReadByte reads one byte, for SASL's leading nul
+// For the leading nul of SASL.
 func (r *Reader) ReadByte() (byte, error) {
 	if err := r.fill(1); err != nil {
 		return 0, err
@@ -135,10 +128,8 @@ func (r *Reader) ReadByte() (byte, error) {
 	return r.consume(1)[0], nil
 }
 
-// PendingFDs counts the file descriptors received and claimed by no message yet
 func (r *Reader) PendingFDs() int { return len(r.fds) }
 
-// ReadLine reads a SASL line without its CRLF, at most MaxAuthLine long
 func (r *Reader) ReadLine() (string, error) {
 	for {
 		if i := bytes.Index(r.data, []byte("\r\n")); i > MaxAuthLine {
@@ -157,7 +148,6 @@ func (r *Reader) ReadLine() (string, error) {
 
 func align8(n uint64) uint64 { return (n + 7) &^ 7 }
 
-// The fixed part of a message's header: its byte order, and where its body starts and ends
 func frame(fixed []byte) (binary.ByteOrder, int, int, error) {
 	var order binary.ByteOrder
 	switch fixed[0] {
@@ -179,8 +169,6 @@ func frame(fixed []byte) (binary.ByteOrder, int, int, error) {
 	return order, int(bodyStart), int(bodyStart + bodyLen), nil
 }
 
-// ReadMessage reads one message. Its length is checked before it's read, the decoded header fields are what the
-// message is forwarded with, and the file descriptors it claims must have arrived
 func (r *Reader) ReadMessage() (*Message, error) {
 	if err := r.fill(16); err != nil {
 		return nil, err
@@ -209,7 +197,7 @@ func (r *Reader) ReadMessage() (*Message, error) {
 	return m, nil
 }
 
-// Parse parses one whole message that carries no file descriptors, as ReadMessage would read it, for tests
+// Parse checks a message as ReadMessage does, for tests.
 func Parse(raw []byte) (*Message, error) {
 	if len(raw) < 16 {
 		return nil, errors.New("Message shorter than its header")
@@ -228,7 +216,7 @@ func Parse(raw []byte) (*Message, error) {
 	return m, err
 }
 
-// The checks on a message's header; on an error, what raw took from acct is given back
+// On an error, what raw took from acct is given back.
 func parse(raw []byte, order binary.ByteOrder, bodyStart int, acct *Account) (*Message, error) {
 	m := &Message{Message: &dbus.Message{Type: dbus.Type(raw[1]), Flags: dbus.Flags(raw[2])}, order: order,
 		serial: order.Uint32(raw[8:12]), raw: raw, body: raw[bodyStart:], acct: acct}
@@ -239,7 +227,6 @@ func parse(raw []byte, order binary.ByteOrder, bodyStart int, acct *Account) (*M
 	}
 	if err == nil {
 		m.Headers = headers
-		// godbus checks the type, flags, required fields and names
 		if err = (&dbus.Message{Type: m.Type, Flags: m.Flags, Headers: headers}).IsValid(); err != nil {
 			err = fmt.Errorf("Invalid message: %w", err)
 		} else if err = checkNames(headers); err != nil {
@@ -261,7 +248,6 @@ func parse(raw []byte, order binary.ByteOrder, bodyStart int, acct *Account) (*M
 	return m, nil
 }
 
-// The file descriptors the message claims
 func (m *Message) unixFDs() uint32 {
 	n, _ := m.Headers[dbus.FieldUnixFDs].Value().(uint32)
 	return n

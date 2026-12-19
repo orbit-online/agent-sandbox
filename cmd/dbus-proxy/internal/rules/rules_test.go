@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// Rules parse as xdg-dbus-proxy's filter_new_from_rule, its quirk included: "a.b.C" is member C of interface a.b
 func TestParseRule(t *testing.T) {
 	for _, tc := range []struct {
 		rule string
@@ -53,24 +52,19 @@ func TestRuleLookup(t *testing.T) {
 	}
 }
 
-// Anything but the format exactly is refused
 func TestDecodeRefuses(t *testing.T) {
 	for _, c := range []string{
 		``, `null`, `[]`, `{"org.a.B":null}`, `{"org.a.B":{}}`, `{"org.a.B":{"call":[]}}`,
 		`{} {}`, `{}x`, `{"org.a.B":{"policy":"see"}`,
-		// Names: exact and well-known, not the bus driver's
 		`{"org.a.*":{"policy":"see"}}`, `{":1.2":{"policy":"see"}}`, `{"nodots":{"policy":"see"}}`,
 		`{"org.freedesktop.DBus":{"policy":"talk"}}`,
 		`{"org.a.B":{"policy":"see"},"org.a.B":{"policy":"own"}}`,
-		// Fields: exact, once, not null
 		`{"org.a.B":{"Policy":"see"}}`, `{"org.a.B":{"policy":"see","policy":"see"}}`, `{"org.a.B":{"talk":true}}`,
 		`{"org.a.B":{"policy":null}}`, `{"org.a.B":{"policy":"Talk"}}`, `{"org.a.B":{"policy":""}}`,
 		`{"org.a.B":{"call":null}}`, `{"org.a.B":{"call":[null]}}`, `{"org.a.B":{"call":"*"}}`,
-		// Rules
 		`{"org.a.B":{"call":[""]}}`, `{"org.a.B":{"call":["*.Get"]}}`, `{"org.a.B":{"call":["Iface"]}}`,
 		`{"org.a.B":{"call":["org.a.I.M@"]}}`, `{"org.a.B":{"call":["@bad"]}}`, `{"org.a.B":{"call":["@/a/"]}}`,
 		`{"org.a.B":{"broadcast":["@//*"]}}`, `{"org.a.B":{"call":["org.a.I.9M"]}}`, `{"org.a.B":{"call":["*@"]}}`,
-		// The caps
 		`{"org.a.B":{"call":[` + strings.Repeat(`"*",`, MaxRules) + `"*"]}}`,
 		`{"org.a.B":{"policy":"see"}}` + strings.Repeat(" ", MaxConfig),
 	} {

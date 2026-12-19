@@ -2,12 +2,7 @@ package spec
 
 import "regexp"
 
-// The proxy's verdict on a message from a client, from docs/permissions.md (D-Bus) and xdg-dbus-proxy's verdicts, for
-// a message the specification's model read: what the rules let through, what's refused with which error, what's
-// dropped, and what ends the connection. From the message's fields alone and what the caller's model knows, without
-// the proxy's own code
-
-// Policy levels, each implying the ones before it, as xdg-dbus-proxy has them
+// Policy levels, each implying the ones before it, as in xdg-dbus-proxy.
 type Level int
 
 const (
@@ -17,34 +12,29 @@ const (
 	Own
 )
 
-// Rules is what the caller's model knows of one client's connection
+// What the model of the caller knows of one connection.
 type Rules interface {
-	// Level is a name's policy for the client: a well-known name's by the rules, a unique name's by the names the
-	// proxy saw it own (and TALK for the client's own, once its Hello was answered)
+	// A unique name gets the highest level of the names the proxy saw it own, and the own name of the client TALK
+	// once its Hello is answered.
 	Level(name string) Level
-	// Calls is whether a call or a call rule lets the client call member of iface at path on name
 	Calls(name, path, iface, member string) bool
-	// Version is the version a rule of name's has the proxy answer a Properties.Get of iface's "version" at path with
 	Version(name, path, iface string) (uint32, bool)
-	// Asked is whether a call from caller with serial awaits the client's reply
+	// Whether a call from caller with serial awaits a reply of the client
 	Asked(caller string, serial uint32) bool
-	// Awaiting is whether a call of the client's with serial awaits its reply from the bus side
+	// Whether a call of the client with serial awaits its reply from the bus side
 	Awaiting(serial uint32) bool
-	// HelloSent is whether the client sent a Hello the proxy let through
 	HelloSent() bool
 }
 
-// What becomes of a message
 type Kind int
 
 const (
 	Forward Kind = iota
-	Refuse       // Refused with Error, the client getting the error from the proxy
+	Refuse       // With Error, which the proxy sends the client
 	Drop
-	End // The connection ends
+	End
 )
 
-// Verdict is the proxy's verdict on one message
 type Verdict struct {
 	Kind    Kind
 	Error   string // For Refuse: the error, FalseReply or VersionReply
@@ -58,20 +48,20 @@ const (
 	ServiceUnknown = "org.freedesktop.DBus.Error.ServiceUnknown"
 	// NameHasOwner of a hidden name: a reply of false the proxy makes up
 	FalseReply = "false"
-	// Properties.Get of a version the rules give: a reply of it the proxy makes up, the owner never asked
+	// Properties.Get of a version the rules give: the proxy answers, the owner is never asked
 	VersionReply = "version"
 
 	DriverName = "org.freedesktop.DBus"
 	BusIface   = "org.freedesktop.DBus"
-	// The client's serials go up to here; above are the proxy's own, as in xdg-dbus-proxy
+	// Serials above it belong to the proxy, as in xdg-dbus-proxy
 	MaxClientSerial = ^uint32(0) - 65536
 )
 
-// xdg-dbus-proxy's is_eavesdrop: "eavesdrop", blanks, "="
+// As is_eavesdrop of xdg-dbus-proxy.
 var eavesdrop = regexp.MustCompile(`eavesdrop[ \t\n\r]*=`)
 
-// The bus driver's methods the proxy passes, and the policy of the first argument each needs. Any other, on any
-// interface but Introspectable, is refused: UpdateActivationEnvironment among them
+// The methods of the bus driver that pass, with the policy their first argument needs. Any other method, on any
+// interface but Introspectable, is refused.
 var Driver = map[string]Level{
 	"Hello": None, "AddMatch": None, "RemoveMatch": None, "GetId": None, "ListNames": None,
 	"ListActivatableNames": None, "RequestName": Own, "ReleaseName": Own, "ListQueuedOwners": Own,
@@ -80,7 +70,6 @@ var Driver = map[string]Level{
 	"StartServiceByName": Talk,
 }
 
-// ProxyVerdict is the verdict on m, which the proxy read (ProxyReads)
 func ProxyVerdict(m *Message, r Rules) Verdict {
 	if m.Serial > MaxClientSerial {
 		return Verdict{Kind: End}

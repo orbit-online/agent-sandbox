@@ -9,9 +9,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The state machine's calls to the bus: owners asked, names listed, owned, released and started, match rules added
-// (eavesdropping ones among them) and removed, BecomeMonitor and a second Hello. fromclient.go's bus verdicts
-
 type matchRule struct {
 	rule      string
 	eavesdrop bool
@@ -24,11 +21,9 @@ var matchCatalog = []matchRule{
 	{pingMatch, false},
 }
 
-// BusCall: a registered client calls the bus, with a drawn serial
 func (mc *machine) BusCall(t *rapid.T) {
 	role := pick(t, mc.registered(), "client")
 	c, p := mc.m.clients[role], mc.clients[role]
-	// rapid draws earlier entries more often
 	member := rapid.SampledFrom([]string{"StartServiceByName", "AddMatch", "GetNameOwner", "RequestName", "ListNames",
 		"NameHasOwner", "ReleaseName", "RemoveMatch", "BecomeMonitor"}).Draw(t, "member")
 	var arg string
@@ -47,15 +42,14 @@ func (mc *machine) BusCall(t *rapid.T) {
 	mc.busCall(t, c, p, mc.drawSerial(t, c, p), member, arg)
 }
 
-// Start: a registered client asks the bus to start org.test.Lazy, which stays pending until someone takes the name:
-// a call to the bus awaiting its reply, for forged replies to aim at
+// The start stays pending until someone takes the name: a call to the bus awaiting its reply, for forged replies to
+// aim at.
 func (mc *machine) Start(t *rapid.T) {
 	role := pick(t, mc.registered(), "client")
 	c, p := mc.m.clients[role], mc.clients[role]
 	mc.busCall(t, c, p, mc.drawSerial(t, c, p), "StartServiceByName", lazyName)
 }
 
-// busCall sends a call to the bus and works out its outcome in the model
 func (mc *machine) busCall(t *rapid.T, c *refClient, p *party, serial uint32, member, arg string) {
 	var args []any
 	switch member {
@@ -79,7 +73,6 @@ func (mc *machine) busCall(t *rapid.T, c *refClient, p *party, serial uint32, me
 	mc.m.busCall(c, serial, tok, member, arg)
 }
 
-// busCall: the proxy's verdict on a call to the bus and the bus's answer
 func (m *model) busCall(c *refClient, serial uint32, tok, member, arg string) {
 	refuse, ok := m.guard(c, serial, tok)
 	if !ok {
@@ -89,7 +82,6 @@ func (m *model) busCall(c *refClient, serial uint32, tok, member, arg string) {
 	reply := func(format string, args ...any) {
 		m.rec(role, "R "+tok+" bus "+format, args...)
 	}
-	// Guards before any rule: monitoring and eavesdropping, a second Hello (readsOthersTraffic, judgeClient)
 	switch {
 	case member == "BecomeMonitor", member == "Hello":
 		refuse(errAccessDenied)
@@ -98,7 +90,6 @@ func (m *model) busCall(c *refClient, serial uint32, tok, member, arg string) {
 		refuse(errAccessDenied)
 		return
 	}
-	// The name in the first argument and the policy the call needs of it (verdict, arg0Policy)
 	need := map[string]rules.Policy{"GetNameOwner": rules.See, "NameHasOwner": rules.See, "RequestName": rules.Own,
 		"ReleaseName": rules.Own, "StartServiceByName": rules.Talk}[member]
 	if need != rules.None {
@@ -160,7 +151,7 @@ func (m *model) busCall(c *refClient, serial uint32, tok, member, arg string) {
 			reply("[3]")
 		}
 	case "StartServiceByName":
-		// The bus looks for the name's service file first
+		// The bus looks for a service file of the name first
 		switch {
 		case arg != lazyName:
 			m.rec(role, "E %s bus %s", tok, errServiceUnknown)

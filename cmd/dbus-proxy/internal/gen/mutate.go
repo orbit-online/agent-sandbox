@@ -6,8 +6,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Mutate changes an encoded message at the byte level: bits flipped, the message cut short, a length field lying
-// (the body's or the header fields', smaller or larger, or huge), a serial of 0, bytes appended
 func Mutate(t *rapid.T, raw []byte) []byte {
 	out := append([]byte(nil), raw...)
 	var order binary.ByteOrder = binary.LittleEndian

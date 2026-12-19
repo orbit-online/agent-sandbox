@@ -10,7 +10,7 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// The header fields and the type each must have. Any other field fails the message, as in xdg-dbus-proxy
+// Any other field fails the message, as in xdg-dbus-proxy. The specification says to ignore it.
 var fieldSigs = map[dbus.HeaderField]byte{
 	dbus.FieldPath:        'o',
 	dbus.FieldInterface:   's',
@@ -23,8 +23,7 @@ var fieldSigs = map[dbus.HeaderField]byte{
 	dbus.FieldUnixFDs:     'u',
 }
 
-// Parses the header fields of raw, whose fixed part was checked already. Only the header: the body stays bytes
-// until something needs to look into it, so its size alone bounds what a message costs
+// The body stays bytes until something looks into it, so its size alone bounds what a message costs.
 func parseHeader(raw []byte, order binary.ByteOrder, end int) (map[dbus.HeaderField]dbus.Variant, error) {
 	fields := map[dbus.HeaderField]dbus.Variant{}
 	pos := 16
@@ -43,7 +42,7 @@ func parseHeader(raw []byte, order binary.ByteOrder, end int) (map[dbus.HeaderFi
 		if _, dup := fields[code]; dup {
 			return nil, fmt.Errorf("Header field %d twice", code)
 		}
-		// The variant's signature: one type code
+		// A variant signature of one type code
 		if raw[pos+1] != 1 || raw[pos+2] != want {
 			return nil, fmt.Errorf("Header field %d has the wrong type", code)
 		}
@@ -111,7 +110,6 @@ func align4(n uint64) uint64 { return (n + 3) &^ 3 }
 
 var errPadding = errors.New("Header padding not nul, or past the header's end")
 
-// Skips the padding from pos to next, nul bytes before end; -1 when they aren't
 func skipPadding(raw []byte, pos, next, end int) int {
 	if next > end {
 		return -1
@@ -126,7 +124,6 @@ func skipPadding(raw []byte, pos, next, end int) int {
 
 var errUnterminated = errors.New("Header string or signature not followed by a nul")
 
-// n bytes at pos followed by a nul, before end, valid UTF-8 without nuls
 func cString(raw []byte, pos, n, end int) (string, error) {
 	if pos+n+1 > end {
 		return "", errors.New("Header string past the header's end")

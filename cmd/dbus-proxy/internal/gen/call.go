@@ -4,23 +4,18 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Names are where a message's names come from: the caller's catalog mixed with the grammar's, as it likes
 type Names struct {
 	Dest, Path, Iface, Member, ErrorName *rapid.Generator[string]
-	// Whether a body may be about the proxy's 4 MiB cap
+	// Now and then a body about the 4 MiB cap of the proxy
 	Huge bool
 }
 
-// GrammarNames draws every name from the grammar
 func GrammarNames() Names {
 	return Names{Dest: rapid.OneOf(WellKnownName(), UniqueName()), Path: ObjectPath(), Iface: InterfaceName(),
 		Member: MemberName(), ErrorName: InterfaceName(), Huge: true}
 }
 
-// Message: a method call mostly, then signals, returns and errors, with the fields its type requires and some it
-// doesn't (a sender, file descriptors claimed), flags of the known three, a signature and a body that matches it four times in five, sometimes a body of
-// about the proxy's 4 MiB cap; then perhaps broken at the header (Perturb). Serial 1: the caller sets its own.
-// replySerials are the serials a return or error answers
+// Serial 1: the caller sets its own. replySerials draws the serial a return or error answers.
 func Message(n Names, replySerials *rapid.Generator[uint32]) *rapid.Generator[*Msg] {
 	return rapid.Custom(func(t *rapid.T) *Msg {
 		m := &Msg{Big: rapid.IntRange(0, 4).Draw(t, "big") == 0, Serial: 1}
@@ -55,7 +50,7 @@ func Message(n Names, replySerials *rapid.Generator[uint32]) *rapid.Generator[*M
 		}
 		sig, sigOK := "", true
 		if n.Huge && rapid.IntRange(0, 9).Draw(t, "huge") == 0 {
-			// An array of bytes about the cap: the header's few hundred bytes decide which side it lands on
+			// The few hundred bytes of the header decide which side of the cap the message lands on
 			sig = "ay"
 			size := rapid.SampledFrom([]int{4<<20 - 4096, 4<<20 - 600, 4<<20 - 300, 4 << 20}).Draw(t, "size")
 			w := &writer{order: m.Order()}
@@ -82,9 +77,6 @@ func Message(n Names, replySerials *rapid.Generator[uint32]) *rapid.Generator[*M
 	})
 }
 
-// GetVersion makes m a Properties.Get of an interface's "version", or a near miss: to a destination, at a path, of an
-// interface, mostly from the lists, else the grammar's; now and then another interface or member, property or
-// arguments
 func GetVersion(t *rapid.T, m *Msg, dest *rapid.Generator[string], paths, ifaces []string) {
 	m.Type = 1
 	m.Fields = nil

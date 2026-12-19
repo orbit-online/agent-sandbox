@@ -1,5 +1,4 @@
-// Package sasl is the proxy's SASL: EXTERNAL toward the bus as the proxy's uid, and the server's half toward a client,
-// EXTERNAL for the uid of the client's socket
+// Package sasl authenticates the proxy to the bus and a client to the proxy, by EXTERNAL alone.
 package sasl
 
 import (
@@ -13,11 +12,10 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// Commands a client may send before BEGIN; real clients need a handful
+// Real clients send a handful before BEGIN.
 const MaxCommands = 32
 
-// Client authenticates to the bus with EXTERNAL as uid, the proxy's own, and returns the bus's GUID. The proxy's first
-// byte goes without credentials: dbus-daemon takes them from SO_PEERCRED
+// The first byte goes without credentials: dbus-daemon takes them from SO_PEERCRED.
 func Client(conn io.Writer, r *wire.Reader, uid int) (string, error) {
 	hexUID := hex.EncodeToString([]byte(strconv.Itoa(uid)))
 	if _, err := conn.Write([]byte("\x00AUTH EXTERNAL " + hexUID + "\r\n")); err != nil {
@@ -37,7 +35,6 @@ func Client(conn io.Writer, r *wire.Reader, uid int) (string, error) {
 	return guid, nil
 }
 
-// NegotiateFDs asks the bus to pass file descriptors, once Client succeeded
 func NegotiateFDs(conn io.Writer, r *wire.Reader) (bool, error) {
 	if _, err := conn.Write([]byte("NEGOTIATE_UNIX_FD\r\n")); err != nil {
 		return false, err
@@ -49,10 +46,8 @@ func NegotiateFDs(conn io.Writer, r *wire.Reader) (bool, error) {
 	return line == "AGREE_UNIX_FD", nil
 }
 
-// Serve is the server's half of SASL toward a client, after the D-Bus specification's state machine, up to BEGIN.
-// EXTERNAL only, for peerUID, the uid the client's socket belongs to: what dbus-daemon would accept from the client
-// through xdg-dbus-proxy, which passes the client's SASL on and the proxy's credentials with it. guid is the bus's;
-// negotiate asks the bus for file descriptor passing when the client asks for it. Returns whether they're passed
+// EXTERNAL for peerUID only: through xdg-dbus-proxy, dbus-daemon sees the SASL of the client with the credentials of
+// the proxy and accepts no more.
 func Serve(conn io.Writer, r *wire.Reader, peerUID int, guid string, negotiate func() (bool, error)) (bool, error) {
 	return (&server{conn, r, peerUID, guid, negotiate}).run()
 }
@@ -70,7 +65,7 @@ func (s *server) reply(line string) error {
 	return err
 }
 
-// The authorization identity EXTERNAL carries, hex-encoded ASCII decimal; empty means the socket's
+// An empty identity means the uid of the socket.
 func (s *server) externalOK(hexID string) bool {
 	if hexID == "" {
 		return true
@@ -157,7 +152,7 @@ func (s *server) run() (bool, error) {
 	}
 }
 
-// Printable ASCII starting with a capital letter, as xdg-dbus-proxy requires: real SASL hex-encodes anything else
+// As xdg-dbus-proxy requires: real SASL hex-encodes anything else.
 func validAuthLine(line string) bool {
 	if line == "" || line[0] < 'A' || line[0] > 'Z' {
 		return false

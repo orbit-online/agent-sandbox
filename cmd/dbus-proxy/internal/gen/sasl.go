@@ -8,10 +8,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// SASL draws what a client sends to authenticate: a nul or another first byte, then commands in any order (AUTH with
-// EXTERNAL or another mechanism, with the right uid, another, or bad hex, DATA, BEGIN, CANCEL, ERROR,
-// NEGOTIATE_UNIX_FD), lowercase and unknown ones, random bytes, lines past 16 KiB and past the count, each ended by
-// CRLF but perhaps the last
 func SASL(uid int) *rapid.Generator[[]byte] {
 	own := hex.EncodeToString([]byte(strconv.Itoa(uid)))
 	other := hex.EncodeToString([]byte(strconv.Itoa(uid + 1)))

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The specification's own examples and limits, each rule once each way
+// Examples and limits from the specification.
 func TestNames(t *testing.T) {
 	long := "a." + strings.Repeat("b", 253)
 	for _, c := range []struct {
@@ -46,7 +46,6 @@ func TestSignatures(t *testing.T) {
 	}
 }
 
-// A body walked against its signature, little-endian
 func TestValues(t *testing.T) {
 	le := binary.LittleEndian
 	str := func(s string) []byte { return append(append(le.AppendUint32(nil, uint32(len(s))), s...), 0) }

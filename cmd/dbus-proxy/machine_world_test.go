@@ -18,16 +18,11 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The world the state machine runs in (machine_test.go): a dbus-daemon of its own, a proxy with static rules,
-// scripted services straight on the bus, clients speaking the wire through the proxy, an observer asking the bus who
-// owns what
-
-// How long a step may take to settle, a connection to close included. Every wait on settle ends as soon as what it
-// waits for happens, so it bounds a failure only: the race detector on a loaded machine can take seconds per step
+// Bounds a failure only: under the race detector on a loaded machine a step can take seconds.
 const settle = 30 * time.Second
 
-// The bus as startBus's, with an activatable name whose start stays pending until someone takes the name: its Exec is
-// the test binary as lazyHelper, which never connects
+// busConfig with an activatable name whose start stays pending until someone takes the name: its Exec is the test
+// binary as lazyHelper, which never connects.
 const machineBusConfig = `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig>
@@ -49,7 +44,6 @@ const machineBusConfig = `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus 
 </busconfig>
 `
 
-// lazyHelper is what the bus starts for org.test.Lazy: it waits for the bus to end and takes no name
 func lazyHelper() {
 	_ = unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0, 0, 0)
 	if os.Getppid() == 1 {
@@ -61,13 +55,12 @@ func lazyHelper() {
 }
 
 type world struct {
-	t    *rapid.T
-	dir  string
-	bus  string // the bus's address
-	addr string // the proxy's
-	obs  *party
-	svcs []*party
-	// Each connection's role by its unique name, and the tokens of generated calls by sender and serial
+	t        *rapid.T
+	dir      string
+	bus      string
+	addr     string
+	obs      *party
+	svcs     []*party
 	mu       sync.Mutex
 	roles    map[string]string
 	callToks map[string]string
@@ -113,7 +106,6 @@ func (w *world) startBus() {
 	w.bus = "unix:path=" + sock
 }
 
-// The proxy, in the test's process, with the config cfg loaded as main loads it
 func (w *world) startProxy(cfg []byte) {
 	sock := filepath.Join(w.dir, "proxy")
 	file := filepath.Join(w.dir, "config.json")
@@ -150,17 +142,15 @@ func (w *world) waitFor(what string, ok func() bool) {
 	}
 }
 
-// A connection straight to the bus, registered
 func (w *world) direct(role string) *party {
 	p := w.dial(role, filepath.Join(w.dir, "bus"))
 	p.hello(w)
-	// The bus's NameAcquired for its unique name, which the model doesn't count
+	// The NameAcquired of the bus for the unique name, which the model doesn't count
 	p.waitUntil(func() bool { return len(p.got) > 0 && p.got[0].member == "NameAcquired" })
 	p.drain()
 	return p
 }
 
-// The role of a unique name, or the name itself when it's no party's
 func (w *world) role(name string) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -170,13 +160,11 @@ func (w *world) role(name string) string {
 	return name
 }
 
-// One connection, speaking the wire: what it receives is collected in order until the connection ends
 type party struct {
 	role   string
 	conn   *net.UnixConn
 	serial uint32
 	unique string
-	// The tokens of the calls it sent, by serial
 	tokens map[uint32]string
 
 	mu     sync.Mutex
@@ -185,7 +173,6 @@ type party struct {
 	wake   chan struct{}
 }
 
-// A message as a party received it
 type inMsg struct {
 	typ                    dbus.Type
 	sender, dest, path     string
@@ -254,7 +241,6 @@ func (p *party) notify() {
 	}
 }
 
-// Sends a message with the given serial
 func (p *party) sendAs(serial uint32, m *dbus.Message) error {
 	data, err := wire.Encode(m, serial)
 	if err != nil {
@@ -264,14 +250,12 @@ func (p *party) sendAs(serial uint32, m *dbus.Message) error {
 	return err
 }
 
-// Sends a message with the next serial, returning it
 func (p *party) send(m *dbus.Message) uint32 {
 	p.serial++
 	_ = p.sendAs(p.serial, m)
 	return p.serial
 }
 
-// waitUntil waits for cond over what the party got, until it closed or settle passed
 func (p *party) waitUntil(cond func() bool) bool {
 	return p.waitFor(settle, cond)
 }
@@ -296,7 +280,6 @@ func (p *party) waitFor(d time.Duration, cond func() bool) bool {
 	}
 }
 
-// takeReply removes and returns the reply to serial, waiting for it
 func (p *party) takeReply(serial uint32) *inMsg {
 	var out *inMsg
 	p.waitUntil(func() bool {
@@ -312,7 +295,6 @@ func (p *party) takeReply(serial uint32) *inMsg {
 	return out
 }
 
-// hello registers the connection and records its role. Called on direct connections and by the machine's Hello
 func (p *party) hello(w *world) *inMsg {
 	r := p.takeReply(p.send(busCall("Hello")))
 	if r == nil || r.typ != dbus.TypeMethodReply || len(r.body) == 0 {
@@ -325,28 +307,25 @@ func (p *party) hello(w *world) *inMsg {
 	return r
 }
 
-// barrier makes sure everything the bus sent the party before now has arrived: a GetId's reply comes after it.
-// Reports false when the connection is closed
+// The reply to GetId comes after everything the bus sent before it.
 func (p *party) barrier() bool {
 	return p.takeReply(p.send(busCall("GetId"))) != nil
 }
 
-// isClosed reports whether the connection ended, waiting up to settle for it when want
 func (p *party) isClosed(want bool) bool {
 	if !want {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		return p.closed
 	}
-	// The proxy ends a connection as it reads the message or the removal that ends it, which under load can take
-	// seconds. A connection wrongly kept open waits all of settle, on each of rapid's attempts to shrink the failure
+	// The proxy ends a connection as it reads the message, which under load can take seconds. A connection wrongly
+	// kept open waits all of settle, on each attempt of rapid to shrink the failure.
 	p.waitFor(settle, func() bool { return false })
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.closed
 }
 
-// drain takes what the party got so far
 func (p *party) drain() []*inMsg {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -355,7 +334,6 @@ func (p *party) drain() []*inMsg {
 	return out
 }
 
-// The bus's owner of a name, asked by the observer: a role, "" for none
 func (w *world) owner(name string) string {
 	r := w.obs.takeReply(w.obs.send(busCall("GetNameOwner", name)))
 	if r == nil {
@@ -368,7 +346,7 @@ func (w *world) owner(name string) string {
 	return w.role(s)
 }
 
-// waitGone waits until the bus dropped a unique name: the bus sent what its leaving causes by then
+// By then the bus has sent what the leaving causes.
 func (w *world) waitGone(unique string) {
 	w.waitFor("the bus to drop "+unique, func() bool {
 		r := w.obs.takeReply(w.obs.send(busCall("NameHasOwner", unique)))

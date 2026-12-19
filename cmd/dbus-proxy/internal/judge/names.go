@@ -7,22 +7,18 @@ import (
 )
 
 const (
-	// Unique names a client's policy tracks
-	maxUniqueIDs = 16384
-	// Well-known names one unique name is recorded as having owned
+	maxUniqueIDs  = 16384
 	maxOwnedNames = 256
 )
 
-// A unique name's policy of its own (TALK for the client itself, SEE for peers that sent it something) and the
-// well-known names it has owned while the proxy watched, whose rules apply to it too. Sticky, as in xdg-dbus-proxy: a
-// name released keeps its rules on its last owner, since a proxy can't drop them without racing
+// policy is TALK for the client itself and SEE for a peer that sent it something. The rules of every well-known name
+// in owned apply too. Sticky, as in xdg-dbus-proxy: a released name keeps its rules on its last owner, since a proxy
+// can't drop them without racing.
 type uniqueID struct {
 	policy rules.Policy
 	owned  []string
 }
 
-// The unique names one client's policy knows, bounded: when full, the oldest that only SEE (a past caller) goes
-// first; when none does, the table refuses and the connection ends
 type nameTable struct {
 	ids   map[string]*uniqueID
 	order []string
@@ -58,7 +54,6 @@ func (t *nameTable) evict() bool {
 	return false
 }
 
-// Raises a unique name's own policy, never lowers it
 func (t *nameTable) raise(id string, p rules.Policy) error {
 	e, err := t.entry(id)
 	if err != nil {
@@ -87,7 +82,7 @@ func (t *nameTable) addOwned(id, name string) error {
 	return nil
 }
 
-// A unique name is never reused, so one that left the bus can go
+// A unique name is never reused, so one that left the bus can go.
 func (t *nameTable) forget(id string) {
 	if _, ok := t.ids[id]; !ok {
 		return
@@ -101,8 +96,7 @@ func (t *nameTable) forget(id string) {
 	}
 }
 
-// The highest policy and the filters for a destination or sender: the bus's own talk for none, a unique name's own
-// policy and the rules of every name it owned, or a well-known name's rules
+// An empty name gets the TALK of the bus itself.
 func (t *nameTable) lookup(r *rules.Rules, name string) (rules.Policy, []*rules.Filter) {
 	if name == "" {
 		return rules.Talk, []*rules.Filter{rules.MatchAll(rules.Talk)}

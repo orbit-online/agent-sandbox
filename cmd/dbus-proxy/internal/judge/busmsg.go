@@ -17,13 +17,12 @@ const (
 	ErrNameHasNoOwner = "org.freedesktop.DBus.Error.NameHasNoOwner"
 	ErrServiceUnknown = "org.freedesktop.DBus.Error.ServiceUnknown"
 
-	// Serials above it are the proxy's own messages to the bus, as in xdg-dbus-proxy
+	// Serials above it belong to the proxy, as in xdg-dbus-proxy.
 	MaxClientSerial = ^uint32(0) - 65536
-	// The largest body of a bus driver call the proxy looks into: names are at most 255 bytes, match rules 1024
+	// Names are at most 255 bytes, match rules 1024.
 	maxInspectBody = 4 << 10
 )
 
-// The first argument when it's a string, for a body no larger than maxInspectBody
 func arg0(m *wire.Message) (string, bool) {
 	if !m.DecodeBody(maxInspectBody) || len(m.Body) == 0 {
 		return "", false
@@ -32,9 +31,7 @@ func arg0(m *wire.Message) (string, bool) {
 	return s, ok
 }
 
-// The messages the proxy makes up. Serials are set when they're encoded
-
-// An error reply as xdg-dbus-proxy makes them: no sender, the error's name as its message
+// As xdg-dbus-proxy makes them: no sender, the error name as the message.
 func errorReply(replySerial uint32, name string) *dbus.Message {
 	return &dbus.Message{
 		Type:  dbus.TypeError,
@@ -72,8 +69,8 @@ func versionReply(replySerial, v uint32) *dbus.Message {
 	}
 }
 
-// What a refused call becomes on its way to the bus, with the call's serial and flags: the bus's reply to it keeps
-// replies in the bus's order, and the proxy swaps it for the refusal
+// A refused call goes to the bus as a Ping with its serial and flags. The reply of the bus keeps replies in bus order,
+// and the proxy swaps it for the refusal.
 func ping(flags dbus.Flags) *dbus.Message {
 	return &dbus.Message{
 		Type:  dbus.TypeMethodCall,
@@ -87,7 +84,6 @@ func ping(flags dbus.Flags) *dbus.Message {
 	}
 }
 
-// A call of the proxy's own to the bus
 func busCall(member string, args ...any) *dbus.Message {
 	m := &dbus.Message{
 		Type: dbus.TypeMethodCall,
@@ -105,14 +101,12 @@ func busCall(member string, args ...any) *dbus.Message {
 	return m
 }
 
-// The match rule that tells the proxy who owns a name
 func ownerMatch(name string) string {
 	return "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged'," +
 		"arg0='" + name + "'"
 }
 
-// Whether a match rule asks for messages not addressed to the client: any "eavesdrop" followed by "=", as
-// xdg-dbus-proxy's is_eavesdrop has it, which also refuses eavesdrop='false'
+// As is_eavesdrop of xdg-dbus-proxy: any "eavesdrop" followed by "=", so eavesdrop='false' too.
 func isEavesdrop(rule string) bool {
 	for i := 0; ; {
 		j := indexFrom(rule, "eavesdrop", i)

@@ -19,7 +19,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// A service that never answers: it eavesdrops its own traffic
+// Eavesdropping its own traffic, it never answers.
 func silentService(t *testing.T, bus string) {
 	svc := connect(t, bus)
 	if _, err := svc.RequestName(svcName, dbus.NameFlagDoNotQueue); err != nil {
@@ -33,7 +33,6 @@ func silentService(t *testing.T, bus string) {
 	}()
 }
 
-// Calls awaiting replies stop at judge.MaxPendingReplies each way
 func TestPendingReplyCaps(t *testing.T) {
 	bus := startBus(t)
 	silentService(t, bus)
@@ -59,7 +58,6 @@ func TestPendingReplyCaps(t *testing.T) {
 	}
 }
 
-// A client over its share of memory is disconnected; others go on
 func TestMemoryBudget(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
@@ -81,7 +79,6 @@ func TestMemoryBudget(t *testing.T) {
 	}
 }
 
-// File descriptors queued for a client that doesn't read count against its share: past it, it's disconnected
 func TestQueuedFDs(t *testing.T) {
 	bus := startBus(t)
 	const share = 256
@@ -95,7 +92,7 @@ func TestQueuedFDs(t *testing.T) {
 	for i := range fds {
 		fds[i] = dbus.UnixFD(r.Fd())
 	}
-	// Padded, so the client's socket buffer fills and the rest wait in the proxy's queue
+	// Padded, so the socket buffer of the client fills and the rest waits in the queue of the proxy
 	pad := strings.Repeat("x", 50<<10)
 	for i := 0; i*64 <= share+12*64; i++ {
 		sig := &dbus.Message{Type: dbus.TypeSignal, Headers: map[dbus.HeaderField]dbus.Variant{
@@ -110,8 +107,7 @@ func TestQueuedFDs(t *testing.T) {
 			break
 		}
 	}
-	// The client reads nothing: the proxy holds what's queued for it until it ends the client, which the bus sees
-	// as the client's name gone
+	// The bus sees the proxy ending the client as the name of the client gone
 	watcher := connect(t, bus)
 	for deadline := time.Now().Add(closeTimeout); time.Now().Before(deadline) && hasOwner(t, watcher, rc.name); {
 		time.Sleep(50 * time.Millisecond)
@@ -121,7 +117,6 @@ func TestQueuedFDs(t *testing.T) {
 	}
 }
 
-// Out of file descriptors, the proxy keeps accepting once clients free some
 func TestAcceptEMFILE(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
@@ -152,7 +147,7 @@ func TestAcceptEMFILE(t *testing.T) {
 	}
 }
 
-// A bus that takes connections and never answers, so each client the proxy accepts stays in its SASL toward the bus
+// The bus never answers, so each client the proxy accepts stays in its SASL toward the bus.
 func mutedBus(t *testing.T) (string, *atomic.Int32) {
 	path := filepath.Join(t.TempDir(), "bus")
 	l, err := net.Listen("unix", path)
@@ -185,7 +180,6 @@ func mutedBus(t *testing.T) (string, *atomic.Int32) {
 	return "unix:path=" + path, &n
 }
 
-// maxClients connections at once: the next is closed as it's accepted, the others stay
 func TestMaxClients(t *testing.T) {
 	bus, dialed := mutedBus(t)
 	addr := startProxy(t, bus)

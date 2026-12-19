@@ -5,13 +5,8 @@ import (
 	"fmt"
 )
 
-// Bodies ("Marshaling"): the values of the signature in order, each aligned to its type, padding nul, booleans 0 or
-// 1, strings UTF-8 with a nul after them, arrays at most 64 MiB, a variant's signature a single complete type, file
-// descriptors indexes below the message's UNIX_FDS, and containers, variants included, nested at most 64 deep
-
 const MaxDepth = 64
 
-// CheckBody checks a message's body against its SIGNATURE field: none means an empty body
 func CheckBody(m *Message) error {
 	sig := ""
 	if f, ok := m.Field(FieldSignature); ok && f.Sig == "g" {
@@ -24,8 +19,7 @@ func CheckBody(m *Message) error {
 	return CheckValues(m.Order, sig, m.Body, nfds)
 }
 
-// CheckValues checks that body holds exactly the values of sig, a valid signature, marshalled in order (the body
-// starts 8-aligned)
+// "Marshaling". The body starts 8-aligned.
 func CheckValues(order binary.ByteOrder, sig string, body []byte, nfds uint32) error {
 	if Signature(sig) == Invalid {
 		return fmt.Errorf("signature %q", sig)
@@ -44,7 +38,6 @@ func CheckValues(order binary.ByteOrder, sig string, body []byte, nfds uint32) e
 	return nil
 }
 
-// The first single complete type of a valid signature
 func firstType(s string) string {
 	switch s[0] {
 	case 'a':
@@ -78,7 +71,6 @@ func alignment(c byte) int {
 	return 4
 }
 
-// One value of single complete type t, depth containers deep
 func (r *reader) value(t string, depth int) error {
 	if depth > MaxDepth {
 		return fmt.Errorf("nested past %d", MaxDepth)

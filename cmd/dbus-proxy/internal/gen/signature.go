@@ -6,10 +6,9 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Basic type codes; 'h' only where file descriptors come along
+// No 'h': it goes only where file descriptors come along.
 const basics = "ybnqiuxtdsog"
 
-// A single complete type of at most depth containers: basic types, variants, arrays, dicts and structs
 func singleType(t *rapid.T, depth int) string {
 	k := rapid.IntRange(0, 9).Draw(t, "kind")
 	if depth <= 0 || k < 5 {
@@ -34,8 +33,6 @@ func singleType(t *rapid.T, depth int) string {
 	return b.String()
 }
 
-// ValidSignature: up to four single complete types, or a deep legal one at the specification's limits: 32 arrays,
-// 32 structs, both, 255 bytes
 func ValidSignature() *rapid.Generator[string] {
 	return rapid.Custom(func(t *rapid.T) string {
 		switch rapid.IntRange(0, 9).Draw(t, "shape") {
@@ -56,8 +53,6 @@ func ValidSignature() *rapid.Generator[string] {
 	})
 }
 
-// InvalidSignature: a near miss: unbalanced, an empty struct, a dict entry outside an array or with a container key
-// or three types, nesting past the limits, 256 bytes, a code that isn't one
 func InvalidSignature() *rapid.Generator[string] {
 	return rapid.Custom(func(t *rapid.T) string {
 		ok := singleType(t, 2)
@@ -87,7 +82,6 @@ func InvalidSignature() *rapid.Generator[string] {
 	})
 }
 
-// Signature: valid three times in four
 func Signature() *rapid.Generator[string] {
 	return rapid.Custom(func(t *rapid.T) string {
 		if rapid.IntRange(0, 3).Draw(t, "valid") > 0 {

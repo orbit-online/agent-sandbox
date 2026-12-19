@@ -11,21 +11,13 @@ import (
 	"strings"
 )
 
-// The proxy's static rules as docs/permissions.md (D-Bus) describes their config: a JSON object of well-known names
-// (exact, not the bus driver's), each an object of a "policy" ("see", "talk" or "own"), "call" and "broadcast"
-// lists of rules and "versions", at least one rule or a policy; a rule is [METHOD][@PATH], METHOD "*", "IFACE.*" or
-// "IFACE.MEMBER", PATH an object path, one ending in "/*" for it and its subtree, or "/*" for any; "versions" an
-// object of IFACE@PATH, an interface and an exact path, to a uint32 in decimal, each a rule. No key twice, no other
-// field, no null, nothing after the object; at most 64 KiB, 64 names and 64 rules a list or versions. Read here as a
-// tree of the JSON first, then checked, without the proxy's decoder
-
 const (
 	ConfigMaxBytes = 64 << 10
 	ConfigMaxNames = 64
 	ConfigMaxRules = 64
 )
 
-// A JSON value as read: an object's members in order, duplicates kept
+// The members of an object in order, duplicates kept.
 type jsonValue struct {
 	tok     json.Token
 	members []jsonMember
@@ -70,11 +62,10 @@ func readJSON(dec *json.Decoder) (jsonValue, error) {
 	return v, err
 }
 
-// One name's rules
 type configRule struct {
-	iface, member string // "" for any
-	hasPath       bool   // a message without a path matches no rule with one
-	path          string // "" for any
+	iface, member string
+	hasPath       bool // A message without a path matches no rule with one
+	path          string
 	subtree       bool
 }
 
@@ -82,16 +73,16 @@ type configName struct {
 	policy     Level
 	calls      []configRule
 	broadcasts []configRule
-	versions   map[string]uint32 // by IFACE@PATH
-	ruled      bool              // any call or broadcast rule or version
+	versions   map[string]uint32 // By IFACE@PATH
+	ruled      bool              // Any call or broadcast rule or version
 }
 
-// Config is a config the proxy takes
 type Config struct {
 	names map[string]*configName
 }
 
-// ParseConfig reads a config, or says why the proxy refuses it
+// Written from docs/permissions.md (D-Bus): a tree of the JSON first, then checked, without the decoder of the
+// proxy.
 func ParseConfig(data []byte) (*Config, error) {
 	if len(data) > ConfigMaxBytes {
 		return nil, errors.New("too big")
@@ -208,7 +199,6 @@ func configRuleOf(s string) (configRule, bool) {
 	return r, true
 }
 
-// Names: the names the config gives rules, sorted
 func (c *Config) Names() []string {
 	var out []string
 	for n := range c.names {
@@ -218,7 +208,7 @@ func (c *Config) Names() []string {
 	return out
 }
 
-// Level is a well-known name's policy: its own, or TALK for any rule (xdg-dbus-proxy's), and TALK for the bus driver
+// Any rule gives its name TALK, as in xdg-dbus-proxy.
 func (c *Config) Level(name string) Level {
 	if name == DriverName {
 		return Talk
@@ -233,8 +223,6 @@ func (c *Config) Level(name string) Level {
 	return n.policy
 }
 
-// Calls is whether the config lets a client call member of iface at path on a well-known name: talk or own, or a
-// call rule that matches
 func (c *Config) Calls(name, path, iface, member string) bool {
 	if name == DriverName {
 		return true
@@ -246,7 +234,6 @@ func (c *Config) Calls(name, path, iface, member string) bool {
 	return n.policy >= Talk || anyRule(n.calls, path, iface, member)
 }
 
-// Version is the version a well-known name's versions give iface at path
 func (c *Config) Version(name, path, iface string) (uint32, bool) {
 	n := c.names[name]
 	if n == nil {
@@ -256,7 +243,6 @@ func (c *Config) Version(name, path, iface string) (uint32, bool) {
 	return v, ok
 }
 
-// Versioned is the names with versions and the paths and interfaces they give them for, sorted, for generators
 func (c *Config) Versioned() (names, paths, ifaces []string) {
 	for name, n := range c.names {
 		for key := range n.versions {
@@ -281,9 +267,7 @@ func anyRule(rs []configRule, path, iface, member string) bool {
 	return false
 }
 
-// Broadcasts is whether a broadcast of member of iface at path from a well-known name reaches a client that asked:
-// the name's own policy talk or own, or a broadcast rule that matches (docs/permissions.md, as xdg-dbus-proxy 0.1.9).
-// A call rule passes none
+// TALK from a rule doesn't count here: a call rule passes no broadcast, as in xdg-dbus-proxy 0.1.9.
 func (c *Config) Broadcasts(name, path, iface, member string) bool {
 	if name == DriverName {
 		return true

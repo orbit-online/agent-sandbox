@@ -13,8 +13,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// A client speaking the wire protocol itself, for what godbus won't send: reused serials, a second Hello, crafted
-// headers, file descriptors where they don't belong
+// For what godbus won't send: reused serials, a second Hello, crafted headers, file descriptors where they don't
+// belong.
 type rawClient struct {
 	t    *testing.T
 	conn *net.UnixConn
@@ -22,7 +22,7 @@ type rawClient struct {
 	name string
 }
 
-// Authenticates with sasl (the lines up to and including BEGIN) and says Hello with serial 1
+// sasl holds the lines up to and including BEGIN. Hello goes with serial 1.
 func rawConnectWith(t *testing.T, addr, sasl string) *rawClient {
 	t.Helper()
 	conn := dialRaw(t, addr)
@@ -46,7 +46,7 @@ func rawConnect(t *testing.T, addr string) *rawClient {
 	return rawConnectWith(t, addr, "\x00AUTH EXTERNAL "+hexUID(os.Getuid())+"\r\nBEGIN\r\n")
 }
 
-// Sends messages with one serial in one write
+// All in one write, with one serial.
 func (rc *rawClient) send(serial uint32, ms ...*dbus.Message) {
 	rc.t.Helper()
 	var buf []byte
@@ -62,7 +62,7 @@ func (rc *rawClient) send(serial uint32, ms ...*dbus.Message) {
 	}
 }
 
-// Sends a message with file descriptors (a copy of stdin's per fd claimed)
+// n copies of stdin.
 func (rc *rawClient) sendFDs(serial uint32, m *dbus.Message, n int) {
 	rc.t.Helper()
 	m.Headers[dbus.FieldUnixFDs] = dbus.MakeVariant(uint32(n))
@@ -89,7 +89,6 @@ func rawFD(t *testing.T, conn *net.UnixConn) int {
 	return fd
 }
 
-// The next message replying to serial, skipping others
 func (rc *rawClient) waitReply(serial uint32) *wire.Message {
 	rc.t.Helper()
 	for {
@@ -103,11 +102,9 @@ func (rc *rawClient) waitReply(serial uint32) *wire.Message {
 	}
 }
 
-// How long closed waits for the proxy to end a connection. It bounds a failure only: a loaded machine (the race
-// detector, a CI runner) can take seconds to judge what a test sent first
+// Bounds a failure only: under the race detector or on a CI runner, judging what a test sent first can take seconds.
 const closeTimeout = 60 * time.Second
 
-// Whether the proxy ends the connection (rather than the read timing out), reading what comes before
 func (rc *rawClient) closed() bool {
 	rc.conn.SetReadDeadline(time.Now().Add(closeTimeout))
 	for {
@@ -129,10 +126,8 @@ func echoTo(dest string) *dbus.Message {
 	}, Body: []any{"x"}}
 }
 
-// A serial reused while its call awaits a reply ends the connection: otherwise the reply to the first call would be
-// judged as the reply to the second, which for a second Hello could give a name's owner TALK. The first call goes to
-// a service that never answers, so it still awaits its reply when the proxy judges the second however slow the
-// proxy is; a call to the bus could have its reply back by then, and the second be no reuse at all
+// The first call goes to a service that never answers, so it still awaits its reply when the proxy judges the second,
+// however slow the proxy is. The reply to a call to the bus could be back by then, and the second be no reuse at all.
 func TestSerialReuse(t *testing.T) {
 	bus := startBus(t)
 	silentService(t, bus)
@@ -152,7 +147,6 @@ func TestSerialReuse(t *testing.T) {
 	}
 }
 
-// A second Hello is refused by the proxy, so its reply can't raise anyone to TALK
 func TestSecondHello(t *testing.T) {
 	bus := startBus(t)
 	svc := startService(t, bus)

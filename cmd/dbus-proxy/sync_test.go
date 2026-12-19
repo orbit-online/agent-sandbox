@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// Started as nixpak starts it (--fd=3 first, the module's --config, --filter last), the proxy writes a byte to the fd
-// once it listens and exits when the other end closes, removing its socket
+// The arguments in the order nixpak passes them.
 func TestSyncFD(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
@@ -56,8 +55,6 @@ func TestSyncFD(t *testing.T) {
 	}
 }
 
-// Arguments the proxy doesn't take are refused, xdg-dbus-proxy's rule flags among them, as are a config missing or
-// invalid (the rules package's tests have the rest)
 func TestBadArguments(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "proxy")
 	cfg := "--config=" + configFile(t, policy("org.test.X", "talk"))

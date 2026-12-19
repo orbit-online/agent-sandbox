@@ -7,7 +7,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// The bus driver and the errors the proxy answers with, for the tests through it
 const (
 	busName  = rules.BusName
 	busPath  = dbus.ObjectPath("/org/freedesktop/DBus")
@@ -18,7 +17,6 @@ const (
 	errServiceUnknown = judge.ErrServiceUnknown
 )
 
-// A call to the bus driver
 func busCall(member string, args ...any) *dbus.Message {
 	m := &dbus.Message{
 		Type: dbus.TypeMethodCall,
@@ -36,7 +34,6 @@ func busCall(member string, args ...any) *dbus.Message {
 	return m
 }
 
-// The first argument when it's a string
 func arg0(m *wire.Message) (string, bool) {
 	if !m.DecodeBody(wire.MaxMessageSize) || len(m.Body) == 0 {
 		return "", false

@@ -8,9 +8,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// FromBus judges a message from the bus: a reply only to a call that was let through (or the proxy's own, which the
-// client never sees), broadcasts by the sender's rules, NameOwnerChanged by the name's policy, the rest passed on.
-// The proxy's own calls in the Action go to the bus. An error ends the connection
+// An error ends the connection.
 func (j *Judge) FromBus(m *wire.Message) (Action, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -18,13 +16,12 @@ func (j *Judge) FromBus(m *wire.Message) (Action, error) {
 	a, err := j.judgeBus(m, &calls)
 	a.Calls = calls
 	if a.Verdict == Forward && len(m.FDs()) > 0 && !j.unixFDs {
-		// The client didn't negotiate file descriptors; the bus passes them only because the proxy did
+		// The client didn't negotiate file descriptors; the bus passes them because the proxy did
 		a.Verdict = Drop
 	}
 	return a, err
 }
 
-// Decides under mu, as judgeClient does
 func (j *Judge) judgeBus(m *wire.Message, fakes *[][]byte) (Action, error) {
 	if isReply(m) {
 		rs, _ := m.ReplySerial()
@@ -49,7 +46,7 @@ func (j *Judge) judgeBus(m *wire.Message, fakes *[][]byte) (Action, error) {
 			return dropped, nil
 		}
 	}
-	// A peer that sent the client something becomes visible to it, so it can follow the peer's lifetime
+	// A peer that sent the client something becomes visible to it, so the client can follow the lifetime of the peer
 	if sender != "" && sender[0] == ':' {
 		if err := j.names.raise(sender, rules.See); err != nil {
 			return Action{}, err
@@ -65,7 +62,6 @@ func (j *Judge) judgeBus(m *wire.Message, fakes *[][]byte) (Action, error) {
 	return forwarded, nil
 }
 
-// A reply to a call the proxy let through or made itself
 func (j *Judge) reply(m *wire.Message, e expect, fakes *[][]byte) (Action, error) {
 	ok := m.Type == dbus.TypeMethodReply
 	switch e.kind {
@@ -96,7 +92,7 @@ func (j *Judge) reply(m *wire.Message, e expect, fakes *[][]byte) (Action, error
 	return forwarded, nil
 }
 
-// The first argument when it's a string array; only for the bus's replies, which may be as long as a message
+// Only for replies of the bus, which may be as long as a message.
 func firstStrings(m *wire.Message) ([]string, bool) {
 	if !m.DecodeBody(wire.MaxMessageSize) || len(m.Body) == 0 {
 		return nil, false
@@ -110,8 +106,6 @@ func isNameOwnerChanged(m *wire.Message) bool {
 		m.Header(dbus.FieldInterface) == busIface && m.Header(dbus.FieldMember) == "NameOwnerChanged"
 }
 
-// NameOwnerChanged reaches the client only for names it may see; their new owners take on their rules. A unique name
-// that left is dropped from the table, since it never comes back
 func (j *Judge) passNameOwnerChanged(m *wire.Message) bool {
 	if !m.DecodeBody(maxInspectBody) || len(m.Body) != 3 {
 		return false
@@ -136,7 +130,6 @@ func (j *Judge) passNameOwnerChanged(m *wire.Message) bool {
 	return true
 }
 
-// A ListNames or ListActivatableNames reply with only the names the client may see
 func (j *Judge) filterNames(m *wire.Message) ([]byte, error) {
 	names, ok := firstStrings(m)
 	if !ok {

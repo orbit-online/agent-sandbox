@@ -16,8 +16,8 @@ import (
 
 func hexUID(uid int) string { return hex.EncodeToString([]byte(strconv.Itoa(uid))) }
 
-// A client's end of a connection Serve answers on, for the test's uid, closed when Serve returns as the proxy does;
-// then what Serve returned, as whether file descriptors are passed or the error
+// The connection closes when Serve returns, as in the proxy. The channel gets what Serve returned: whether file
+// descriptors pass, or the error.
 func dial(t *testing.T) (*net.UnixConn, <-chan any) {
 	t.Helper()
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
@@ -51,7 +51,6 @@ func dial(t *testing.T) (*net.UnixConn, <-chan any) {
 	return conns[0], done
 }
 
-// EXTERNAL for the socket's uid, with and without the initial response, and file descriptors as negotiated
 func TestSASLAccepted(t *testing.T) {
 	for send, want := range map[string]bool{
 		"\x00AUTH EXTERNAL " + hexUID(os.Getuid()) + "\r\nBEGIN\r\n":                                                              false,
@@ -66,7 +65,6 @@ func TestSASLAccepted(t *testing.T) {
 	}
 }
 
-// Another uid, a mechanism other than EXTERNAL and junk are refused
 func TestSASLRefused(t *testing.T) {
 	for _, tc := range []struct{ send, want string }{
 		{"\x00AUTH EXTERNAL " + hexUID(os.Getuid()+1) + "\r\n", "REJECTED EXTERNAL"},
@@ -87,7 +85,6 @@ func TestSASLRefused(t *testing.T) {
 			}
 		}
 	}
-	// BEGIN before OK, and a line with control characters, end the connection
 	for _, send := range []string{"\x00BEGIN\r\n", "\x00AUTH EXTERNAL\x01\r\n", "x"} {
 		conn, _ := dial(t)
 		conn.Write([]byte(send))
@@ -97,7 +94,6 @@ func TestSASLRefused(t *testing.T) {
 	}
 }
 
-// SASL: at most MaxCommands commands, lines at most wire.MaxAuthLine long
 func TestSASLLimits(t *testing.T) {
 	conn, _ := dial(t)
 	conn.Write([]byte("\x00" + strings.Repeat("ERROR\r\n", MaxCommands+8)))

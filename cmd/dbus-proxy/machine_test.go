@@ -15,20 +15,13 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Stateful property tests: rapid runs random sequences of models/proxy.als's actions against the proxy between a real
-// dbus-daemon and clients speaking the wire (machine_world_test.go), and after every step compares what arrived at
-// each end, which connections closed and who owns each name with the reference model (machine_model_test.go,
-// machine_bus_test.go). Each step runs to quiescence first. The actions: clients (machine_clients_test.go), the bus's
-// calls (machine_buscalls_test.go) and services (machine_peers_test.go). It checks D1, D2 and D4.
-//
-// The package build runs 50 sequences of about 30 steps; more with -rapid.checks=1000 -rapid.steps=100 (or
-// RAPID_CHECKS and RAPID_STEPS), a failure again with -rapid.seed or -rapid.failfile as rapid prints them.
+// models/proxy.als: D1, D2 and D4
 func TestProxyMachine(t *testing.T) {
 	rapidDefault(t, "rapid.checks", "50")
 	rapid.Check(t, func(rt *rapid.T) {
 		all := rapid.StateMachineActions(newMachine(rt))
-		// rapid sorts the actions by name and draws earlier ones more often: named by this order, the attacker's
-		// sequencing moves come first
+		// rapid sorts the actions by name and draws earlier ones more often: named by this order, the sequencing
+		// moves of the attacker come first
 		actions := map[string]func(*rapid.T){"": all[""]}
 		for i, a := range []string{"Call", "Generated", "BusCall", "ForgeReply", "Start", "Hello", "Connect",
 			"Acquire", "CallClient", "Reply", "ServiceReply", "Broadcast", "Release", "Disconnect"} {
@@ -38,7 +31,6 @@ func TestProxyMachine(t *testing.T) {
 	})
 }
 
-// rapidDefault sets a rapid flag for this test unless the command line or the environment did
 func rapidDefault(t *testing.T, name, value string) {
 	set := os.Getenv(strings.ToUpper(strings.ReplaceAll(name, ".", "_"))) != ""
 	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
@@ -59,7 +51,6 @@ type machine struct {
 }
 
 func newMachine(t *rapid.T) *machine {
-	// A config of the world's names, which the specification's model of the config takes
 	cfg := gen.Config(configNames, false).Draw(t, "config")
 	if _, err := spec.ParseConfig(cfg); err != nil {
 		t.Fatalf("Config %s: %v", cfg, err)
@@ -71,7 +62,6 @@ func newMachine(t *rapid.T) *machine {
 		s.drain()
 	}
 	w.obs.drain()
-	// A client registered and one connected to start with
 	mc.hello(t, mc.connect())
 	mc.connect()
 	mc.Check(t)
@@ -83,7 +73,6 @@ func (mc *machine) token() string {
 	return "t" + strconv.Itoa(mc.tok)
 }
 
-// party of a role: a client's or a service's
 func (mc *machine) party(role string) *party {
 	if p := mc.clients[role]; p != nil {
 		return p
@@ -96,8 +85,6 @@ func (mc *machine) party(role string) *party {
 	return nil
 }
 
-// Check compares the world with the model after a step settled: what each party received, which clients are
-// closed, and the bus's owner of every name
 func (mc *machine) Check(t *rapid.T) {
 	mc.settle(t)
 	for _, role := range mapsKeys(mc.m.clients) {
@@ -123,9 +110,8 @@ func (mc *machine) Check(t *rapid.T) {
 	}
 }
 
-// settle runs the step to quiescence: the connections that end have ended and the bus dropped them, then each party
-// has what the bus sent it, services first (a client's message reaches a service through the bus), then clients
-// (what services sent reaches them through the proxy), then services again (clients' replies)
+// Services first, as a message of a client reaches a service through the bus; then clients, as what services sent
+// reaches them through the proxy; then services again, for the replies of clients.
 func (mc *machine) settle(t *rapid.T) {
 	for _, role := range mapsKeys(mc.m.clients) {
 		c, p := mc.m.clients[role], mc.clients[role]
@@ -152,7 +138,6 @@ func (mc *machine) settle(t *rapid.T) {
 	}
 }
 
-// received is what a party got since the last check, each message as the model's rec writes it, sorted
 func (mc *machine) received(p *party) []string {
 	var out []string
 	for _, m := range p.drain() {
@@ -182,7 +167,7 @@ func (mc *machine) normal(p *party, m *inMsg) string {
 	case dbus.TypeError:
 		return fmt.Sprintf("E %s %s %s", tok(m.replySerial), sender, m.errName)
 	case dbus.TypeMethodCall:
-		// The machine's own calls carry their token first; a generated one's is by its sender and serial
+		// The calls of the machine carry their token first; a generated call has one by its sender and serial
 		t, _ := firstString(m.body)
 		if tok, ok := mc.w.callTok(m.sender, m.serial); ok && !isToken(t) {
 			t = tok
@@ -204,7 +189,6 @@ func firstString(body []any) (string, bool) {
 	return s, ok
 }
 
-// A body with unique names as roles and string lists sorted
 func (mc *machine) body(body []any) string {
 	out := make([]any, len(body))
 	for i, v := range body {

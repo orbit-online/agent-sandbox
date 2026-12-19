@@ -14,20 +14,19 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Listens for clients of one bus and applies one set of rules
 type Proxy struct {
 	bus      []*net.UnixAddr
 	rules    *rules.Rules
 	log      *slog.Logger
 	refusals *refusals
 	budget   *wire.Budget
-	uid      int // The uid a client must have
+	uid      int // Of the clients
 
 	mu      sync.Mutex
 	clients int
 }
 
-// Clients connected at once; the app opens a handful
+// The app opens a handful.
 const maxClients = 256
 
 func NewProxy(address string, r *rules.Rules) (*Proxy, error) {
@@ -40,8 +39,7 @@ func NewProxy(address string, r *rules.Rules) (*Proxy, error) {
 		uid: os.Getuid()}, nil
 }
 
-// Accepts clients until the listener closes. Out of file descriptors or memory, it waits and tries again, as
-// net/http does: clients ending free them
+// Out of file descriptors or memory, it waits and tries again, as net/http does: clients that end free them.
 func (p *Proxy) Serve(l *net.UnixListener) error {
 	var backoff time.Duration
 	for {
@@ -82,7 +80,7 @@ func (p *Proxy) Serve(l *net.UnixListener) error {
 	}
 }
 
-// Listens at path, replacing what's there, as xdg-dbus-proxy does
+// Replaces what is at path, as xdg-dbus-proxy does.
 func listen(path string) (*net.UnixListener, error) {
 	os.Remove(path)
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
@@ -93,7 +91,6 @@ func listen(path string) (*net.UnixListener, error) {
 	return l, nil
 }
 
-// The uid of the process at the other end of conn, from SO_PEERCRED
 func peerUID(conn *net.UnixConn) (int, error) {
 	raw, err := conn.SyscallConn()
 	if err != nil {

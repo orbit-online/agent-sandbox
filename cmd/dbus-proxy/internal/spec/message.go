@@ -6,10 +6,6 @@ import (
 	"unicode/utf8"
 )
 
-// Messages ("Message Format"): a fixed header of 16 bytes (byte order, type, flags, version 1, body length, serial),
-// an array of (byte, variant) header fields, padding to 8, then the body. Padding is nul throughout
-
-// Message types and flags
 const (
 	TypeCall   = 1
 	TypeReturn = 2
@@ -22,7 +18,6 @@ const (
 	KnownFlags           = FlagNoReplyExpected | FlagNoAutoStart | FlagAllowInteractive
 )
 
-// Header field codes
 const (
 	FieldPath        = 1
 	FieldInterface   = 2
@@ -35,13 +30,11 @@ const (
 	FieldUnixFDs     = 9
 )
 
-// The type each known field must have
 var FieldTypes = map[byte]string{
 	FieldPath: "o", FieldInterface: "s", FieldMember: "s", FieldErrorName: "s", FieldReplySerial: "u",
 	FieldDestination: "s", FieldSender: "s", FieldSignature: "g", FieldUnixFDs: "u",
 }
 
-// The fields each known type requires
 var Required = map[byte][]byte{
 	TypeCall:   {FieldPath, FieldMember},
 	TypeReturn: {FieldReplySerial},
@@ -54,7 +47,7 @@ const (
 	MaxArray   = 1 << 26
 )
 
-// Field: one header field as read, its variant's signature and value (a string, or uint32 for "u", nil otherwise)
+// Str holds an s, o or g value, U32 a u value. Other values are checked and not kept.
 type Field struct {
 	Code byte
 	Sig  string
@@ -62,7 +55,7 @@ type Field struct {
 	U32  uint32
 }
 
-// Message: one message as read. Fields keeps every field in order, duplicates included
+// Fields keeps every field in order, duplicates included.
 type Message struct {
 	Order    binary.ByteOrder
 	Type     byte
@@ -70,11 +63,10 @@ type Message struct {
 	Serial   uint32
 	Fields   []Field
 	Body     []byte
-	Len      int // The bytes the message took in the stream
+	Len      int
 	HeadSize int // Fixed header and fields, before the padding to the body
 }
 
-// Field returns the first field with code, and whether there is one
 func (m *Message) Field(code byte) (Field, bool) {
 	for _, f := range m.Fields {
 		if f.Code == code {
@@ -84,13 +76,11 @@ func (m *Message) Field(code byte) (Field, bool) {
 	return Field{}, false
 }
 
-// Str is a string field's value, "" when it's missing
 func (m *Message) Str(code byte) string {
 	f, _ := m.Field(code)
 	return f.Str
 }
 
-// Framing: whether a stream holds a whole message, too few bytes for one yet, or bytes no reading of can make one
 type Framing int
 
 const (
@@ -99,8 +89,6 @@ const (
 	Broken
 )
 
-// Frame reads the first message's frame in stream: the fixed header and the lengths. A message within maxLen
-// bytes; Broken with the reason otherwise
 func Frame(stream []byte, maxLen int) (Framing, int, string) {
 	if len(stream) < 16 {
 		return Short, 0, ""
@@ -129,8 +117,7 @@ func Frame(stream []byte, maxLen int) (Framing, int, string) {
 
 func align(n, a uint64) uint64 { return (n + a - 1) / a * a }
 
-// Read parses one whole message (Frame said Whole) and checks its header against the specification. The body is
-// checked apart (CheckBody): a bus reads it, the proxy passes it as it came
+// "Message Format". The body is checked apart: a bus reads it, the proxy passes it as it came.
 func Read(raw []byte) (*Message, error) {
 	order := binary.ByteOrder(binary.LittleEndian)
 	if raw[0] == 'B' {
@@ -171,7 +158,6 @@ func nulPadding(b []byte) error {
 	return nil
 }
 
-// The fixed header and the header fields by the specification's rules
 func (m *Message) checkHeader() error {
 	if m.Type == 0 {
 		return fmt.Errorf("type 0")
@@ -228,7 +214,6 @@ func checkField(f Field) error {
 	return nil
 }
 
-// A reader of marshalled values
 type reader struct {
 	b     []byte
 	pos   int
@@ -268,7 +253,6 @@ func (r *reader) u32() (uint32, error) {
 	return v, nil
 }
 
-// n bytes, a nul after them, valid UTF-8 without nuls
 func (r *reader) text(n int) (string, error) {
 	if err := r.need(n + 1); err != nil {
 		return "", err
@@ -306,8 +290,6 @@ func (r *reader) sig() (string, error) {
 	return r.text(n)
 }
 
-// One header field: its code, a variant of one single complete type, its value. A known field's value is read by
-// its own type; an unknown field's value is read by its signature, which must be valid
 func (r *reader) field() (Field, error) {
 	if err := r.need(1); err != nil {
 		return Field{}, err

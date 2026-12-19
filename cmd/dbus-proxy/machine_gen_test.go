@@ -11,15 +11,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The end-to-end machine's generated messages: a client sends a message drawn from the grammar (internal/gen), to the
-// names of the machine's world and the grammar's, to the bus driver with any method, perhaps broken at the header or
-// mutated at the byte level. The specification's model says whether the proxy reads it (spec.ProxyReads), its
-// verdict (spec.ProxyVerdict) whether it passes, is refused with which error, dropped, or ends the connection. One
-// that would pass with a body that contradicts its signature (spec.CheckBody) isn't sent: what the bus does with it
-// is the bus's. What reaches the other parties is the reference
-// model's, every other client's connection going on
-
-// What the oracle knows of client c: the reference model's state
 type modelView struct {
 	mc *machine
 	c  *refClient
@@ -67,8 +58,7 @@ func (v modelView) Asked(caller string, serial uint32) bool {
 func (v modelView) Awaiting(serial uint32) bool { _, ok := v.c.pending[serial]; return ok }
 func (v modelView) HelloSent() bool             { return v.c.helloed }
 
-// The bus driver's methods a generated call may name: those the proxy refuses and those it passes that change
-// nothing on the bus (BusCall has the rest), and the grammar's
+// The methods that pass here change nothing on the bus; the others are actions of their own.
 var genDriverMembers = []string{"UpdateActivationEnvironment", "BecomeMonitor", "ReloadConfig", "GetMachineId",
 	"GetConnectionUnixProcessID", "GetConnectionCredentials", "GetConnectionUnixUser", "ListQueuedOwners",
 	"NameHasOwner", "GetNameOwner", "GetId", "ListNames", "ListActivatableNames", "Introspect", "Ping"}
@@ -78,7 +68,7 @@ var genDriverIfaces = []string{spec.BusIface, spec.BusIface, "", "org.freedeskto
 
 func (mc *machine) genNames() gen.Names {
 	// Not the activatable name: the bus holds what goes to it, a call or one with a broken body, until someone takes
-	// it (Start has it)
+	// it
 	var names []string
 	for _, d := range mc.destinations() {
 		if d != lazyName {
@@ -91,7 +81,6 @@ func (mc *machine) genNames() gen.Names {
 			gen.MemberName()), ErrorName: gen.InterfaceName(), Huge: true}
 }
 
-// Generated: a registered client sends a generated message
 func (mc *machine) Generated(t *rapid.T) {
 	role := pick(t, mc.registered(), "client")
 	c, p := mc.m.clients[role], mc.clients[role]
@@ -120,16 +109,16 @@ func (mc *machine) Generated(t *rapid.T) {
 	}
 	read, sm, _ := spec.ProxyReads(raw, 0)
 	if read == spec.Judged && sm.Len < len(raw) {
-		// Bytes after the message start another, which the proxy reads while the first is on its way: a race this
-		// machine leaves to the judge's
+		// Bytes after the message start another, which the proxy reads while the first is on its way: a race left to
+		// TestJudgeMachine
 		raw = raw[:sm.Len]
 	}
 	var v spec.Verdict
 	if read == spec.Judged {
 		v = spec.ProxyVerdict(sm, modelView{mc, c})
 		if v.Kind == spec.Forward && spec.CheckBody(sm) != nil {
-			// A body that contradicts its signature is the bus's to refuse, which it does by disconnecting the
-			// proxy's connection, or, seen here, by holding it: the judge's machine has the proxy pass them
+			// The bus refuses a body that contradicts its signature by disconnecting the proxy or, seen here, by
+			// holding it. TestJudgeMachine has the proxy pass them.
 			t.Skip("a broken body the proxy passes")
 		}
 	}
@@ -170,14 +159,13 @@ func (mc *machine) Generated(t *rapid.T) {
 	}
 }
 
-// genForwarded: what a generated message the proxy let through does on the bus
 func (mc *machine) genForwarded(role string, sm *spec.Message, toBus bool, tok string) {
 	m, c := mc.m, mc.m.clients[role]
 	reply := sm.Type == spec.TypeCall && sm.Flags&spec.FlagNoReplyExpected == 0
 	member, dest := sm.Str(spec.FieldMember), sm.Str(spec.FieldDestination)
 	if toBus {
 		if reply {
-			// The bus driver's answer, whatever it is: a return or an error, from the bus
+			// A return or an error, from the bus
 			m.rec(role, "? %s bus *", tok)
 		}
 		return
@@ -213,13 +201,12 @@ func (mc *machine) genForwarded(role string, sm *spec.Message, toBus bool, tok s
 	}
 	m.callTo(target, role, sm.Serial, member, tok, destRole)
 	if t := m.clients[target]; !reply && t != nil {
-		// No reply expected: the callee's proxy awaits none
+		// No reply expected: the proxy of the callee awaits none
 		delete(t.peer, peerKey{role, sm.Serial})
 	}
 }
 
-// matches is whether a received message, as normal writes it, is what want says: want's trailing "*" matches any
-// rest, a leading "?" any kind of reply
+// A trailing "*" in want matches any rest, a leading "?" any kind of reply.
 func matches(got, want string) bool {
 	if strings.HasPrefix(want, "? ") {
 		if len(got) < 2 || (got[0] != 'R' && got[0] != 'E') {
@@ -233,7 +220,6 @@ func matches(got, want string) bool {
 	return got == want
 }
 
-// sameMessages is whether got and want pair up by matches
 func sameMessages(got, want []string) bool {
 	if len(got) != len(want) {
 		return false
@@ -277,7 +263,6 @@ func (w *world) callTok(unique string, serial uint32) (string, bool) {
 	return tok, ok
 }
 
-// isToken is whether s is one of mc.token's
 func isToken(s string) bool {
 	if len(s) < 2 || s[0] != 't' {
 		return false

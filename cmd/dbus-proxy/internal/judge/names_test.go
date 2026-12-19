@@ -7,7 +7,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/rules"
 )
 
-// Match rules that ask for others' traffic, as xdg-dbus-proxy's is_eavesdrop
 func TestEavesdropMatch(t *testing.T) {
 	for rule, want := range map[string]bool{
 		"eavesdrop=true": true, "type='signal', eavesdrop\n= 'false'": true, "member='eavesdrop'": false,
@@ -19,7 +18,6 @@ func TestEavesdropMatch(t *testing.T) {
 	}
 }
 
-// The unique name table stays bounded: past callers go first, then it refuses
 func TestNameTableBound(t *testing.T) {
 	nt := newNameTable()
 	for i := 0; i < maxUniqueIDs; i++ {
@@ -38,7 +36,6 @@ func TestNameTableBound(t *testing.T) {
 	}
 }
 
-// One unique name is recorded owning at most maxOwnedNames names; the next ends the connection
 func TestOwnedNamesBound(t *testing.T) {
 	nt := newNameTable()
 	for i := range maxOwnedNames {

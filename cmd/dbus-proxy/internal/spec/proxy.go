@@ -2,18 +2,13 @@ package spec
 
 import "fmt"
 
-// The proxy's rules beyond the specification, from docs/permissions.md (D-Bus) and the proxy's own documented
-// choices, each a connection ended: a message past 4 MiB; what the specification says to ignore, which the proxy
-// refuses as xdg-dbus-proxy does (unknown message types and header fields) or godbus does (unknown flags); more file
-// descriptors claimed than one sendmsg carries, or than arrived
-
 const (
 	ProxyMaxMessage = 4 << 20
 	ProxyMaxFDs     = 253
 )
 
-// ProxyHeader checks what the proxy adds to the specification's header rules, for a message whose header the
-// specification takes
+// What the specification says to ignore, the proxy refuses: unknown message types and header fields as
+// xdg-dbus-proxy does, unknown flags as godbus does.
 func ProxyHeader(m *Message, fdsArrived int) error {
 	if m.Type > TypeSignal {
 		return fmt.Errorf("unknown type %d", m.Type)
@@ -32,8 +27,6 @@ func ProxyHeader(m *Message, fdsArrived int) error {
 	return nil
 }
 
-// Outcome of one message from a client at the wire, before any rule: read and judged by the rules, the connection
-// ended, or waiting for more bytes
 type Outcome int
 
 const (
@@ -42,8 +35,6 @@ const (
 	Waiting
 )
 
-// ProxyReads is what the proxy makes of the first message in a client's stream, with fdsArrived file descriptors
-// sent along: the message, when it gets judged, and how many bytes it took
 func ProxyReads(stream []byte, fdsArrived int) (Outcome, *Message, string) {
 	framing, n, why := Frame(stream, ProxyMaxMessage)
 	switch framing {
@@ -62,11 +53,8 @@ func ProxyReads(stream []byte, fdsArrived int) (Outcome, *Message, string) {
 	return Judged, m, ""
 }
 
-// The largest body of a bus driver call the proxy looks into (docs/permissions.md: "bus driver calls up to 4 KiB")
 const ProxyMaxInspect = 4 << 10
 
-// ProxyArg0 is the first argument of a message the proxy looks into, when it's a string: a body of at most 4 KiB that
-// holds the values of its signature
 func ProxyArg0(m *Message) (string, bool) {
 	sig := ""
 	if f, ok := m.Field(FieldSignature); ok {
@@ -80,8 +68,6 @@ func ProxyArg0(m *Message) (string, bool) {
 	return s, err == nil
 }
 
-// ProxyGetVersion is the interface a call asks the "version" property of: org.freedesktop.DBus.Properties.Get with
-// two strings, the second "version", in a body of at most 4 KiB
 func ProxyGetVersion(m *Message) (string, bool) {
 	sig := ""
 	if f, ok := m.Field(FieldSignature); ok {

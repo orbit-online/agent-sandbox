@@ -7,17 +7,11 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// The checks on header fields godbus's IsValid and ParseSignature leave out: the destination and sender are bus names,
-// nothing uses the reserved local path or interface, which the bus daemon disconnects a client for, and a signature
-// has no empty struct and no dict entry with a key that isn't a basic type
-
 const (
 	localPath      = "/org/freedesktop/DBus/Local"
 	localInterface = "org.freedesktop.DBus.Local"
 )
 
-// A bus name: unique (a colon, then elements that may start with a digit) or well-known (none starting with one),
-// two or more elements of [A-Za-z0-9_-], at most 255 bytes
 func validBusName(s string) bool {
 	if len(s) > 255 {
 		return false
@@ -41,6 +35,7 @@ func validBusName(s string) bool {
 	return true
 }
 
+// IsValid of godbus checks none of these. dbus-daemon disconnects a client that uses the local path or interface.
 func checkNames(h map[dbus.HeaderField]dbus.Variant) error {
 	for _, f := range []dbus.HeaderField{dbus.FieldDestination, dbus.FieldSender} {
 		if v, ok := h[f]; ok && !validBusName(v.Value().(string)) {
@@ -59,7 +54,7 @@ func checkNames(h map[dbus.HeaderField]dbus.Variant) error {
 	return nil
 }
 
-// What the D-Bus specification refuses in a signature godbus parsed: "()" and a dict key other than a basic type
+// ParseSignature of godbus takes "()" and dict keys that are not basic types; the specification refuses both.
 func fullSignature(s string) bool {
 	for i := 0; i+1 < len(s); i++ {
 		if s[i] == '(' && s[i+1] == ')' {

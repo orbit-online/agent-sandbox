@@ -13,16 +13,10 @@ import (
 	"pgregory.net/rapid"
 )
 
-// A stateful property test of one connection's Judge without sockets or a bus: rapid drives the judge with
-// models/proxy.als's actions, the bus played by a queue of what it sends back, answered one at a time in order, so
-// replies and owners' changes interleave in any order the bus could send them. After every step: D1, a call forwarded
-// to a destination only when the rules let the client call one of its names, through every name the bus ever saw its
-// unique name own (the proxy's table is sticky), and a NameOwnerChanged only for a name they let it see, by the
-// specification's model of a config generated for each sequence; D2, a reply
-// forwarded only to a call let through and awaiting one, and to a call to the bus only from the bus. 1000 sequences
-// take a second; more with -rapid.checks
+// models/proxy.als: D1 and D2. The bus is a queue answered in order, so replies and owner changes interleave in any
+// order a bus could send them.
 func TestJudgeMachine(t *testing.T) {
-	// Cheap without sockets: 1000 sequences unless the command line says otherwise
+	// Cheap without sockets, so more sequences by default
 	set := false
 	flag.Visit(func(f *flag.Flag) { set = set || f.Name == "rapid.checks" })
 	if !set {
@@ -40,38 +34,31 @@ var (
 	wellKnown = []string{"org.test.Talk", "org.test.A", "org.test.B", "org.test.Hidden"}
 )
 
-// A message the bus sends the client later, built when it's delivered
 type busMsg func() *dbus.Message
 
 type judgeMachine struct {
-	rules    *rules.Rules
-	cfg      *spec.Config // The config as the specification's model reads it, for the checks
-	j        *Judge
-	hello    bool
-	selfTalk bool // The client's Hello was answered: its own name is TALK
-	// The serial of the client's Hello
+	rules       *rules.Rules
+	cfg         *spec.Config
+	j           *Judge
+	hello       bool
+	selfTalk    bool // Hello answered: the own name of the client is TALK
 	helloSerial uint32
 	serial      uint32
-	// The refusals made up for the client's messages, by serial: the oracle's verdict (machine_oracle_test.go)
-	refusals map[uint32]spec.Verdict
-	// The refused calls whose Ping awaits the bus's reply, and the ListNames calls awaiting theirs
-	rewrites  map[uint32]bool
-	listNames map[uint32]bool
-	// The bus: who owns each name now, every name each unique name ever owned, the names a match rule watches and
-	// what it has yet to send
+	refusals    map[uint32]spec.Verdict
+	rewrites    map[uint32]bool
+	listNames   map[uint32]bool
+	// The bus as the machine plays it
 	owner   map[string]string
 	owned   map[string]map[string]bool
 	watched map[string]int
 	queue   []busMsg
-	// The calls let through awaiting a reply, by serial: whether to the bus
+	// Whether the call let through went to the bus
 	pending map[uint32]bool
 }
 
-// The paths and interfaces of the machine's configs, which its version calls ask about too
 var configPaths, configIfaces = []string{"/", "/org"}, []string{"org.test.I", "org.test"}
 
 func newJudgeMachine(t *rapid.T) *judgeMachine {
-	// A config of the machine's names, its call's path, interface and member and the grammar's
 	data := gen.Config(gen.ConfigNames{Name: rapid.SampledFrom(wellKnown),
 		Path:   rapid.OneOf(rapid.SampledFrom(configPaths), gen.ObjectPath().Filter(spec.Path)),
 		Iface:  rapid.OneOf(rapid.SampledFrom(configIfaces), gen.InterfaceName().Filter(spec.Interface)),
@@ -89,7 +76,6 @@ func newJudgeMachine(t *rapid.T) *judgeMachine {
 	return m
 }
 
-// A new connection, after the last one ended
 func (m *judgeMachine) connect() {
 	m.j = New(m.rules, true)
 	m.hello, m.selfTalk, m.helloSerial, m.serial = false, false, 0, 0
@@ -122,8 +108,6 @@ func reply(serial uint32, sender string, body ...any) *dbus.Message {
 	return &dbus.Message{Type: dbus.TypeMethodReply, Headers: h, Body: body}
 }
 
-// Whether the config lets the client call member of iface at path on dest: the bus, itself, a well-known name that
-// lets it, or a unique name that ever owned one
 func (m *judgeMachine) allowed(dest, path, iface, member string) bool {
 	if dest == busName || dest == self {
 		return true
@@ -139,7 +123,7 @@ func (m *judgeMachine) allowed(dest, path, iface, member string) bool {
 	return false
 }
 
-// The bus's side of the proxy's own calls: match rules take effect at once, the replies queue up
+// Match rules take effect at once; replies queue.
 func (m *judgeMachine) busTakes(t *rapid.T, calls [][]byte) {
 	for _, data := range calls {
 		c, err := wire.Parse(data)
@@ -174,7 +158,7 @@ func (m *judgeMachine) busTakes(t *rapid.T, calls [][]byte) {
 	}
 }
 
-// What the client sends: nothing while the client is held, as the proxy's reader does
+// Nothing goes while the client is held, as with the reader of the proxy.
 func (m *judgeMachine) send(t *rapid.T, msg *dbus.Message) (Action, uint32) {
 	if m.j.Held() != nil {
 		t.Skip("held")
@@ -201,7 +185,6 @@ func (m *judgeMachine) Hello(t *rapid.T) {
 	m.queue = append(m.queue, func() *dbus.Message { return reply(serial, busName, self) })
 }
 
-// Call: the client calls a well-known or unique name
 func (m *judgeMachine) Call(t *rapid.T) {
 	if !m.hello {
 		t.Skip("no Hello")
@@ -217,7 +200,7 @@ func (m *judgeMachine) Call(t *rapid.T) {
 		}
 		m.pending[serial] = false
 	case Replace:
-		// Refused: a Ping goes to the bus on the call's serial, whose reply becomes the refusal
+		// The bus answers the Ping of the refusal
 		m.rewrites[serial] = true
 		m.queue = append(m.queue, func() *dbus.Message { return reply(serial, busName) })
 	case Drop:
@@ -225,7 +208,6 @@ func (m *judgeMachine) Call(t *rapid.T) {
 	}
 }
 
-// Owner: a name changes hands on the bus, which tells the connection when a match rule watches it
 func (m *judgeMachine) Owner(t *rapid.T) {
 	name := rapid.SampledFrom(wellKnown).Draw(t, "name")
 	to := rapid.SampledFrom(append([]string{""}, peers...)).Draw(t, "owner")
@@ -250,7 +232,6 @@ func (m *judgeMachine) Owner(t *rapid.T) {
 	}
 }
 
-// Answer: the bus sends the next thing it has for the connection
 func (m *judgeMachine) Answer(t *rapid.T) {
 	if len(m.queue) == 0 {
 		t.Skip("nothing")
@@ -260,7 +241,6 @@ func (m *judgeMachine) Answer(t *rapid.T) {
 	m.fromBus(t, msg)
 }
 
-// Reply: a peer or the bus answers a serial, asked or not
 func (m *judgeMachine) Reply(t *rapid.T) {
 	serial := rapid.Uint32Range(1, m.serial+1).Draw(t, "serial")
 	if rapid.Bool().Draw(t, "proxy's own") {
@@ -284,7 +264,7 @@ func (m *judgeMachine) fromBus(t *rapid.T, msg *dbus.Message) {
 	m.busTakes(t, a.Calls)
 	sender := w.Header(dbus.FieldSender)
 	if rs, ok := w.ReplySerial(); ok && sender == busName && m.rewrites[rs] {
-		// The bus's reply to a refusal's Ping, or a forged one in its place: it becomes the refusal
+		// The reply of the bus to the Ping of a refusal, or a forged one in its place
 		delete(m.rewrites, rs)
 		m.checkRefusal(t, rs, a)
 		return

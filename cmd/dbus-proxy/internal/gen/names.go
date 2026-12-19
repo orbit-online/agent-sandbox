@@ -1,8 +1,5 @@
-// Package gen generates D-Bus input for the proxy's property tests from the specification's grammar, valid and
-// invalid alike: names, signatures, header fields, bodies, whole messages and byte-level mutations of them, SASL
-// lines and the proxy's configs. Valid input leans to the unusual (long names, deep signatures, odd paths); invalid
-// input is mostly near misses of the grammar. What's valid is for internal/spec to decide, not the generator: the labels
-// here only steer the mix
+// Package gen generates D-Bus input for the property tests of the proxy: valid input that leans to the unusual, and
+// near misses. Whether input is valid is for internal/spec to decide; the labels here only steer the mix.
 package gen
 
 import (
@@ -17,15 +14,12 @@ const (
 	digits = "0123456789"
 )
 
-// Characters a near miss puts in a name: what the grammar leaves out
 var badChars = []string{" ", "/", "*", "!", ":", "@", "=", "'", "\t", "é", "\x00", "\xff", ".", "-"}
 
 func charFrom(set string) *rapid.Generator[byte] {
 	return rapid.Custom(func(t *rapid.T) byte { return set[rapid.IntRange(0, len(set)-1).Draw(t, "c")] })
 }
 
-// An element of [A-Za-z_] then [A-Za-z0-9_] (with '-' when hyphen), 1 to n bytes; digitFirst lets it start with a
-// digit
 func element(t *rapid.T, n int, hyphen, digitFirst bool) string {
 	first := lower + upper + "_"
 	rest := first + digits
@@ -44,7 +38,6 @@ func element(t *rapid.T, n int, hyphen, digitFirst bool) string {
 	return string(b)
 }
 
-// Elements joined by dots, 2 to 5 of them, or one long name filled up to 255 bytes
 func dotted(t *rapid.T, hyphen, digitFirst bool, room int) string {
 	if rapid.IntRange(0, 9).Draw(t, "long") == 0 {
 		// The longest valid: elements filling exactly room bytes
@@ -74,8 +67,6 @@ func dotted(t *rapid.T, hyphen, digitFirst bool, room int) string {
 	return strings.Join(elems, ".")
 }
 
-// A near miss of a dotted name: an empty element, a leading digit, one element, 256 bytes, a bad character, a
-// leading or trailing dot
 func dottedMiss(t *rapid.T, valid string) string {
 	switch rapid.IntRange(0, 6).Draw(t, "miss") {
 	case 0:
@@ -96,7 +87,6 @@ func dottedMiss(t *rapid.T, valid string) string {
 	return valid + "."
 }
 
-// Draws a valid name most of the time, a near miss otherwise
 func mostly(valid func(*rapid.T) string, miss func(*rapid.T, string) string) *rapid.Generator[string] {
 	return rapid.Custom(func(t *rapid.T) string {
 		v := valid(t)
@@ -107,12 +97,10 @@ func mostly(valid func(*rapid.T) string, miss func(*rapid.T, string) string) *ra
 	})
 }
 
-// WellKnownName: a well-known bus name or a near miss
 func WellKnownName() *rapid.Generator[string] {
 	return mostly(func(t *rapid.T) string { return dotted(t, true, false, 255) }, dottedMiss)
 }
 
-// UniqueName: a unique name (":1.42", or elements that may start with digits) or a near miss
 func UniqueName() *rapid.Generator[string] {
 	return mostly(func(t *rapid.T) string {
 		if rapid.Bool().Draw(t, "plain") {
@@ -128,8 +116,7 @@ func UniqueName() *rapid.Generator[string] {
 	})
 }
 
-// InterfaceName: an interface or error name, or a near miss (a hyphen among them); now and then the reserved local
-// interface, valid by the grammar and refused by the bus
+// Now and then the reserved local interface, valid by the grammar and refused by the bus.
 func InterfaceName() *rapid.Generator[string] {
 	return mostly(func(t *rapid.T) string {
 		if rapid.IntRange(0, 19).Draw(t, "local") == 0 {
@@ -139,7 +126,6 @@ func InterfaceName() *rapid.Generator[string] {
 	}, dottedMiss)
 }
 
-// MemberName: a member or a near miss: a dot, a leading digit, empty, 256 bytes, a bad character
 func MemberName() *rapid.Generator[string] {
 	return mostly(func(t *rapid.T) string {
 		if rapid.IntRange(0, 9).Draw(t, "long") == 0 {
@@ -162,8 +148,7 @@ func MemberName() *rapid.Generator[string] {
 	})
 }
 
-// ObjectPath: "/", or elements of [A-Za-z0-9_] (deep ones, digits first, long ones), now and then the reserved local
-// path, or a near miss: a trailing or doubled slash, none leading, a bad character
+// Now and then the reserved local path, valid by the grammar and refused by the bus.
 func ObjectPath() *rapid.Generator[string] {
 	return mostly(func(t *rapid.T) string {
 		if rapid.IntRange(0, 19).Draw(t, "local") == 0 {

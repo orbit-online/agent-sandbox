@@ -6,17 +6,11 @@ import (
 	"strings"
 )
 
-// The server's side of SASL ("Authentication Protocol", its state diagram for the server), with the proxy's rules on
-// top (docs/permissions.md, D-Bus, and xdg-dbus-proxy's): EXTERNAL only, for the socket's uid; the first byte nul;
-// lines of printable ASCII starting with a capital, at most 16 KiB; at most 32 commands before BEGIN
-
 const (
 	SASLMaxLine     = 16 << 10
 	SASLMaxCommands = 32
 )
 
-// SASLOutcome is what the server makes of what a client sent: its replies in order, and whether it then ended the
-// connection, finished at BEGIN (with file descriptors agreed or not), or waits for more
 type SASLOutcome struct {
 	Replies []string
 	Closed  bool
@@ -24,8 +18,8 @@ type SASLOutcome struct {
 	FDs     bool
 }
 
-// SASLServer runs the server over everything a client sent at once, for a client of uid; the bus agrees to pass file
-// descriptors
+// The state diagram of the server in "Authentication Protocol", with the rules of the proxy and of xdg-dbus-proxy on
+// top. The bus always agrees to pass file descriptors.
 func SASLServer(sent []byte, uid int) SASLOutcome {
 	var out SASLOutcome
 	if len(sent) == 0 {
@@ -97,7 +91,6 @@ func SASLServer(sent []byte, uid int) SASLOutcome {
 	}
 }
 
-// Printable ASCII starting with a capital letter
 func printable(line string) bool {
 	if line == "" || line[0] < 'A' || line[0] > 'Z' {
 		return false

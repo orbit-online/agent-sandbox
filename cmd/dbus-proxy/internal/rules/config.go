@@ -13,14 +13,12 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// The caps on a config: its size, its names, and the rules in one name's call or broadcast list
 const (
 	MaxConfig = 64 << 10
 	MaxNames  = 64
-	MaxRules  = 64
+	MaxRules  = 64 // Each of the call list, the broadcast list and the versions of one name
 )
 
-// The filters of one source by name: the config's or the bus's own
 type Set struct {
 	byName map[string][]*Filter
 }
@@ -29,7 +27,6 @@ func newSet() *Set {
 	return &Set{byName: map[string][]*Filter{}}
 }
 
-// The names the set mentions, sorted
 func (rs *Set) Names() []string {
 	out := make([]string, 0, len(rs.byName))
 	for name := range rs.byName {
@@ -39,7 +36,6 @@ func (rs *Set) Names() []string {
 	return out
 }
 
-// Load reads the config at path (Decode)
 func Load(path string) (*Set, error) {
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -51,18 +47,7 @@ func Load(path string) (*Set, error) {
 	return nil, fmt.Errorf("Config %s: %w", path, err)
 }
 
-// Decode reads a config: a JSON object with an entry per well-known name, exact and not the bus driver's, each an
-// object with a "policy" ("see", "talk" or "own"), "call" and "broadcast" lists of rules, "versions", or more of them:
-//
-//	{"org.freedesktop.portal.Desktop": {"call": ["org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop"],
-//	                                    "versions": {"org.freedesktop.portal.FileChooser@/org/freedesktop/portal/desktop": 1}},
-//	 "org.freedesktop.StatusNotifierItem-100-1": {"policy": "own"}}
-//
-// "versions" maps IFACE@PATH, an interface and an exact object path, to the uint32 the proxy answers a
-// Properties.Get of the interface's "version" there with, in place of the name's owner.
-//
-// Exactly that: a key twice, a field unknown (encoding/json would take "Policy" for "policy"), a null, data after the
-// object, a config past the caps are refused
+// Format: docs/permissions.md (D-Bus). Strict, because encoding/json alone would take "Policy" for "policy".
 func Decode(data []byte) (*Set, error) {
 	if len(data) > MaxConfig {
 		return nil, fmt.Errorf("Over %d bytes", MaxConfig)
@@ -89,7 +74,6 @@ func Decode(data []byte) (*Set, error) {
 	return rs, nil
 }
 
-// object reads a JSON object, calling field with each key and the decoder at its value
 func object(dec *json.Decoder, field func(string) error) error {
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return fmt.Errorf("Not a JSON object: %v %v", t, err)
@@ -113,7 +97,6 @@ func object(dec *json.Decoder, field func(string) error) error {
 	return err
 }
 
-// value reads a JSON value into out, refusing null
 func value[T any](dec *json.Decoder, out *T) error {
 	var p *T
 	if err := dec.Decode(&p); err != nil {
@@ -128,7 +111,6 @@ func value[T any](dec *json.Decoder, out *T) error {
 
 var policies = map[string]Policy{"see": See, "talk": Talk, "own": Own}
 
-// One name's entry
 func decodeName(dec *json.Decoder, name string) ([]*Filter, error) {
 	if !isBusName(name) || name == BusName {
 		return nil, errors.New("Not a well-known bus name other than the bus driver's")
@@ -192,9 +174,7 @@ func decodeName(dec *json.Decoder, name string) ([]*Filter, error) {
 	return fs, err
 }
 
-// A rule, [METHOD][@PATH], not empty: METHOD "*" matches any call, "IFACE.*" any of the interface's, "IFACE.MEMBER"
-// one (split at the last dot as xdg-dbus-proxy does, so "org.foo.Bar" is member Bar of org.foo); PATH is an object
-// path, or one ending in "/*" for it and its subtree, "/*" for any
+// IFACE.MEMBER splits at the last dot, as in xdg-dbus-proxy: "org.foo.Bar" is member Bar of org.foo.
 func parseRule(rule string, t Kind) (*Filter, error) {
 	f := &Filter{policy: Talk, types: t}
 	method, path, hasPath := strings.Cut(rule, "@")
@@ -220,7 +200,6 @@ func parseRule(rule string, t Kind) (*Filter, error) {
 	return f, nil
 }
 
-// A version's key, IFACE@PATH: an interface and an exact object path
 func parseVersionKey(key string) (*Filter, error) {
 	iface, path, ok := strings.Cut(key, "@")
 	if !ok || !isDotted(iface, false) || !dbus.ObjectPath(path).IsValid() {
@@ -229,11 +208,9 @@ func parseVersionKey(key string) (*Filter, error) {
 	return &Filter{policy: Talk, types: Version, hasPath: true, path: path, iface: iface}, nil
 }
 
-// A well-known bus name: two or more dot-separated elements of [A-Za-z0-9_-], none empty or starting with a digit,
-// at most 255 bytes
 func isBusName(name string) bool { return isDotted(name, true) }
 
-// isDotted is a well-known bus name with hyphen, an interface name without
+// With hyphen a well-known bus name, without an interface name.
 func isDotted(name string, hyphen bool) bool {
 	if len(name) > 255 {
 		return false
@@ -250,7 +227,6 @@ func isDotted(name string, hyphen bool) bool {
 	return true
 }
 
-// A member name: one element of [A-Za-z0-9_], at most 255 bytes
 func isMember(name string) bool { return len(name) <= 255 && isElement(name, false) }
 
 func isElement(e string, hyphen bool) bool {

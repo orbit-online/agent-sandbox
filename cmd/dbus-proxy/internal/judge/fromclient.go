@@ -8,7 +8,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// What a message from the client gets, after xdg-dbus-proxy's get_dbus_method_handler
+// After get_dbus_method_handler of xdg-dbus-proxy.
 type verdict int
 
 const (
@@ -37,8 +37,7 @@ func isBusCall(m *wire.Message) bool {
 		m.Header(dbus.FieldInterface) == busIface
 }
 
-// Refused whatever the rules: what lets a client read traffic not addressed to it. The bus resolves a call
-// without an interface by its member, so those count too
+// Refused whatever the rules. The bus resolves a call without an interface by its member, so those count too.
 func readsOthersTraffic(m *wire.Message) bool {
 	if m.Type != dbus.TypeMethodCall || m.Header(dbus.FieldDestination) != busName {
 		return false
@@ -54,7 +53,6 @@ func readsOthersTraffic(m *wire.Message) bool {
 	return false
 }
 
-// The verdict for a call or signal from the client, by its destination's policy and the rules
 func (j *Judge) verdict(m *wire.Message) verdict {
 	dest := m.Header(dbus.FieldDestination)
 	p, fs := j.lookup(dest)
@@ -100,8 +98,6 @@ func (j *Judge) verdict(m *wire.Message) verdict {
 	return deny
 }
 
-// The version the rules have the proxy answer a call with: a Properties.Get of an interface's "version" at a path
-// one of them gives for the destination
 func (j *Judge) version(m *wire.Message) (uint32, bool) {
 	if m.Type != dbus.TypeMethodCall || m.Header(dbus.FieldInterface) != "org.freedesktop.DBus.Properties" ||
 		m.Header(dbus.FieldMember) != "Get" {
@@ -115,7 +111,6 @@ func (j *Judge) version(m *wire.Message) (uint32, bool) {
 	return rules.VersionOf(fs, m.Header(dbus.FieldPath), m.Body[0].(string))
 }
 
-// The policy of the name in a bus call's first argument; none when it has no string there
 func (j *Judge) arg0Policy(m *wire.Message) rules.Policy {
 	name, ok := arg0(m)
 	if !ok || name == "" {
@@ -125,8 +120,7 @@ func (j *Judge) arg0Policy(m *wire.Message) rules.Policy {
 	return p
 }
 
-// FromClient judges a message from the client: forwarded, refused through a Ping whose reply becomes the refusal
-// (Replace), or dropped. An error ends the connection
+// An error ends the connection.
 func (j *Judge) FromClient(m *wire.Message) (Action, error) {
 	if m.Serial() > MaxClientSerial {
 		return Action{}, fmt.Errorf("Client serial %d is in the proxy's range", m.Serial())
@@ -142,10 +136,8 @@ func (j *Judge) FromClient(m *wire.Message) (Action, error) {
 	return a, err
 }
 
-// Decides under mu; the proxy's own calls go in fakes
 func (j *Judge) judgeClient(m *wire.Message, fakes *[][]byte) (Action, error) {
 	if isReply(m) {
-		// Only to a call the client got, and to its caller
 		rs, _ := m.ReplySerial()
 		call := peerCall{m.Header(dbus.FieldDestination), rs}
 		if _, ok := j.awaitPeer[call]; !ok {
@@ -154,10 +146,10 @@ func (j *Judge) judgeClient(m *wire.Message, fakes *[][]byte) (Action, error) {
 		delete(j.awaitPeer, call)
 		return forwarded, nil
 	}
-	var asked string // The name in a bus call's first argument, once its policy refuses the call
+	var asked string // The first argument of a bus call, once its policy refuses the call
 	answer := func(refused string, reply *dbus.Message) (Action, error) {
 		a, err := dropped, error(nil)
-		// Without a reply expected, a Ping would await the bus's reply forever
+		// Without a reply expected, a Ping would await the reply of the bus forever
 		if generatesReply(m) {
 			a, err = j.rewrite(m, reply)
 		}
@@ -166,8 +158,7 @@ func (j *Judge) judgeClient(m *wire.Message, fakes *[][]byte) (Action, error) {
 	}
 	refuse := func(name string) (Action, error) { return answer(name, errorReply(m.Serial(), name)) }
 	if _, ok := m.ReplySerial(); ok {
-		// xdg-dbus-proxy takes any message with a reply serial for a reply, so a call carrying the serial of a
-		// pending call to the client would pass unchecked
+		// Only a reply carries a reply serial (CVE-2026-94422)
 		return refuse(ErrAccessDenied)
 	}
 	if m.Type == dbus.TypeMethodCall && m.Header(dbus.FieldDestination) == "" {
@@ -181,14 +172,14 @@ func (j *Judge) judgeClient(m *wire.Message, fakes *[][]byte) (Action, error) {
 	hello := isBusCall(m) && m.Header(dbus.FieldMember) == "Hello"
 	if hello {
 		if j.helloSeen {
-			// The bus would end the connection; refusing it here keeps a second Hello's reply from being taken
-			// for the first's
+			// The bus would end the connection. Refused here, the reply to a second Hello can't pass for that of
+			// the first.
 			return refuse(ErrAccessDenied)
 		}
 		kind = expectHello
 	}
 	if n, ok := j.version(m); ok {
-		// Answered in the owner's place, through a Ping as a refusal
+		// Answered in place of the owner, through a Ping as refusals are
 		if !generatesReply(m) {
 			return dropped, nil
 		}
@@ -205,7 +196,7 @@ func (j *Judge) judgeClient(m *wire.Message, fakes *[][]byte) (Action, error) {
 			return answer(AnsweredFalse, boolReply(m.Serial(), false))
 		}
 	case validateMatch:
-		// readsOthersTraffic refused eavesdropping already
+		// Eavesdropping is refused above
 	case validateOwn, validateSee, validateTalk:
 		need := map[verdict]rules.Policy{validateOwn: rules.Own, validateSee: rules.See, validateTalk: rules.Talk}[v]
 		if p := j.arg0Policy(m); p < need {
@@ -235,8 +226,8 @@ func (j *Judge) judgeClient(m *wire.Message, fakes *[][]byte) (Action, error) {
 			return Action{}, err
 		}
 	} else if _, ok := j.awaitBus[m.Serial()]; ok && m.Type == dbus.TypeMethodCall {
-		// The bus answers some calls that expect no reply (the bus driver's errors): one on a serial awaiting a reply
-		// would answer the other call
+		// The bus driver answers some calls that expect no reply with an error. One on a serial awaiting a reply
+		// would answer the other call.
 		return Action{}, fmt.Errorf("Serial %d reused while its call awaits a reply", m.Serial())
 	}
 	if hello && !j.helloSeen {
@@ -246,7 +237,6 @@ func (j *Judge) judgeClient(m *wire.Message, fakes *[][]byte) (Action, error) {
 	return forwarded, nil
 }
 
-// A refused call goes to the bus as a Ping with its serial; the reply to it becomes the refusal
 func (j *Judge) rewrite(m *wire.Message, reply *dbus.Message) (Action, error) {
 	data, err := wire.Encode(ping(m.Flags), m.Serial())
 	if err != nil {
@@ -258,8 +248,6 @@ func (j *Judge) rewrite(m *wire.Message, reply *dbus.Message) (Action, error) {
 	return Action{Verdict: Replace, Message: data}, nil
 }
 
-// After Hello: watch every name the rules mention and ask who owns it now, so its owner's unique name gets its
-// policy, and hold the client until the answers came
 func (j *Judge) initialNameOps(fakes *[][]byte) error {
 	return j.lookupNames(j.rules.Names(), fakes)
 }

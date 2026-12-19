@@ -8,7 +8,6 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// Call rules: a method on a path, an interface's methods on a subtree, anything anywhere
 func TestCallRules(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
@@ -37,8 +36,6 @@ func TestCallRules(t *testing.T) {
 	}
 }
 
-// A broadcast rule lets the broadcasts it matches reach a client that asked, talk and own all of them; without a rule,
-// with see or with a call rule alone, none (xdg-dbus-proxy 0.1.9, CVE-2026-93676)
 func TestBroadcast(t *testing.T) {
 	bus := startBus(t)
 	svc := startService(t, bus)
@@ -75,8 +72,7 @@ func TestBroadcast(t *testing.T) {
 	}
 }
 
-// A version the config gives is answered by the proxy, whose service exports no properties; another interface's goes
-// on to the service by the call rule, another path's is refused
+// The service exports no properties, so only the proxy can answer the version.
 func TestVersion(t *testing.T) {
 	bus := startBus(t)
 	startService(t, bus)
