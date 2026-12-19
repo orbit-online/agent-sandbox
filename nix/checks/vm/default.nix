@@ -50,10 +50,10 @@ let
     # the sandbox, so it stays unwrapped.
     postInstall = "";
   };
-  stateDir = "/home/alice/.local/share/claude-desktop";
+  stateDir = "/home/alice/.local/share/agent-sandbox/claude-desktop";
   sandboxHome = "${stateDir}/home";
   scratchpad = "${stateDir}/tmp-scratchpad";
-  workStateDir = "/home/alice/.local/share/claude-desktop-work";
+  workStateDir = "/home/alice/.local/share/agent-sandbox/claude-desktop-work";
   stub = pkgs.callPackage ../stub-app.nix { };
   fakePortal = pkgs.writers.writePython3Bin "fake-portal" {
     libraries = [ pkgs.python3Packages.dbus-next ];
@@ -174,7 +174,7 @@ let
             "/srv/linked".src = "/srv/fixture-link";
             "/srv/inner" = {
               src = "${sandboxHome}/inner/x";
-              optional = true;
+              missing = "skip";
             };
           };
           # One file in /etc and one in the home, each referencing a store path the sandbox lacks otherwise.

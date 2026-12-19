@@ -81,7 +81,7 @@
       as_alice("/run/current-system/sw/bin/mkdir ${sandboxHome}/inner")
       as_alice("/run/current-system/sw/bin/ln -s /home/alice/victim-a ${sandboxHome}/inner/x")
       app_pid, app_netns, app_mntns, app_pidns, app_caps, app_bus = launch()
-      workstation.succeed("test -L /home/alice/.local/share/claude-desktop/nix/var/nix/gcroots/claude-desktop")
+      workstation.succeed("test -L /home/alice/.local/share/agent-sandbox/claude-desktop/nix/var/nix/gcroots/claude-desktop")
       workstation.succeed("test -d /home/alice/.claude")
       assert in_sandbox(f"readlink /proc/{app_pid}/cwd").strip() == "/home/alice", "the app doesn't start in its home"
       assert app_bus == "1", f"the app (pid {app_pid}) didn't get StatusNotifierItem-{app_pid}-1: {app_bus}"
@@ -1020,7 +1020,7 @@
       assert "args=stop 1000 claude-desktop" in got and fields["CapEff"] == ["0000000000000000"], got
 
   with subtest("a launcher without a network or the open-uri and notifications features: lo alone, no routes, no netkit pair, no DNS, no link opened or notification posted on the host"):
-      launch("claude-desktop-offline", "/home/alice/.local/share/claude-desktop-offline/home")
+      launch("claude-desktop-offline", "/home/alice/.local/share/agent-sandbox/claude-desktop-offline/home")
       def offline_cmd(cmd):
           return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-offline --exec {cmd}")
       links = workstation.succeed(offline_cmd("ip -o link show")).strip().splitlines()

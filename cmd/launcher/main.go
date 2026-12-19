@@ -72,29 +72,28 @@ Options:
 `
 
 type config struct {
-	AppID          string   `json:"appId"`
-	Sandbox        string   `json:"sandbox"` // <app>[-<launcher>]
-	App            string   `json:"app"`     // The app's name for the user
-	AppArgs        []string `json:"appArgs"`
-	Unit           string   `json:"unit"`
-	Journal        string   `json:"journal"` // The journal namespace of the host side
-	SandboxJournal string   `json:"sandboxJournal"`
-	Slice          string   `json:"slice"`
-	AppPid         int      `json:"appPid"`
-	StateDir       string   `json:"stateDir"`
-	Home           string   `json:"home"` // The sandbox's home on the host
-	Scratchpad     string   `json:"scratchpad"`
-	HomeDirs       []string `json:"homeDirs"`
-	RequiredBinds  []string `json:"requiredBinds"`
-	State          string   `json:"state"` // <sandbox>-state
-	StoreRoots     string   `json:"storeRoots"`
-	StoreRootsLink string   `json:"storeRootsLink"`
-	NixpakLauncher string   `json:"nixpakLauncher"`
-	Ready          string   `json:"ready"`    // The line the app prints on stdout when its first window is ready
-	Relaunch       int      `json:"relaunch"` // The status the app exits with to be started again, 0 for none
-	Nameservers    []string `json:"nameservers"`
-	Network        bool     `json:"network"`
-	Hooks          bool     `json:"hooks"` // sandbox-hooks has hooks for this sandbox
+	AppID          string       `json:"appId"`
+	Sandbox        string       `json:"sandbox"` // <app>[-<launcher>]
+	App            string       `json:"app"`     // The app's name for the user
+	AppArgs        []string     `json:"appArgs"`
+	Unit           string       `json:"unit"`
+	Journal        string       `json:"journal"` // The journal namespace of the host side
+	SandboxJournal string       `json:"sandboxJournal"`
+	Slice          string       `json:"slice"`
+	AppPid         int          `json:"appPid"`
+	StateDir       string       `json:"stateDir"`
+	Home           string       `json:"home"` // The sandbox's home on the host
+	HomeDirs       []string     `json:"homeDirs"`
+	Binds          []bindSource `json:"binds"`
+	State          string       `json:"state"` // <sandbox>-state
+	StoreRoots     string       `json:"storeRoots"`
+	StoreRootsLink string       `json:"storeRootsLink"`
+	NixpakLauncher string       `json:"nixpakLauncher"`
+	Ready          string       `json:"ready"`    // The line the app prints on stdout when its first window is ready
+	Relaunch       int          `json:"relaunch"` // The status the app exits with to be started again, 0 for none
+	Nameservers    []string     `json:"nameservers"`
+	Network        bool         `json:"network"`
+	Hooks          bool         `json:"hooks"` // sandbox-hooks has hooks for this sandbox
 	Tools          struct {
 		IP         string `json:"ip"`
 		Journalctl string `json:"journalctl"`

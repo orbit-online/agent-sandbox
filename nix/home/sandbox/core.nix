@@ -56,16 +56,10 @@ let
     # A function, so shellcheck sees the variables of the app used
     prelude = "app_home() {\n:\n${config.build.stateHome}}\n";
   };
-  stateDirs = map (s: s.stateDir) sl.allSandboxes;
-  ownParts = map (d: "${ids.stateDir}/${d}") [
-    "home"
-    "nix"
-    "tmp-scratchpad"
-  ];
   clean = src: if src == "/" then "/" else lib.removeSuffix "/" src;
-  writable =
-    lib.mapAttrsToList (_: b: clean b.src) (lib.filterAttrs (_: b: b.enable && b.rw) config.permissions.binds)
-    ++ [ ids.scratchpad ];
+  writable = lib.mapAttrsToList (_: b: clean b.src) (
+    lib.filterAttrs (_: b: b.enable && b.rw) config.permissions.binds
+  );
   # The binds the bwrap of nixpak mounts in M1, which the bwrap of the FHS env passes on to M2:
   # /sys, because the launcher binds the cgroup of the sandbox at /sys/fs/cgroup in M1, which a clone of the /sys of the
   # host would leave out.
@@ -81,33 +75,28 @@ let
   mounts = pkgs.writeText "${ids.sandbox}-mounts.json" (
     builtins.toJSON {
       mounts =
-        map (b: {
-          kind = if b.rw then "rw" else "ro";
-          source = clean b.src;
-          dest = clean b.path;
-          inherit (b) optional;
-        }) (sl.byDepth (lib.filterAttrs (path: _: !lib.elem path bwrapBinds) config.permissions.binds))
+        map (
+          b:
+          {
+            kind = if b.rw then "rw" else "ro";
+            source = clean b.src;
+            dest = clean b.path;
+          }
+          // lib.optionalAttrs (b.missing != "fail") { inherit (b) missing; }
+        ) (sl.byDepth (lib.filterAttrs (path: _: !lib.elem path bwrapBinds) config.permissions.binds))
         ++ map (d: {
           kind = "rw";
           source = d;
           dest = d;
-          optional = true;
+          missing = "skip";
         }) devices
-        ++ [
-          {
-            kind = "rw";
-            source = ids.scratchpad;
-            dest = "/tmp/claude-{uid}";
-          }
-        ]
         ++ map (f: {
           kind = "ro";
           source = "${f.source}";
           dest = f.path;
         }) (sl.byDepth config.files);
-      inherit stateDirs;
-      own = ownParts;
-      inherit (sl) runtimeDir;
+      inherit (sl) stateRoot runtimeDir;
+      inherit (ids) stateDir;
     }
   );
   binds =
@@ -128,9 +117,9 @@ let
   # <state dir>/home/.. the state dir).
   # In /proc and /var/run every path of the host has another name, and the /proc of the host opens the root of every
   # process of the user.
-  # A state dir, $XDG_RUNTIME_DIR and its .flatpak and agent-sandbox dirs hold the state of other sandboxes, the
+  # The state root, $XDG_RUNTIME_DIR and its .flatpak and agent-sandbox dirs hold the state of other sandboxes, the
   # sockets of the broker, and the nixpak instance info the broker and the launcher take as the identity of a sandbox.
-  # The attach ceiling of the broker denies the same.
+  # internal/denied is the same rule, for the attach and the grants of the broker.
   # The attach opens a source without following a link, so it mounts the path checked here.
   sourceRefusal =
     let
@@ -145,10 +134,8 @@ let
       state =
         src:
         runtime src
-        || lib.any (
-          d:
-          sl.holds src d || (sl.holds d src && !(d == ids.stateDir && lib.any (r: sl.holds r src) ownParts))
-        ) stateDirs;
+        || sl.holds src sl.stateRoot
+        || (sl.holds sl.stateRoot src && !sl.holds ids.stateDir src);
     in
     written:
     let
@@ -224,7 +211,7 @@ in
         rw = true;
       };
     }
-    // lib.genAttrs (map (e: "/etc/${e}") sl.hostEtc) (_: { optional = true; });
+    // lib.genAttrs (map (e: "/etc/${e}") sl.hostEtc) (_: { missing = "skip"; });
     build.coreBinds = [
       "/sys"
       hm.home.homeDirectory

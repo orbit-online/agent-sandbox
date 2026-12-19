@@ -110,7 +110,8 @@ rec {
       "${runtime}/${ids.permissions}/request.sock"
       "/run/systemd/journal.${ids.sandboxJournal}/io.systemd.journal"
     ];
-  stateDirOf = name: "${hm.xdg.dataHome}/${sandboxOf name}";
+  stateRoot = "${hm.xdg.dataHome}/${runtimeDir}";
+  stateDirOf = name: "${stateRoot}/${sandboxOf name}";
   # A - in a slice name nests it in the slice before it: escaped, every launcher has a slice beside app.slice
   sliceOf = name: "${lib.replaceStrings [ "-" ] [ "\\x2d" ] (sandboxOf name)}.slice";
   # One per sandbox of any app: their tray items, named by the pid, share the session bus
@@ -143,8 +144,33 @@ rec {
       permissions = "${sandbox}-permissions";
       displayName = "${app.displayName}${lib.optionalString (name != null) " (${name})"}";
       home = "${stateDir}/home";
-      scratchpad = "${stateDir}/tmp-scratchpad";
       opt = "agent-sandbox.${app.name}: ${lib.optionalString (name != null) "launchers.${name}."}";
+    };
+
+  # For the docs: the attach fills in the uid at launch
+  shownPath = lib.replaceStrings [ "{uid}" ] [ "<uid>" ];
+
+  timer =
+    name: frequency:
+    lib.optionalAttrs (frequency != null) {
+      "${name}.timer" = ''
+        [Timer]
+        OnCalendar=${frequency}
+        Persistent=true
+      '';
+    };
+  frequencyOption =
+    default: what:
+    lib.mkOption {
+      # Written into the unit as it is
+      type = lib.types.nullOr (lib.types.strMatching "[^\n]+");
+      inherit default;
+      example = "Mon *-*-* 04:00";
+      description = ''
+        ${what}, as `OnCalendar=` of its timer in systemd --user of the sandbox (systemd.time(7)), which the build
+        checks with `systemd-analyze calendar`. A run missed while the sandbox wasn't running comes at its next start.
+        `null` leaves the timer out.
+      '';
     };
 
   bwrapOf =

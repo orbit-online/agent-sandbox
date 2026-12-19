@@ -8,7 +8,7 @@ fail() {
   echo "paseo-home: $*" >&2
   exit 1
 }
-h=/build/alice/.local/share/paseo/home
+h=/build/alice/.local/share/agent-sandbox/paseo/home
 config=$h/.paseo/config.json claude=$h/.claude.json record=$h/.local/state/agent-sandbox/mcp-servers.json
 precord=$h/.local/state/agent-sandbox/paseo-plugins.json
 greet=$(jq -r .greet.path "$PLUGINS") quiet=$(jq -r .quiet.path "$PLUGINS")

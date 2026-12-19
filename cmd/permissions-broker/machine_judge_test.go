@@ -27,8 +27,8 @@ type folderSource struct {
 
 // Where two sources match a root as long, which the docs leave open, one without a * decides, then a read-only one
 type ceiling struct {
-	sources []folderSource
-	denied  []string
+	sources             []folderSource
+	stateRoot, stateDir string
 	// The folders there are, cleaned: what a mount can reach
 	folders map[string]bool
 }
@@ -56,10 +56,8 @@ func (c *ceiling) allows(p string, ro bool) (passes, mountable bool) {
 		return false, false
 	}
 	p = filepath.Clean(p)
-	for _, d := range c.denied {
-		if beneath(p, d) || beneath(d, p) {
-			return false, false
-		}
+	if beneath(c.stateRoot, p) || beneath(p, c.stateRoot) && !beneath(p, c.stateDir) {
+		return false, false
 	}
 	rank := func(s folderSource, top string) []int {
 		return []int{len(top), btoi(!strings.Contains(s.path, "*")), btoi(!s.rw)}

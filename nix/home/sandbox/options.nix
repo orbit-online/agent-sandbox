@@ -3,6 +3,7 @@
   lib,
   pkgs,
   sl,
+  launcherName,
   ...
 }:
 let
@@ -10,6 +11,13 @@ let
 in
 {
   options = {
+    stateDir = mkOption {
+      type = types.str;
+      readOnly = true;
+      default = (sl.idsOf launcherName).stateDir;
+      defaultText = lib.literalExpression ''"''${config.xdg.dataHome}/agent-sandbox/<app>[-<name>]"'';
+      description = "Where the launcher keeps its state on the host: its home, its Nix store, and what binds take from it.";
+    };
     sandbox = mkOption {
       type = types.deferredModule;
       default = { };
@@ -27,10 +35,14 @@ in
                   default = true;
                   description = "Mount the path.";
                 };
-                optional = mkOption {
-                  type = types.bool;
-                  default = false;
-                  description = "Skip the bind when the host path is missing. Otherwise the launcher refuses to start.";
+                missing = mkOption {
+                  type = types.enum [
+                    "fail"
+                    "skip"
+                    "create"
+                  ];
+                  default = "fail";
+                  description = "What a launch does when the host path is missing: `fail` refuses to start, `skip` leaves the bind out, `create` makes it a folder, and every missing folder above it, private to the user (mode 700) and following no link. Nothing makes a file: a bind of a file that may be missing takes `skip`.";
                 };
                 src = mkOption {
                   type = types.str;
@@ -49,12 +61,20 @@ in
         );
         default = { };
         description = ''
-          Host paths mounted in the sandbox, keyed by the path in the sandbox.
+          Host paths mounted in the sandbox, keyed by the path in the sandbox, where `{uid}` stands for the uid of
+          the user.
 
           A source is an absolute path in its clean form (no `.`, `..` or empty segments; one trailing slash is
-          fine). It may not hold or lie in the state dir of a launcher, except in `home/`, `nix/` or `tmp-scratchpad/`
-          of this launcher; nor hold `$XDG_RUNTIME_DIR` or lie in the `.flatpak` or `agent-sandbox` dir there; nor be
-          or lie in `/proc` or `/var/run`. An assertion checks all of this.
+          fine). It may not hold or lie in `$XDG_DATA_HOME/agent-sandbox`, where every launcher keeps its state dir,
+          except in this launcher's own `$XDG_DATA_HOME/agent-sandbox/<app>[-<name>]`; nor hold `$XDG_RUNTIME_DIR` or
+          lie in the `.flatpak` or `agent-sandbox` dir there; nor be or lie in `/proc` or `/var/run`. An assertion
+          checks all of this, and the launch again for the mounts it attaches. The grants of the permissions broker follow the same
+          rule.
+
+          A read-write bind of `nix-store.id` in the own state dir lets the sandbox rewrite the record by which the
+          launcher notices a store directory the sandbox put in place of the one it made: the launcher then keeps that
+          store instead of starting `nix/` afresh. (One of the state dir itself fails the assertion below, as bwrap
+          binds `/nix` from it.)
 
           The launch follows no link in a source or a destination. A link before the last name fails the launch,
           naming the link. A link at the last name of a source is mounted as the link, which the sandbox resolves

@@ -83,7 +83,7 @@ func newLiveEnv(t *testing.T) *liveEnv {
 	}
 	lv.caps = oracleCaps(res.Capabilities)
 	// The folders the VM test makes. /srv/mounted is left out: it has a mount beneath it, which no grant reaches across
-	lv.ceiling = &ceiling{denied: cfg.Denied, folders: map[string]bool{lv.root: true, lv.root + "/sub": true}}
+	lv.ceiling = &ceiling{stateRoot: cfg.StateRoot, stateDir: cfg.StateDir, folders: map[string]bool{lv.root: true, lv.root + "/sub": true}}
 	for _, s := range cfg.Folders {
 		lv.ceiling.sources = append(lv.ceiling.sources, folderSource{path: filepath.Clean(s.Path), rw: s.RW})
 	}

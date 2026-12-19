@@ -90,6 +90,7 @@ in
       assert slice == r"${conf.slice}", slice
       workstation.succeed(f"test -L {paseo_state}/nix/var/nix/gcroots/paseo")
       workstation.succeed("test -L /run/user/1000/agent-sandbox/paseo-store-roots")
+      assert " /tmp/claude-" not in in_paseo("cat /proc/self/mountinfo"), "Paseo's sandbox has Claude Code's temp dir"
       paseo4 = in_paseo("ip -4 -o addr show dev eth0").split()[3].split("/")[0]
       claude4 = in_sandbox("ip -4 -o addr show dev eth0").split()[3].split("/")[0]
       assert paseo4 != claude4, paseo4
@@ -239,6 +240,7 @@ in
       )).split()
       assert out == [p["pidns"], p["mnt"], p["net"]], f"--shell in {out}, app in {p}"
 
+  ${import ./legacy-state.nix { inherit nodes; }}
   with subtest("The launcher work: its own app ID and sandbox, no paseo:// handler, no permissions server"):
       w = paseo_launch("paseo-work", work_home)
       assert w["desktopName"] == "sh.paseo.Paseo.work.desktop", w["desktopName"]

@@ -88,8 +88,8 @@ in
               description = ''
                 More sandboxes next to the default one, which is always there. Each has the same options and starts from
                 the module defaults: it takes no setting of the default launcher. It keeps its state in
-                `~/.local/share/${app.name}-<name>`: its own home and what the app keeps there (unless bound), Nix store
-                and scratchpads. It runs as `${app.name}-<name>`, shows as "${app.displayName} (<name>)", and leaves the
+                `~/.local/share/agent-sandbox/${app.name}-<name>`: its own home and what the app keeps there (unless
+                bound) and its Nix store. It runs as `${app.name}-<name>`, shows as "${app.displayName} (<name>)", and leaves the
                 URL handler of the app to the default launcher.
               '';
             };
@@ -108,7 +108,6 @@ in
         inherit (sl.idsOf name)
           sandbox
           appId
-          stateDir
           journal
           sandboxJournal
           ;

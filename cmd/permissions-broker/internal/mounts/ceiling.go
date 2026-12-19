@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/orbit-online/agent-sandbox/internal/denied"
 )
 
 // Source is an entry of permissions.folders
@@ -26,15 +28,13 @@ func CheckSources(sources []Source) error {
 
 // Lexical: the clone opens the path without following a link or crossing a mount beneath the root, so the path checked
 // is the object cloned
-func CheckSource(sources []Source, denied []string, src string, ro bool) (root, rel string, err error) {
+func CheckSource(sources []Source, rule denied.Rule, src string, ro bool) (root, rel string, err error) {
 	if !filepath.IsAbs(src) {
 		return "", "", fmt.Errorf("Not an absolute path: %q", src)
 	}
 	src = filepath.Clean(src)
-	for _, d := range denied {
-		if src == d || strings.HasPrefix(src, d+"/") || strings.HasPrefix(d, strings.TrimSuffix(src, "/")+"/") {
-			return "", "", fmt.Errorf("%s is never granted", src)
-		}
+	if err := rule.Refusal(src); err != nil {
+		return "", "", err
 	}
 	var best *Source
 	for i, s := range sources {
@@ -85,19 +85,4 @@ func names(p string) []string {
 		return nil
 	}
 	return strings.Split(p[1:], "/")
-}
-
-func CheckDenied(denied []string) ([]string, error) {
-	out := make([]string, 0, len(denied))
-	for _, d := range denied {
-		if !filepath.IsAbs(d) {
-			return nil, fmt.Errorf("Denied directory %q isn't an absolute path (an unset variable?)", d)
-		}
-		// A source is opened without following a link, so only a path without any compares against it
-		if real, err := filepath.EvalSymlinks(d); err == nil {
-			d = real
-		}
-		out = append(out, filepath.Clean(d))
-	}
-	return out, nil
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostcmd"
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostsock"
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mounts"
+	"github.com/orbit-online/agent-sandbox/internal/denied"
 	"golang.org/x/sys/unix"
 	"pgregory.net/rapid"
 )
@@ -86,7 +87,8 @@ func newWorld(t *rapid.T, f *fixture) *world {
 		t.Fatal(err)
 	}
 	w.cfg = config{Agent: "Claude", Sandbox: "test", GrantDir: dir + "/grants", ControlSocket: dir + "/control.sock",
-		SandboxGrantDir: dir + "/inside", Window: []string{"window"}, Grants: standingGrants, Denied: []string{w.root + "/d/secret"}}
+		SandboxGrantDir: dir + "/inside", Window: []string{"window"}, Grants: standingGrants,
+		Rule: denied.Rule{StateRoot: w.root + "/d", StateDir: w.root + "/d/sub", RuntimeDir: "agent-sandbox"}}
 	w.startStandIn()
 	fd, err := unix.PidfdOpen(os.Getpid(), 0)
 	if err != nil {
@@ -325,7 +327,7 @@ func (w *world) sources() []mounts.Source {
 }
 
 func (w *world) ceiling() *ceiling {
-	c := &ceiling{denied: []string{w.root + "/d/secret"}, folders: map[string]bool{}}
+	c := &ceiling{stateRoot: w.cfg.StateRoot, stateDir: w.cfg.StateDir, folders: map[string]bool{}}
 	for _, s := range w.sources() {
 		c.sources = append(c.sources, folderSource{path: s.Path, rw: s.RW})
 	}

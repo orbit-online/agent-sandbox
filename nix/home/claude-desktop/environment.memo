@@ -40,3 +40,14 @@ filter=topic=claude-desktop environment.app=claude-desktop
 -- claude-desktop-restart/instructions --
 When the app restarts itself (the hardware acceleration switch, its restart
 prompts), the whole sandbox stops and starts again, with this session in it.
+-- claude-desktop-scratchpad/pragmas --
+filter=topic=agent-sandbox component=filesystem environment.app=claude-desktop
+-- claude-desktop-scratchpad/annotations --
+@heading=## Home
+-- claude-desktop-scratchpad/instructions --
+Claude Code's temp dir `/tmp/claude-<uid>`, with the session scratchpads in
+it, is bound from `tmp-scratchpad/` in the state dir and survives restarts.
+`claude-desktop-scratchpad-prune`, on a timer of `systemd --user`, removes
+session scratchpads with nothing changed in 30 days, at the launcher's
+`scratchpadPrune.frequency` (daily by default), catching up after a time
+the sandbox wasn't running.

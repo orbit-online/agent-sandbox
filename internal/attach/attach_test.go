@@ -14,6 +14,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/orbit-online/agent-sandbox/internal/denied"
 )
 
 // The tests run as the host in a user and mount namespace of their own, so a source can have mounts beneath it. The
@@ -155,11 +157,15 @@ func into(t *testing.T, pid int, l *List) error {
 	}
 	u1F := os.NewFile(uintptr(u1), "u1")
 	defer u1F.Close()
-	if l.RuntimeDir == "" {
-		l.RuntimeDir = "agent-sandbox"
+	if l.Rule == (denied.Rule{}) {
+		l.Rule = testRule
 	}
 	return l.Into(u1F, mnt, uts)
 }
+
+// A rule whose state dirs hold no fixture
+var testRule = denied.Rule{StateRoot: "/nonexistent/state", StateDir: "/nonexistent/state/app",
+	RuntimeDir: "agent-sandbox"}
 
 // mountOpts are the options of the mount on top at each mount point of pid
 func mountOpts(t *testing.T, pid int) map[string]string {

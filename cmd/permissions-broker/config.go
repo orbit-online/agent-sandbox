@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mounts"
+	"github.com/orbit-online/agent-sandbox/internal/denied"
 )
 
 type config struct {
@@ -18,13 +19,13 @@ type config struct {
 	Slice           string           `json:"slice"`
 	SandboxGrantDir string           `json:"sandboxGrantDir"`
 	Window          []string         `json:"window"`
-	Denied          []string         `json:"denied"`
 	Folders         []mounts.Source  `json:"folders"`
 	NetnsNetkit     string           `json:"netnsNetkit,omitempty"`
 	Commands        []commandConfig  `json:"commands"`
 	Sockets         []socketConfig   `json:"sockets"`
 	Grants          []standingConfig `json:"grants"`
 	Overview        json.RawMessage  `json:"overview,omitempty"`
+	denied.Rule
 }
 
 func readConfig(path string) (config, error) {
@@ -45,11 +46,8 @@ func readConfig(path string) (config, error) {
 	for i := range cfg.Window {
 		cfg.Window[i] = os.ExpandEnv(cfg.Window[i])
 	}
-	for i := range cfg.Denied {
-		cfg.Denied[i] = os.ExpandEnv(cfg.Denied[i])
-	}
-	if cfg.Denied, err = mounts.CheckDenied(cfg.Denied); err != nil {
-		return cfg, err
+	if err := cfg.Rule.Check(); err != nil {
+		return cfg, fmt.Errorf("Config %s: %w", path, err)
 	}
 	return cfg, nil
 }

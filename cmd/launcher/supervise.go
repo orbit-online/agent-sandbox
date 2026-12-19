@@ -194,16 +194,15 @@ func supervise(cfg *config, vars, args []string) error {
 
 // A refusal here reaches the caller, before nixpak's launcher runs
 func prepare(cfg *config, p *progress, dns *dns) error {
+	if err := moveLegacyState(cfg); err != nil {
+		return err
+	}
 	// The sandbox can write its home and plant links there, so the files in it are written confined, by cfg.State.
 	// These directories are bind sources, on paths it can't write
 	for _, d := range cfg.HomeDirs {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return err
 		}
-	}
-	// Private, as Claude Code wants its temp dir. Its parent, the state dir, exists from the mkdir of the home
-	if err := os.Mkdir(cfg.Scratchpad, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-		return err
 	}
 	state := exec.Command(cfg.State, append(append([]string{}, cfg.HomeDirs...), "--", "home")...)
 	out, err := state.CombinedOutput()
@@ -236,11 +235,8 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 	if out, err := root.CombinedOutput(); err != nil {
 		return fmt.Errorf("Root the sandbox closure: %w: %s", err, out)
 	}
-	// The attach fails on these too, but only at the hold, after the app unit has started
-	for _, src := range cfg.RequiredBinds {
-		if _, err := os.Stat(src); err != nil {
-			return fmt.Errorf("Bind source %s is missing", src)
-		}
+	if err := prepareBinds(cfg.Binds); err != nil {
+		return err
 	}
 	if p := cfg.Permissions; p != nil {
 		// It finds the sandbox once that runs

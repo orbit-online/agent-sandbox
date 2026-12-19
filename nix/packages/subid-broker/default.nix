@@ -15,6 +15,7 @@ buildGoModule {
       ../../../go.sum
       ../../../cmd/subid-broker
       ../../../internal/attach
+      ../../../internal/denied
       ../../../internal/journal
       ../../../internal/mounttree
       ../../../internal/nofollow

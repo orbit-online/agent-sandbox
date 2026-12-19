@@ -1,29 +1,18 @@
 package mounts
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
+
+	"github.com/orbit-online/agent-sandbox/internal/denied"
 )
 
-func TestCheckDenied(t *testing.T) {
-	for _, bad := range []string{"", "relative", "./x"} {
-		if _, err := CheckDenied([]string{bad}); err == nil {
-			t.Errorf("checkDenied accepted %q", bad)
-		}
-	}
-	dir := t.TempDir()
-	if err := os.Symlink(dir, filepath.Join(dir, "link")); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := CheckDenied([]string{filepath.Join(dir, "link")}); err != nil || got[0] != dir {
-		t.Errorf("checkDenied = %v, %v; want the link resolved", got, err)
-	}
+func rule(root string) denied.Rule {
+	return denied.Rule{StateRoot: root, StateDir: root + "/own", RuntimeDir: "agent-sandbox"}
 }
 
 func TestCheckSource(t *testing.T) {
 	ceil := []Source{{Path: "/srv/notes"}, {Path: "/srv/work", RW: true}, {Path: "/srv/work/keep-ro"}, {Path: "/dev/kvm"}}
-	denied := []string{"/srv/work/state"}
+	rl := rule("/srv/work/state")
 	for _, ok := range []struct {
 		src       string
 		ro        bool
@@ -34,8 +23,9 @@ func TestCheckSource(t *testing.T) {
 		{"/srv/work/x", false, "/srv/work", "x"},
 		{"/srv/work/keep-ro/x", true, "/srv/work/keep-ro", "x"},
 		{"/dev/kvm", true, "/dev/kvm", "."},
+		{"/srv/work/state/own/x", false, "/srv/work", "state/own/x"},
 	} {
-		root, rel, err := CheckSource(ceil, denied, ok.src, ok.ro)
+		root, rel, err := CheckSource(ceil, rl, ok.src, ok.ro)
 		if err != nil || root != ok.root || rel != ok.rel {
 			t.Errorf("checkSource(%s) = %s, %s, %v", ok.src, root, rel, err)
 		}
@@ -48,12 +38,13 @@ func TestCheckSource(t *testing.T) {
 		{"/srv/notesx", true},       // not beneath, only a prefix of the name
 		{"/srv/notes/../etc", true}, // out by ..
 		{"srv/notes", true},         // relative
-		{"/srv/work/state/x", true}, // denied
-		{"/srv/work", true},         // holds a denied directory
+		{"/srv/work/state/x", true}, // another sandbox's state dir
+		{"/srv/work/state", true},   // the state root
+		{"/srv/work", true},         // holds the state root
 		{"/srv", true},
 		{"/srv/work/keep-ro/x", false}, // the longest source decides, and it's read-only
 	} {
-		if _, _, err := CheckSource(ceil, denied, bad.src, bad.ro); err == nil {
+		if _, _, err := CheckSource(ceil, rl, bad.src, bad.ro); err == nil {
 			t.Errorf("checkSource(%s, ro=%v) accepted", bad.src, bad.ro)
 		}
 	}
@@ -73,7 +64,7 @@ func TestCheckSources(t *testing.T) {
 func TestCheckSourceGlob(t *testing.T) {
 	ceil := []Source{{Path: "/srv"}, {Path: "/srv/*/app", RW: true}, {Path: "/srv/b/app"}, {Path: "/srv/ab*ba/c", RW: true},
 		{Path: "/srv/.*/app", RW: true}}
-	denied := []string{"/srv/d/app/state"}
+	rl := rule("/srv/d/app/state")
 	for _, ok := range []struct {
 		src       string
 		ro        bool
@@ -88,11 +79,11 @@ func TestCheckSourceGlob(t *testing.T) {
 		{"/srv/abxba/c/x", false, "/srv/abxba/c", "x"}, // and part of a name
 		{"/srv/.h/app", false, "/srv/.h/app", "."},     // a pattern's leading dot matches a hidden name
 		{"/srv/a/../c/app", false, "/srv/c/app", "."},  // cleaned first
-		{"/srv/d/app/x", false, "/srv/d/app", "x"},     // beside the denied directory
+		{"/srv/d/app/x", false, "/srv/d/app", "x"},     // beside the state root
 		{"/srv/.h/apps", true, "/srv", ".h/apps"},      // the plain source still covers hidden names
 		{"/srv/aba/c", true, "/srv", "aba/c"},          // too short for both ends
 	} {
-		root, rel, err := CheckSource(ceil, denied, ok.src, ok.ro)
+		root, rel, err := CheckSource(ceil, rl, ok.src, ok.ro)
 		if err != nil || root != ok.root || rel != ok.rel {
 			t.Errorf("checkSource(%s) = %s, %s, %v", ok.src, root, rel, err)
 		}
@@ -104,20 +95,33 @@ func TestCheckSourceGlob(t *testing.T) {
 		{"/srv/b/app/x", false},    // the plain source wins, read-only
 		{"/srv/a/b/app", false},    // * stands for one name
 		{"/srv/a/apps", false},     // only the plain source, read-only
-		{"/srv/d/app", false},      // holds a denied directory
-		{"/srv/d/app/state", true}, // denied
+		{"/srv/d/app", false},      // holds the state root
+		{"/srv/d/app/state", true}, // the state root
 	} {
-		if _, _, err := CheckSource(ceil, denied, bad.src, bad.ro); err == nil {
+		if _, _, err := CheckSource(ceil, rl, bad.src, bad.ro); err == nil {
 			t.Errorf("checkSource(%s, ro=%v) accepted", bad.src, bad.ro)
 		}
 	}
 	// A * never matches a hidden name without a leading dot in the pattern
-	if _, _, err := CheckSource([]Source{{Path: "/srv/*/app"}}, nil, "/srv/.h/app", true); err == nil {
+	if _, _, err := CheckSource([]Source{{Path: "/srv/*/app"}}, rule("/s"), "/srv/.h/app", true); err == nil {
 		t.Error("checkSource matched a hidden name with *")
 	}
 	// Two sources with a * on the same root: read-only wins
 	two := []Source{{Path: "/srv/*/app", RW: true}, {Path: "/srv/a/*"}}
-	if _, _, err := CheckSource(two, nil, "/srv/a/app", false); err == nil {
+	if _, _, err := CheckSource(two, rule("/s"), "/srv/a/app", false); err == nil {
 		t.Error("checkSource granted read-write where a read-only glob matches the same root")
+	}
+}
+
+// The rule of every sandbox under a ceiling of the whole host: only the runtime dir itself and what holds it, its
+// .flatpak and launchers' dirs, /proc and /var/run are never granted
+func TestCheckSourceRule(t *testing.T) {
+	ceil, rl := []Source{{Path: "/"}}, rule("/home/u/.local/share")
+	for src, want := range map[string]bool{"/proc/1/root": false, "/var/run/x": false, "/run/user/1000": false,
+		"/run/user/1000/.flatpak/x": false, "/run/user/1000/agent-sandbox/x": false, "/run/user/1000/bus": true,
+		"/home/u/.local/share/x": false, "/home/u/.local/share/own/x": true} {
+		if _, _, err := CheckSource(ceil, rl, src, true); (err == nil) != want {
+			t.Errorf("checkSource(%s): %v, want allowed %v", src, err, want)
+		}
 	}
 }

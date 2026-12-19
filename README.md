@@ -34,11 +34,11 @@ The NixOS module, the host side of every app's sandboxes, installs
 `netns-netkit` for group `users`, so the user has to be in it, and needs Linux
 6.8 or later. Then add `@/etc/claude/environment.md` to `~/.claude/CLAUDE.md`.
 
-What a launcher reaches outside the sandbox is set under `permissions`. From the start: `permissions.binds`,
-`permissions.devices` (device nodes, by path), `permissions.bus` (names on the session bus, through the D-Bus proxy),
-`permissions.network.enable` (off: a netns with `lo` alone, for local models), `permissions.network.mdns` (`.local`
-names; on with the network) and `permissions.network.hooks` (executables run in the netns at launch, by name and in
-that order). On request, through the broker (see Permissions): `permissions.commands`, `permissions.sockets`,
+What a launcher reaches outside the sandbox is set under `permissions`. From the start: `permissions.binds` (each
+with `missing`: `fail`, `skip` or `create` when its source isn't there), `permissions.devices` (device nodes, by
+path), `permissions.bus` (names on the session bus, through the D-Bus proxy), `permissions.network.enable` (off: a
+netns with `lo` alone, for local models), `permissions.network.mdns` (`.local` names; on with the network) and
+`permissions.network.hooks` (executables run in the netns at launch, by name and in that order). On request, through the broker (see Permissions): `permissions.commands`, `permissions.sockets`,
 `permissions.folders` and `permissions.grants`. Each is an attrset, so one entry can be overridden or turned off
 (`permissions.binds."/srv/x".enable = false`).
 Where two launchers bind one folder read-write and one of them binds something below it, the other can detach that
@@ -150,8 +150,8 @@ home-manager.users.alice.agent-sandbox.paseo = {
 };
 ```
 
-`paseo` launches it like `claude-desktop` does Claude Desktop, with the same options and `launchers.<name>`, its app
-ID `sh.paseo.Paseo[.<name>]`. A second launch reaches the running app with:
+`paseo` launches it like `claude-desktop` does Claude Desktop, with the same options but `scratchpadPrune`, and
+`launchers.<name>`, its app ID `sh.paseo.Paseo[.<name>]`. A second launch reaches the running app with:
 
 - an absolute directory, the project to open (`paseo .` works; it must be bound at the same path);
 - an agent link `paseo://h/<server>/agent/<agent>`;
@@ -160,7 +160,9 @@ ID `sh.paseo.Paseo[.<name>]`. A second launch reaches the running app with:
 
 Any other argument makes Paseo run as its CLI. Every launcher keeps the state of Paseo (`~/.paseo`, `~/.config/Paseo`)
 and of the agents (`~/.claude`, `~/.claude.json`, `~/.codex`) in its own home; bind them to share. No agent CLI is on
-`path` by default: add the ones Paseo should run.
+`path` by default: add the ones Paseo should run. Claude Code keeps its session scratchpads in `/tmp/claude-<uid>`, on
+the tmpfs; a read-write bind there with `missing = "create"`, from a folder of `stateDir`, keeps them across restarts,
+with no prune timer.
 
 Each launch gives the agents the sandbox's doc and its MCP servers. Claude
 Code gets the doc through `/etc/claude-code/CLAUDE.md` and the servers in
@@ -355,12 +357,18 @@ whole; allow it once to see each request before it's sent, or for a time to let 
 
 ## State and maintenance
 
-Everything the sandbox keeps lives in `~/.local/share/claude-desktop` on the
-host: `home/` (the sandbox's `$HOME`), `nix/` (its store, at `/nix`) and
-`tmp-scratchpad/` (Claude Code's temp dir with the session scratchpads, at
-`/tmp/claude-<uid>`, so they survive restarts). The rest of `/tmp` is a
-tmpfs, as are `/etc`, `/run` and `/var`: what the sandbox writes there is
-gone on restart. `/` itself is read-only.
+Everything the sandbox keeps lives in
+`~/.local/share/agent-sandbox/claude-desktop` on the host (a named launcher in
+`claude-desktop-<name>` beside it): `home/` (the sandbox's `$HOME`), `nix/`
+(its store, at `/nix`) and `tmp-scratchpad/` (Claude Code's temp dir with the
+session scratchpads, bound at `/tmp/claude-<uid>`, so they survive restarts).
+The rest of `/tmp` is a tmpfs, as are `/etc`, `/run` and `/var`: what the
+sandbox writes there is gone on restart. `/` itself is read-only. A launcher
+may bind anything of its own state dir; no launcher may bind another's.
+
+A launcher whose state is still at the earlier `~/.local/share/<app>[-<name>]`
+moves it to the new place at its first start, if nothing is there yet, and
+says so on the splash. When it can't, the start fails with the command to run.
 
 The sandbox's store paths are bound from the host's store, so the launcher
 roots them there too, at `$XDG_RUNTIME_DIR/agent-sandbox/claude-desktop-store-roots`: a GC

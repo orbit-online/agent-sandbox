@@ -91,10 +91,11 @@ pred writes[p: Process, f: File] {
 // ---------------------------------------------------------------------
 // Host files. The grant directory, control.sock and the .flatpak
 // instance dirs (bwrapinfo.json, info) are in $XDG_RUNTIME_DIR; the
-// sandbox's home, store and scratchpad in the launcher's state dir (hm/lib.nix:84-94, hm/store.nix:52-62).
+// sandbox's home and store in the launcher's state dir, which lies in the
+// state root with every other launcher's (hm/lib.nix stateRoot).
 
-one sig FsRoot, RuntimeDir, GrantDir, FlatpakDir, StateDir,
-  SandboxHome, SandboxNix, Scratch extends File {}
+one sig FsRoot, RuntimeDir, GrantDir, FlatpakDir, StateRoot, StateDir,
+  SandboxHome, SandboxNix extends File {}
 // tmpfs and other filesystems made in a namespace: no host file in them
 sig Anon extends File {}
 // The host directories a launcher's `permissions.binds` name, and those an
@@ -110,19 +111,19 @@ fact hostFiles {
   all f: File - Anon - FsRoot | some f.up and f.up not in Anon
   all a: Anon | a.up in Anon
   (GrantDir + FlatpakDir).up = RuntimeDir
-  (SandboxHome + SandboxNix + Scratch).up = StateDir
-  RuntimeDir not in StateDir.*up and StateDir not in RuntimeDir.*up
+  StateDir.up = StateRoot
+  (SandboxHome + SandboxNix).up = StateDir
+  RuntimeDir not in StateRoot.*up and StateRoot not in RuntimeDir.*up
   no (UserBind + CeilingRoot) & Anon
 }
 
-// What may lie beneath a rw bind of the sandbox's: its home, store,
-// scratchpad and the user's rw binds.
-fun rwRoots: set File { SandboxHome + SandboxNix + Scratch + UserBind }
+// What may lie beneath a rw bind of the sandbox's: its home, store and
+// the user's rw binds.
+fun rwRoots: set File { SandboxHome + SandboxNix + UserBind }
 fact links { Link in rwRoots.*~up - rwRoots and no Link.~up }
 
 // The host's mount namespace: its mounts carry no locks (the host made
-// them). M1: bwrap's binds of host mounts, the home, store and
-// scratchpad rw, the store's closure and the grant directory read-only
+// them). M1: bwrap's binds of host mounts, the home and store rw, the store's closure and the grant directory read-only
 // (hm/core.nix:147-161, hm/store.nix:52-68, hm/permissions-broker.nix:134-145), the user's binds, and the grants.
 fact m1 {
   all m: SMount | m.ns = HostMnt implies (m.how in IsRoot + Fresh and m.root not in Anon)
@@ -130,7 +131,7 @@ fact m1 {
     m.how = IsRoot implies m.root in Anon
     m.how = Bound implies {
       m.from.ns = HostMnt
-      m.root in SandboxHome + SandboxNix + Scratch + GrantDir + UserBind
+      m.root in SandboxHome + SandboxNix + GrantDir + UserBind
       (m.root = GrantDir) iff ReadOnly in m.flags
     }
     m.how = Fresh implies m in Grant.tree
@@ -140,7 +141,7 @@ fact m1 {
     // that aliases a denied directory isn't modelled, as at a ceiling root
     m.how = Propagated implies {
       m.from.ns = HostMnt
-      no (m.root.*up + m.root.*~up) & Denied.dirs
+      not refused[m.root]
     }
   }
   // Only bwrap makes a mount namespace owned by U1 or init: nothing in
@@ -158,20 +159,22 @@ fact m1 {
   }
 }
 
-// The module's assertion on `permissions.binds` (hm/default.nix stateBinds):
-// no bind holds the runtime dir or a state dir, or lies in the grant or
-// .flatpak dirs, or in a state dir outside the sandbox's home, store and
-// scratchpad.
-pred defaultBinds {
-  no UserBind & (RuntimeDir + StateDir).*up
-  no UserBind & (GrantDir + FlatpakDir).*~up
-  no UserBind & (StateDir.^~up - (SandboxHome + SandboxNix + Scratch).*~up)
+// The one rule on what no sandbox may reach, the module's assertion on
+// `permissions.binds` (hm/core.nix sourceRefusal) and the check of the
+// attach and of a grant (internal/denied): at or above the runtime dir
+// or the state root, in the grant or .flatpak dirs, or in the state root
+// outside the sandbox's own state dir.
+pred refused[f: File] {
+  f in (RuntimeDir + StateRoot).*up
+    or f in (GrantDir + FlatpakDir).*~up
+    or f in StateRoot.^~up - StateDir.*~up
 }
+pred defaultBinds { all b: UserBind | not refused[b] }
 fact { BindsAsserted in Guards.on implies defaultBinds }
 
 // ---------------------------------------------------------------------
 // Attach grants (permissions-broker). The daemon checks the source
-// lexically against the ceiling and the denied list (ceiling.go
+// lexically against the ceiling and the one rule (internal/denied, ceiling.go
 // CheckSource), clone-tree opens it with internal/nofollow Open: a link
 // before the last name fails, the last name is taken as it is, a link as
 // the link. It clones the tree there, the mounts beneath it included, and
@@ -180,11 +183,6 @@ fact { BindsAsserted in Guards.on implies defaultBinds }
 // no link followed the model's paths are its files. A host mount that
 // aliases a denied directory, at a ceiling root or beneath the source,
 // isn't modelled (README, Not modelled).
-
-// The denied list: every launcher's state dir and $XDG_RUNTIME_DIR
-// (hm/permissions-broker.nix:62).
-one sig Denied { dirs: set File }
-fact { Denied.dirs = StateDir + RuntimeDir }
 
 sig Grant {
   ceiling: one CeilingRoot,
@@ -213,9 +211,8 @@ fact grants {
     // the ceiling root is the source or fails the open
     g.source in g.asked + (NoLinks in Guards.on => none else g.asked.^(target + ~up))
     g.asked in g.ceiling.*~up
-    // the denied list on the path: at, beneath or above a denied
-    // directory (above the root too, as the path holds it)
-    no (g.asked.*up + g.asked.*~up) & Denied.dirs
+    // the one rule on the path
+    not refused[g.asked]
     g.mnt.how = Fresh and g.mnt.root = g.source
     // open_tree with AT_RECURSIVE: a clone of each host mount beneath
     g.mnt not in g.subs
@@ -279,9 +276,9 @@ check S5propagatedLocked for 3 but 5 UserNS, 11 OwnedNS, 8 File, 6 Mount, 8 Stor
 // grant directory, in any mount namespace. Holds with the default binds:
 // M1's bind is read-only and nothing in the sandbox has CAP_SYS_ADMIN
 // over M1 (S2); every copy and propagation of it is LOCK_READONLY; a
-// grant can't hold it ($XDG_RUNTIME_DIR is denied). Revert: without the
+// grant can't hold it (refused). Revert: without the
 // flag locks on copies, the attacker remounts its copy read-write
-// (counterexample found); without RuntimeDir in the denied list, a grant
+// (counterexample found); with a grant of the runtime dir allowed, a grant
 // of it does (found).
 assert S10grantDirReadOnly {
   (world and guarded and defaultBinds) implies no p: sandboxProcs | writes[p, GrantDir]
@@ -299,14 +296,14 @@ assert S14identityNotWritable {
 check S14identityNotWritable for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 0
 
 // S10 and S14 with any `permissions.binds` the module accepts: its assertion
-// refuses the paths the ceiling's denied list refuses as grant sources. Holds.
+// is the rule grants are checked by. Holds.
 assert S14anyBinds {
   (world and guarded) implies
     no p: sandboxProcs | writes[p, GrantDir] or writes[p, FlatpakDir]
 }
 check S14anyBinds for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 0
 
-// S14, revert: without the assertion a bind holding a state dir or
+// S14, revert: without the assertion a bind holding the state root or
 // $XDG_RUNTIME_DIR passes (a rw bind of $XDG_RUNTIME_DIR exposes
 // bwrapinfo.json and the grant directory).
 assert S14anyBindsRevert {
@@ -326,7 +323,7 @@ check S14anyBindsRevert for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Gran
 assert S11sourceInCeiling {
   (world and guarded) implies all g: Grant {
     g.source in g.ceiling.*~up
-    no (g.source.*up + g.source.*~up) & Denied.dirs
+    not refused[g.source]
     g.tree.root in g.source.*~up
   }
 }
@@ -334,7 +331,7 @@ check S11sourceInCeiling for 3 but 5 UserNS, 11 OwnedNS, 13 File, 5 Mount, 2 Gra
 assert S11revertNoLinks {
   (world and Guards.on = Guard - NoLinks) implies all g: Grant {
     g.source in g.ceiling.*~up
-    no (g.source.*up + g.source.*~up) & Denied.dirs
+    not refused[g.source]
   }
 }
 check S11revertNoLinks for 3 but 5 UserNS, 11 OwnedNS, 13 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1

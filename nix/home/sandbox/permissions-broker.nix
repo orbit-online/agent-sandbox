@@ -54,7 +54,8 @@ let
       "${runtime}/${permissionsDir}-control.sock"
       permissionsTitle
     ];
-    denied = map (s: s.stateDir) sl.allSandboxes ++ [ "\${XDG_RUNTIME_DIR}" ];
+    inherit (sl) stateRoot runtimeDir;
+    inherit (ids) stateDir;
     folders = lib.mapAttrsToList (path: f: {
       inherit path;
       inherit (f) rw;
@@ -87,23 +88,13 @@ let
         socketsOn = lib.attrNames (lib.filterAttrs (_: on: on == true) nixpak.bubblewrap.sockets);
       in
       {
-        binds =
-          map
-            (b: {
-              inherit (b)
-                path
-                src
-                rw
-                optional
-                ;
-            })
-            (
-              lib.sortOn (b: b.path) (
-                lib.mapAttrsToList (path: b: b // { inherit path; }) (
-                  lib.filterAttrs (_: b: b.enable) config.permissions.binds
-                )
-              )
-            );
+        binds = lib.sortOn (b: b.path) (
+          lib.mapAttrsToList (path: b: {
+            path = sl.shownPath path;
+            inherit (b) src rw;
+            optional = b.missing == "skip";
+          }) (lib.filterAttrs (_: b: b.enable) config.permissions.binds)
+        );
         inherit (config.build) devices;
         # What the features add is among the rest already
         inherit (config.build) features;
@@ -123,7 +114,7 @@ let
             }${
               lib.concatMapStrings (f: ", ${f}") (lib.attrNames (lib.filterAttrs (_: f: f.enable) config.files))
             }"
-            "/tmp: a tmpfs, with /tmp/claude-<uid> from ${ids.scratchpad}"
+            "/tmp: a tmpfs"
             "/run/permissions: this broker's grant directory, read-only"
           ];
       };

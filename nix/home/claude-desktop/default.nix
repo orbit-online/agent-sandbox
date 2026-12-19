@@ -11,5 +11,6 @@ import ../sandbox { inherit inputs; } {
   modules = [
     ./app.nix
     ./mcp.nix
+    ./scratchpad.nix
   ];
 }

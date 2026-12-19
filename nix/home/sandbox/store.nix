@@ -20,13 +20,6 @@ let
       pkgs.util-linux
     ];
   };
-  scratchpadPrune = sl.script "scratchpad-prune.sh" {
-    name = "${app}-scratchpad-prune";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.findutils
-    ];
-  };
   # bwrap can't bind a store path that is a symlink over its copy in the store of the sandbox
   storeRoots =
     let
@@ -39,35 +32,12 @@ let
         done <"$closure/store-paths"
         printf '%s\n' ${lib.escapeShellArgs roots} >$out
       '';
-  timer =
-    name: frequency:
-    lib.optionalAttrs (frequency != null) {
-      "${name}.timer" = ''
-        [Timer]
-        OnCalendar=${frequency}
-        Persistent=true
-      '';
-    };
-  frequency =
-    default: what:
-    lib.mkOption {
-      # Written into the unit as it is
-      type = lib.types.nullOr (lib.types.strMatching "[^\n]+");
-      inherit default;
-      example = "Mon *-*-* 04:00";
-      description = ''
-        ${what}, as `OnCalendar=` of its timer in systemd --user of the sandbox (systemd.time(7)), which the build
-        checks with `systemd-analyze calendar`. A run missed while the sandbox wasn't running comes at its next start.
-        `null` leaves the timer out.
-      '';
-    };
 in
 {
-  options.storeGc.frequency = frequency "weekly" (
+  options.storeGc.frequency = sl.frequencyOption "weekly" (
     "How often to collect the Nix store of the sandbox (a new GC root of the launcher starts a collection "
     + "whatever this says)"
   );
-  options.scratchpadPrune.frequency = frequency "daily" "How often to prune Claude Code's session scratchpads";
   config = {
     env.NIX_CONF_DIR = "${sl.nixConf}";
     permissions.binds = {
@@ -87,14 +57,10 @@ in
       "/nix/store"
     ];
     build.storeRoots = [ sl.nixConf ];
-    build.sw = [
-      storeGc
-      scratchpadPrune
-    ];
+    build.sw = [ storeGc ];
     build.nixpak = [ { bubblewrap.extraStorePaths = [ storeRoots ]; } ];
     build.userUnits =
-      timer "${app}-store-gc" config.storeGc.frequency
-      // timer "${app}-scratchpad-prune" config.scratchpadPrune.frequency
+      sl.timer "${app}-store-gc" config.storeGc.frequency
       // {
         "${app}-store-gc.service" = ''
           [Unit]
@@ -106,13 +72,6 @@ in
         "${app}-store-gc.path" = ''
           [Path]
           PathExists=/nix/var/${app}/gc-pending
-        '';
-        "${app}-scratchpad-prune.service" = ''
-          [Unit]
-          Description=Prune Claude Code's session scratchpads
-          [Service]
-          Type=oneshot
-          ExecStart=${lib.getExe scratchpadPrune}
         '';
       };
     build.launcherConfig = {

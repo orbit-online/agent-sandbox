@@ -18,29 +18,34 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/orbit-online/agent-sandbox/internal/denied"
 	"github.com/orbit-online/agent-sandbox/internal/mounttree"
 	"github.com/orbit-online/agent-sandbox/internal/nofollow"
 )
 
-// Mount is one mount of the list: a bind of Source (kind ro or rw) or a tmpfs, at Dest in M2. An Optional bind is
-// skipped when its source doesn't exist
+// Mount is one mount of the list: a bind of Source (kind ro or rw) or a tmpfs, at Dest in M2. Missing says what a
+// missing source does: the bind is left out with MissingSkip, and fails the attach otherwise, with MissingCreate
+// because the launcher made it before
 type Mount struct {
-	Kind     string `json:"kind"`
-	Source   string `json:"source,omitempty"`
-	Dest     string `json:"dest"`
-	Optional bool   `json:"optional,omitempty"`
+	Kind    string `json:"kind"`
+	Source  string `json:"source,omitempty"`
+	Dest    string `json:"dest"`
+	Missing string `json:"missing,omitempty"`
 }
+
+const (
+	MissingFail   = ""
+	MissingSkip   = "skip"
+	MissingCreate = "create"
+)
 
 // UIDToken in a destination stands for the uid Load runs as, the user's, which the sandbox keeps as its own
 const UIDToken = "{uid}"
 
-// List is a launcher's mounts, with what the module's sourceRefusal checks their sources against: every launcher's
-// state dir, the parts of its own the sandbox has anyway, and the name of the launchers' runtime dir
+// List is a launcher's mounts, with the rule their sources are checked against
 type List struct {
-	Mounts     []Mount  `json:"mounts"`
-	StateDirs  []string `json:"stateDirs"`
-	Own        []string `json:"own"`
-	RuntimeDir string   `json:"runtimeDir"`
+	Mounts []Mount `json:"mounts"`
+	denied.Rule
 }
 
 // Load reads a list and refuses one the helper couldn't attach as written
@@ -88,23 +93,18 @@ func (l *List) check() error {
 			return fmt.Errorf("%q isn't a clean absolute path below / that only one mount takes", m.Dest)
 		}
 		dests[m.Dest] = true
-		if !slices.Contains([]string{"ro", "rw", "tmpfs"}, m.Kind) || (m.Kind == "tmpfs") != (m.Source == "") ||
-			m.Kind == "tmpfs" && m.Optional {
+		if !slices.Contains([]string{"ro", "rw", "tmpfs"}, m.Kind) || (m.Kind == "tmpfs") != (m.Source == "") {
 			return fmt.Errorf("%s: kind %q with source %q", m.Dest, m.Kind, m.Source)
+		}
+		if !slices.Contains([]string{MissingFail, MissingSkip, MissingCreate}, m.Missing) ||
+			m.Kind == "tmpfs" && m.Missing != MissingFail {
+			return fmt.Errorf("%s: kind %q with missing %q", m.Dest, m.Kind, m.Missing)
 		}
 		if m.Source != "" && !clean(m.Source) {
 			return fmt.Errorf("%s: source %q isn't a clean absolute path", m.Dest, m.Source)
 		}
 	}
-	for _, p := range slices.Concat(l.StateDirs, l.Own) {
-		if !clean(p) {
-			return fmt.Errorf("%q isn't a clean absolute path", p)
-		}
-	}
-	if l.RuntimeDir == "" || strings.Contains(l.RuntimeDir, "/") {
-		return fmt.Errorf("runtimeDir %q isn't a name", l.RuntimeDir)
-	}
-	return nil
+	return l.Rule.Check()
 }
 
 // The binary that runs Helper when called with the argument attach. Overridden by the tests
@@ -189,7 +189,7 @@ func Helper(in io.Reader) error {
 	return nil
 }
 
-// A cloned or new tree, not attached yet, fd -1 for an optional bind whose source is missing
+// A cloned or new tree, not attached yet, fd -1 for a bind left out
 type tree struct {
 	fd  int
 	dir bool
@@ -216,7 +216,7 @@ func (l *List) clone(m Mount) (tree, error) {
 		}
 		return tree{fd: fd, dir: true}, nil
 	}
-	if err := l.refused(m.Source); err != nil {
+	if err := l.Refusal(m.Source); err != nil {
 		return tree{}, err
 	}
 	root, err := nofollow.Root()
@@ -226,7 +226,7 @@ func (l *List) clone(m Mount) (tree, error) {
 	defer unix.Close(root)
 	// NoLinkSource (L15)
 	src, err := nofollow.Open(root, m.Source, nil)
-	if m.Optional && errors.Is(err, unix.ENOENT) {
+	if m.Missing == MissingSkip && errors.Is(err, unix.ENOENT) {
 		return tree{fd: -1}, nil
 	}
 	if err != nil {

@@ -33,8 +33,9 @@ func sharesOracle() map[string]*oracleCap {
 func TestGeneratorShares(t *testing.T) {
 	caps := sharesOracle()
 	root := "/srv/ceiling"
-	ceil := &ceiling{sources: []folderSource{{path: root}, {path: root + "/w", rw: true}}, denied: []string{root + "/d/secret"},
-		folders: map[string]bool{root: true, root + "/x": true, root + "/w": true}}
+	ceil := &ceiling{sources: []folderSource{{path: root}, {path: root + "/w", rw: true}}, stateRoot: root + "/d",
+		stateDir: root + "/d/sub",
+		folders:  map[string]bool{root: true, root + "/x": true, root + "/w": true}}
 	names := []string{"a", "b", "vm7"}
 	m := newModel(time.Now(), caps, ceil, nil)
 	m.shared, m.lockOK = true, true

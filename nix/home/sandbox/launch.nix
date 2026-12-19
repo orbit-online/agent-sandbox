@@ -103,7 +103,6 @@ in
       appPid
       stateDir
       home
-      scratchpad
       ;
     inherit (ids) sandbox;
     inherit (config.build) appArgs;
@@ -112,9 +111,10 @@ in
     unit = ids.appUnit;
     inherit (ids) journal sandboxJournal;
     homeDirs = lib.unique config.build.homeDirs;
-    requiredBinds = lib.mapAttrsToList (_: b: b.src) (
-      lib.filterAttrs (_: b: b.enable && !b.optional) config.permissions.binds
-    );
+    # As the mount list: no missing is fail
+    binds = lib.mapAttrsToList (
+      _: b: { inherit (b) src; } // lib.optionalAttrs (b.missing != "fail") { inherit (b) missing; }
+    ) (lib.filterAttrs (_: b: b.enable) config.permissions.binds);
     state = lib.getExe config.build.state;
     nixpakLauncher = lib.getExe sandboxed.config.script;
     ready = sl.readyLine;

@@ -39,7 +39,7 @@ func TestSuperviseReady(t *testing.T) {
 func TestSuperviseRefusal(t *testing.T) {
 	w := newWorld(t)
 	msgs := notifySocket(t)
-	w.cfg.RequiredBinds = []string{filepath.Join(w.dir, "absent")}
+	w.cfg.Binds = []bindSource{{Src: filepath.Join(w.dir, "absent")}}
 	w.cfg.NixpakLauncher = w.script("nixpak", "")
 	var exit exitError
 	if err := supervise(w.cfg, nil, nil); !errors.As(err, &exit) || exit != 1 {

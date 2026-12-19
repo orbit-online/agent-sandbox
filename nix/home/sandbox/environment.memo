@@ -65,10 +65,8 @@ reaches it over its private socket. It has no D-Bus, so `systemd-run`'s
 `--wait`, `--pipe`, `--pty` and `--shell` don't work; its units get the
 session bus. Its timers run `<app>-store-gc` at the launcher's
 `storeGc.frequency` (weekly by default) and when the launcher moved the
-store's GC root, and `<app>-scratchpad-prune` at its
-`scratchpadPrune.frequency` (daily by default), catching up after a time
-the sandbox wasn't running, and the launcher's `units` (from the user's
-config). Units of your own go in `~/.config/systemd/user`. On a host that
+store's GC root, catching up after a time the sandbox wasn't running, and
+the launcher's `units` (from the user's config). Units of your own go in `~/.config/systemd/user`. On a host that
 mounts cgroup2 without `nsdelegate` there's no manager and none of this
 runs.
 -- services-journal/pragmas --
@@ -115,9 +113,10 @@ filter=topic=agent-sandbox component=filesystem environment.container=agent-sand
 @heading=## Home
 -- home-launchers/instructions --
 The user can run several of these sandboxes side by side, each from its own
-launcher with a state dir of its own on the host: `~/.local/share/<app>`
-for the default one, `~/.local/share/<app>-<name>` for a named one. The
-binds show which one this is.
+launcher with a state dir of its own on the host:
+`~/.local/share/agent-sandbox/<app>` for the default one,
+`~/.local/share/agent-sandbox/<app>-<name>` for a named one. The binds show
+which one this is.
 -- home-survives/pragmas --
 filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
 -- home-survives/annotations --
@@ -125,12 +124,10 @@ filter=topic=agent-sandbox component=filesystem environment.container=agent-sand
 -- home-survives/instructions --
 `$HOME` is the host user's home path, but it's yours: on the host it's
 `home/` in the state dir, and it survives restarts and rebuilds. `/tmp` is
-a private tmpfs, gone on restart, except Claude Code's temp dir
-`/tmp/claude-<uid>`. That one, with the session scratchpads in it, is bound
-from `tmp-scratchpad/` in the state dir and survives. `/` is read-only:
-nothing new goes at the top level, nor in a top-level directory that only
-holds binds, such as `/home`. `/etc`, `/run` and `/var` take writes and
-lose them on restart, as `/tmp` does.
+a private tmpfs, gone on restart, except the binds below it, which survive.
+`/` is read-only: nothing new goes at the top level, nor in a top-level
+directory that only holds binds, such as `/home`. `/etc`, `/run` and `/var`
+take writes and lose them on restart, as `/tmp` does.
 -- home-rewrites/pragmas --
 filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
 -- home-rewrites/annotations --
@@ -406,13 +403,12 @@ The sandbox:
   with your own kept as themselves.
 - `/nix/var/nix/gcroots/<app>` resolves.
 - `systemctl --user is-system-running` says `running`, and
-  `systemctl --user list-timers` shows `<app>-store-gc.timer` and
-  `<app>-scratchpad-prune.timer`, unless the config left one out (a `null`
-  frequency).
+  `systemctl --user list-timers` shows `<app>-store-gc.timer`, unless the
+  config left it out (a `null` frequency).
 - `journalctl -n 1` and `journalctl --namespace=<the host side's> -n 1`
   each show an entry, and `systemd-cat --namespace=<the host side's> true`
   fails.
-- `/tmp` is a tmpfs, with Claude Code's temp dir bound on top.
+- `/tmp` is a tmpfs, with the binds below it on top.
 - `/` is mounted read-only, and `mkdir /probe` fails.
 - The host (its `127.0.0.1` and LAN address) is out of reach, the LAN and
   the internet aren't: with a checkout of orbit-online/agent-sandbox bound,

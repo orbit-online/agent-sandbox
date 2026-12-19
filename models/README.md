@@ -183,7 +183,9 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
 - S9. `share` takes effect only for a client in M1.
 - S10. No sandbox process can create, rename or remove an entry of the grant directory, in any mount namespace.
 - S11. An attach source is beneath a ceiling root, reached without a link before its last name (a link at the last
-  name is the source, as the link), and is not a denied directory, beneath one, or above one, as the path is written;
+  name is the source, as the link), and is nothing the one rule of `internal/denied` refuses, as the path is written:
+  at or above `$XDG_RUNTIME_DIR` or the state root, in the `.flatpak` or `agent-sandbox` dir of the runtime dir, or in
+  the state root outside the sandbox's own state dir;
   the mounts beneath it are part of it. On every mount of the tree as cloned, a read-only grant is read-only, every
   grant nosuid, and nodev unless it is a device node. A ceiling root may be the match of a glob, one the sandbox made
   where it writes.
@@ -194,8 +196,7 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
   (`S12anyHelperFromHost`, `S12laterUnchecked`).
 - S13. Every peer check that reads `/proc/<pid>` is about the process the pidfd names.
 - S14. Nothing a sandbox process can write is read by a host process as the identity of the sandbox
-  (`bwrapinfo.json`, `info`, the config of the daemon). The module refuses a bind holding a state dir or
-  `$XDG_RUNTIME_DIR`.
+  (`bwrapinfo.json`, `info`, the config of the daemon). The module refuses a bind by the same rule as S11.
 - S15. No entry a reader counts as a host helper's was written by a sandbox process. Read by `_NAMESPACE`, the host
   side one: the sandbox has no socket of it. Never by `SYSLOG_IDENTIFIER` or `COMPONENT`, nor by `_SYSTEMD_CGROUP` in
   one shared namespace (known findings): the cgroup is read by pid at flush, so a sandbox process can hold a line
@@ -266,7 +267,7 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
   systemd --user manager there: nothing else forks between the write and the fork of the app.
 
 `launch-attach.als`: the host attaches the mounts of the launcher into M2 while the child of the FHS env's bwrap waits
-on a `--block-fd`, handed over as a pidfd on a host socket in M1. The list holds the binds, devices, scratchpad and
+on a `--block-fd`, handed over as a pidfd on a host socket in M1. The list holds the binds, devices, state binds and
 files of the launcher; the bwraps mount `/sys`, `/nix`, the store, the host's `/etc` files, nixpak's own and what the
 launcher adds for the journal, the cgroup and the brokers.
 

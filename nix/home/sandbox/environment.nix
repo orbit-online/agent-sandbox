@@ -25,7 +25,7 @@ let
     lib.concatMapStrings
         (
           b:
-          "- `${b.path}` (${
+          "- `${sl.shownPath b.path}` (${
             lib.concatStringsSep ", " (
               [ (if b.rw then "rw" else "ro") ]
               ++ (config.build.environmentBind b).tags
@@ -42,7 +42,6 @@ let
             )
           )
         )
-    + "- `/tmp/claude-<uid>` (rw, from `${ids.scratchpad}`): Claude Code's temp dir with the session scratchpads\n"
     + lib.concatMapStrings (d: "- `${d}` (dev, if present)\n") config.build.devices;
   features = lib.concatMapStrings (
     f: "- `${f.name}`: ${f.description}${lib.optionalString (f.note != "") ". ${f.note}"}\n"

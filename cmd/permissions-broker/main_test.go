@@ -19,6 +19,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostcmd"
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/notify"
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
+	"github.com/orbit-online/agent-sandbox/internal/denied"
 	"golang.org/x/sys/unix"
 )
 
@@ -189,13 +190,17 @@ func fakeSystemd(t *testing.T) string {
 	return log
 }
 
+// A rule whose state dirs hold nothing a test grants
+var testRule = denied.Rule{StateRoot: "/nonexistent/state", StateDir: "/nonexistent/state/test",
+	RuntimeDir: "agent-sandbox"}
+
 func testBroker(t *testing.T, answers ...string) (*broker, *fakeAsker) {
 	t.Helper()
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	dir := t.TempDir()
 	f := &fakeAsker{answers: answers}
 	cfg := config{Agent: "Claude", Sandbox: "test", GrantDir: filepath.Join(dir, "grants"), ControlSocket: filepath.Join(dir, "control.sock"),
-		SandboxGrantDir: "/run/permissions"}
+		SandboxGrantDir: "/run/permissions", Rule: testRule}
 	b, err := newBroker(cfg, map[string]*capability{}, ownSandbox(t, os.Getpid()), f.ask)
 	if err != nil {
 		t.Fatal(err)

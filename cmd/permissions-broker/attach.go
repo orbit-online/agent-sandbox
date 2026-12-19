@@ -54,7 +54,7 @@ func (s attachSource) path() string { return filepath.Join(s.root, s.rel) }
 
 func (b *broker) resolveAttach(c *capability, params json.RawMessage) (attachSource, error) {
 	path, ro := folderOf(params)
-	root, rel, err := mounts.CheckSource(c.Sources, b.cfg.Denied, path, ro)
+	root, rel, err := mounts.CheckSource(c.Sources, b.cfg.Rule, path, ro)
 	if err != nil {
 		return attachSource{}, err
 	}

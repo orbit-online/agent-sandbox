@@ -811,11 +811,11 @@ let
           ];
       expected = [
         [
-          "/home/alice/.local/share/claude-desktop/home"
+          "/home/alice/.local/share/agent-sandbox/claude-desktop/home"
           "/home/alice/.claude"
         ]
         [
-          "/home/alice/.local/share/claude-desktop/home"
+          "/home/alice/.local/share/agent-sandbox/claude-desktop/home"
           "/home/alice/.claude"
           "/home/alice/.config/Claude"
         ]
@@ -832,9 +832,12 @@ let
               permissions.binds."/srv/sock".src = "/run/user/1000/agent-sandbox/claude-desktop-permissions-control.sock";
               # Any other socket in the runtime dir is the call of the user.
               permissions.binds."/srv/agent".src = "/run/user/1000/ssh-agent.sock";
-              launchers.work.permissions.binds."/srv/other".src = "/home/alice/.local/share/claude-desktop/home";
+              launchers.work.permissions.binds."/srv/other".src = "/home/alice/.local/share/agent-sandbox/claude-desktop/home";
               launchers.work.permissions.binds."/srv/store".src =
-                "/home/alice/.local/share/claude-desktop-work/nix-store.id";
+                "/home/alice/.local/share/agent-sandbox/claude-desktop-work/nix-store.id";
+              launchers.work.permissions.binds."/srv/root".src = "/home/alice/.local/share/agent-sandbox";
+              launchers.work.permissions.binds."/srv/pad".src =
+                "/home/alice/.local/share/agent-sandbox/claude-desktop/tmp-scratchpad";
             }
           )
         )
@@ -849,50 +852,78 @@ let
             ''permissions.binds."/srv/local" binds /home/alice/.local/''
             ''permissions.binds."/srv/run" binds /run/user/1000''
             ''permissions.binds."/srv/sock" binds /run/user/1000/agent-sandbox/claude-desktop-permissions-control.sock''
-            ''launchers.work.permissions.binds."/srv/other" binds /home/alice/.local/share/claude-desktop/home''
-            ''launchers.work.permissions.binds."/srv/store" binds /home/alice/.local/share/claude-desktop-work/nix-store.id''
+            ''launchers.work.permissions.binds."/srv/other" binds /home/alice/.local/share/agent-sandbox/claude-desktop/home''
+            ''launchers.work.permissions.binds."/srv/pad" binds /home/alice/.local/share/agent-sandbox/claude-desktop/tmp-scratchpad''
+            ''launchers.work.permissions.binds."/srv/root" binds /home/alice/.local/share/agent-sandbox''
           ];
     };
-    # L10: only the binds bwrap mounts. The attacher opens the others without following a link the sandbox could put
-    # there (TestAttachSourceLinks)
-    testNestedBinds = {
-      expr = map (a: a.message) (
-        failedAssertions (
-          nixos (
-            lib.recursiveUpdate enabled {
-              permissions.binds."/srv/project/vendor" = { };
-              permissions.binds."/srv/elsewhere" = {
-                src = "/srv/project/secrets/";
-                rw = true;
-              };
-              permissions.binds."/srv/own".src = "/home/alice/.local/share/claude-desktop/home/notes";
-              permissions.binds."/srv/scratch".src = "/home/alice/.local/share/claude-desktop/tmp-scratchpad/x";
-              permissions.devices = {
-                "/srv/project/dev/node" = { };
-                "/dev/fuse" = { };
-                "/srv/project/dev/off".enable = false;
-              };
-              permissions.binds."/srv/docs/api" = { };
-              permissions.binds."/srv/again".src = "/srv/project";
-              permissions.binds."/srv/project-old" = { };
-              permissions.binds."/srv/off" = {
-                enable = false;
-                rw = true;
-              };
-              permissions.binds."/srv/off/inner" = { };
-              permissions.binds."/srv/work/inner" = { };
-              launchers.work.permissions.binds."/srv/project/inner" = { };
-              permissions.binds."/etc/machine-id".src = "/srv/project/machine-id";
-              permissions.binds."/sys".src = "/srv/sys";
+    # S14: a launcher's own state dir is its to bind, whole or in part; another's and the root holding them aren't
+    testOwnStateDir =
+      let
+        sys = withStandInCfg { } {
+          agent-sandbox.stand-in = {
+            permissions.binds."/srv/state" = {
+              src = "/home/alice/.local/share/agent-sandbox/stand-in";
+              rw = true;
+            };
+            permissions.binds."/tmp/x-{uid}" = {
+              src = "/home/alice/.local/share/agent-sandbox/stand-in/tmp-x";
+              rw = true;
+              missing = "create";
+            };
+            permissions.binds."/srv/maybe" = {
+              src = "/srv/maybe";
+              missing = "skip";
+            };
+            launchers.work.permissions.binds."/srv/x".src = "/home/alice/.local/share/agent-sandbox/stand-in/tmp-x";
+          };
+        };
+        si = sys.config.home-manager.users.alice.agent-sandbox.stand-in;
+        pick = paths: lib.filter (b: lib.elem b.src paths);
+      in
+      {
+        expr = {
+          failed = map (a: a.message) (failedAssertions sys);
+          binds = pick [
+            "/home/alice/.local/share/agent-sandbox/stand-in/tmp-x"
+            "/srv/maybe"
+            "/home/alice/.local/share/agent-sandbox/stand-in"
+          ] si.build.launcherConfig.binds;
+          overview = lib.filter (b: b.path == "/tmp/x-<uid>" || b.path == "/srv/maybe") si.build.permissionsConfig.overview.binds;
+        };
+        expected = {
+          failed = [
+            # bwrap binds /nix from it
+            "agent-sandbox.stand-in: permissions.binds.\"/nix\" binds /home/alice/.local/share/agent-sandbox/stand-in/nix, which lies beneath /home/alice/.local/share/agent-sandbox/stand-in, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it"
+            "agent-sandbox.stand-in: launchers.work.permissions.binds.\"/srv/x\" binds /home/alice/.local/share/agent-sandbox/stand-in/tmp-x, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
+          ];
+          binds = [
+            {
+              src = "/srv/maybe";
+              missing = "skip";
             }
-          )
-        )
-      );
-      expected = map (
-        b:
-        "agent-sandbox.claude-desktop: ${b}, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it"
-      ) [ ''permissions.binds."/etc/machine-id" binds /srv/project/machine-id, which lies beneath /srv/project'' ];
-    };
+            { src = "/home/alice/.local/share/agent-sandbox/stand-in"; }
+            {
+              src = "/home/alice/.local/share/agent-sandbox/stand-in/tmp-x";
+              missing = "create";
+            }
+          ];
+          overview = [
+            {
+              path = "/srv/maybe";
+              src = "/srv/maybe";
+              rw = false;
+              optional = true;
+            }
+            {
+              path = "/tmp/x-<uid>";
+              src = "/home/alice/.local/share/agent-sandbox/stand-in/tmp-x";
+              rw = true;
+              optional = false;
+            }
+          ];
+        };
+      };
     testUnitsOwnNames = {
       expr = map (a: a.message) (
         failedAssertions (nixos (enabled // { units."claude-desktop-store-gc.timer" = "[Timer]"; }))
@@ -1044,7 +1075,6 @@ let
           "sandbox"
           "stateDir"
           "home"
-          "scratchpad"
           "unit"
           "slice"
           "journal"
@@ -1146,8 +1176,8 @@ let
             app = "Paseo";
             appArgs = [ ];
             unit = "paseo-app.service";
-            stateDir = "/home/alice/.local/share/paseo";
-            homeDirs = [ "/home/alice/.local/share/paseo/home" ];
+            stateDir = "/home/alice/.local/share/agent-sandbox/paseo";
+            homeDirs = [ "/home/alice/.local/share/agent-sandbox/paseo/home" ];
           };
           work = {
             sandbox = "paseo-work";
@@ -1155,8 +1185,8 @@ let
             app = "Paseo";
             appArgs = [ ];
             unit = "paseo-work-app.service";
-            stateDir = "/home/alice/.local/share/paseo-work";
-            homeDirs = [ "/home/alice/.local/share/paseo-work/home" ];
+            stateDir = "/home/alice/.local/share/agent-sandbox/paseo-work";
+            homeDirs = [ "/home/alice/.local/share/agent-sandbox/paseo-work/home" ];
           };
           agent = "Paseo";
         };
@@ -1186,7 +1216,7 @@ let
               };
             };
           }).config.home-manager.users.alice.agent-sandbox.paseo;
-        h = "/home/alice/.local/share/paseo/home";
+        h = "/home/alice/.local/share/agent-sandbox/paseo/home";
       in
       {
         expr = {
@@ -1329,7 +1359,7 @@ let
           work.greet = dir "${paseoPlugin "work-greet"}" true;
           none = { };
           inClosure = true;
-          record = "/home/alice/.local/share/paseo-work/home/.local/state/agent-sandbox/paseo-plugins.json";
+          record = "/home/alice/.local/share/agent-sandbox/paseo-work/home/.local/state/agent-sandbox/paseo-plugins.json";
         };
       };
     testPaseoInitialSettings =
@@ -1408,9 +1438,9 @@ let
     testCrossAppState =
       let
         sys = withStandInCfg { } {
-          agent-sandbox.claude-desktop.permissions.binds."/srv/si".src = "/home/alice/.local/share/stand-in/home/x";
+          agent-sandbox.claude-desktop.permissions.binds."/srv/si".src = "/home/alice/.local/share/agent-sandbox/stand-in/home/x";
           agent-sandbox.stand-in.launchers.work.permissions.binds."/srv/cd".src =
-            "/home/alice/.local/share/claude-desktop-work";
+            "/home/alice/.local/share/agent-sandbox/claude-desktop-work";
           agent-sandbox.claude-desktop.launchers.work.permissions.broker.enable = true;
           agent-sandbox.stand-in.permissions.broker.enable = true;
         };
@@ -1419,30 +1449,27 @@ let
       {
         expr = {
           failed = map (a: a.message) (failedAssertions sys);
-          denied = map (c: c.denied) [
+          roots = map (c: { inherit (c) stateRoot stateDir runtimeDir; }) [
             hm.claude-desktop.launchers.work.build.permissionsConfig
             hm.stand-in.build.permissionsConfig
           ];
         };
         expected = {
           failed = [
-            "agent-sandbox.claude-desktop: permissions.binds.\"/srv/si\" binds /home/alice/.local/share/stand-in/home/x, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
-            "agent-sandbox.stand-in: launchers.work.permissions.binds.\"/srv/cd\" binds /home/alice/.local/share/claude-desktop-work, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
+            "agent-sandbox.claude-desktop: permissions.binds.\"/srv/si\" binds /home/alice/.local/share/agent-sandbox/stand-in/home/x, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
+            "agent-sandbox.stand-in: launchers.work.permissions.binds.\"/srv/cd\" binds /home/alice/.local/share/agent-sandbox/claude-desktop-work, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
           ];
-          denied =
-            let
-              all = [
-                "/home/alice/.local/share/claude-desktop"
-                "/home/alice/.local/share/claude-desktop-work"
-                "/home/alice/.local/share/stand-in"
-                "/home/alice/.local/share/stand-in-work"
-                "\${XDG_RUNTIME_DIR}"
+          roots =
+            map
+              (s: {
+                stateRoot = "/home/alice/.local/share/agent-sandbox";
+                stateDir = "/home/alice/.local/share/agent-sandbox/${s}";
+                runtimeDir = "agent-sandbox";
+              })
+              [
+                "claude-desktop-work"
+                "stand-in"
               ];
-            in
-            [
-              all
-              all
-            ];
         };
       };
     # Every broker takes its exclusive locks there.
@@ -2093,9 +2120,9 @@ let
               permissions.binds."/srv/a".src = "/run/user//";
               permissions.binds."/srv/b".src = "/run/./user/1000";
               permissions.binds."/srv/c".src = "//run/user/1000";
-              permissions.binds."/srv/d".src = "/home/alice/.local/share/claude-desktop/home/..";
+              permissions.binds."/srv/d".src = "/home/alice/.local/share/agent-sandbox/claude-desktop/home/..";
               permissions.binds."/srv/e".src = "/home/alice/.local//share/claude-desktop-work";
-              permissions.binds."/srv/f".src = ".local/share/claude-desktop-work";
+              permissions.binds."/srv/f".src = ".local/share/agent-sandbox/claude-desktop-work";
               permissions.binds."/srv/g".src = "/var/run/user/1000";
               permissions.binds."/srv/h".src = "/proc/self/root/run/user/1000";
               permissions.binds."/srv/i".src = "/proc";
@@ -2118,9 +2145,9 @@ let
             ''"/srv/a" binds /run/user//''
             ''"/srv/b" binds /run/./user/1000''
             ''"/srv/c" binds //run/user/1000''
-            ''"/srv/d" binds /home/alice/.local/share/claude-desktop/home/..''
+            ''"/srv/d" binds /home/alice/.local/share/agent-sandbox/claude-desktop/home/..''
             ''"/srv/e" binds /home/alice/.local//share/claude-desktop-work''
-            ''"/srv/f" binds .local/share/claude-desktop-work''
+            ''"/srv/f" binds .local/share/agent-sandbox/claude-desktop-work''
           ]
         ++
           map
@@ -2143,7 +2170,7 @@ let
               permissions.devices = {
                 "/dev/nvidiactl" = { };
                 "/run/user/1000" = { };
-                "/home/alice/.local/share/claude-desktop-work" = { };
+                "/home/alice/.local/share/agent-sandbox/claude-desktop-work" = { };
                 "/dev/../run/user/1000" = { };
                 "/proc/1/root" = { };
                 "/run/user/1001".enable = false;
@@ -2154,7 +2181,7 @@ let
       );
       expected = [
         ''agent-sandbox.claude-desktop: permissions.devices."/dev/../run/user/1000", which isn't an absolute path in its clean form (no ., .. or empty segments); the checks on what no sandbox may reach read it as written''
-        ''agent-sandbox.claude-desktop: permissions.devices."/home/alice/.local/share/claude-desktop-work", which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those''
+        ''agent-sandbox.claude-desktop: permissions.devices."/home/alice/.local/share/agent-sandbox/claude-desktop-work", which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those''
         ''agent-sandbox.claude-desktop: permissions.devices."/proc/1/root", which is /proc or /var/run or lies in one, where every path of the host has another name; no sandbox may reach those''
         ''agent-sandbox.claude-desktop: permissions.devices."/run/user/1000", which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those''
       ];
@@ -3255,9 +3282,9 @@ in
             '- `/srv/project` (rw, MCP)' \
             '- `/srv/docs` (ro, MCP)' \
             '- `/home/alice/.claude` (rw, MCP, from `/srv/claude`)' \
-            '- `/nix` (rw, from `/home/alice/.local/share/claude-desktop/nix`)' \
-            '- `/nix/store` (rw, from `/home/alice/.local/share/claude-desktop/nix/store`)' \
-            '- `/tmp/claude-<uid>` (rw, from `/home/alice/.local/share/claude-desktop/tmp-scratchpad`): Claude Code'"'"'s temp dir with the session scratchpads' \
+            '- `/nix` (rw, from `/home/alice/.local/share/agent-sandbox/claude-desktop/nix`)' \
+            '- `/nix/store` (rw, from `/home/alice/.local/share/agent-sandbox/claude-desktop/nix/store`)' \
+            '- `/tmp/claude-<uid>` (rw, from `/home/alice/.local/share/agent-sandbox/claude-desktop/tmp-scratchpad`)' \
             '- `/dev/kvm` (dev, if present)' \
             '- `/dev/nvidiactl` (dev, if present)' \
             '## Features' \
@@ -3322,9 +3349,9 @@ in
           ! has --share-net || { echo "bwrap args share the host's network" >&2; exit 1; }
           need --ro-bind-try /sys /sys
           need --ro-bind-try /etc/passwd /etc/passwd
-          need --bind-try /home/alice/.local/share/claude-desktop/nix /nix
+          need --bind-try /home/alice/.local/share/agent-sandbox/claude-desktop/nix /nix
           # The store is bound on its own after /nix, so the sandbox can't rename it.
-          need --bind-try /home/alice/.local/share/claude-desktop/nix/store /nix/store
+          need --bind-try /home/alice/.local/share/agent-sandbox/claude-desktop/nix/store /nix/store
           jq -e 'index("/nix") < index("/nix/store")' "$args" >/dev/null || { echo "bwrap args bind /nix/store before /nix" >&2; exit 1; }
           need --dev-bind-try /dev/dri /dev/dri
           jq -e '. as $a | any(range(length); $a[.] == "--ro-bind-try" and ($a[. + 1] | type == "string" and endswith("-graphics-drivers")) and $a[. + 2] == "/run/opengl-driver")' \
@@ -3338,23 +3365,21 @@ in
 
           mounts=$(grep -- '-claude-desktop-mounts\.json$' "$paths")
           attached() {
-            jq -e --arg k "$1" --arg s "$2" --arg d "$3" --argjson o "''${4:-false}" \
-              '[.mounts[] | select(.dest == $d)] == [{kind: $k, source: $s, dest: $d, optional: $o}]' "$mounts" >/dev/null ||
+            jq -e --arg k "$1" --arg s "$2" --arg d "$3" --arg m "''${4:-}" \
+              '[.mounts[] | select(.dest == $d)] == [{kind: $k, source: $s, dest: $d} + if $m == "" then {} else {missing: $m} end]' "$mounts" >/dev/null ||
               { echo "the mount list lacks $*: $(jq -c --arg d "$3" '.mounts[] | select(.dest == $d)' "$mounts")" >&2; exit 1; }
             ! has "$3" || { echo "bwrap args mount $3" >&2; exit 1; }
           }
-          attached rw /home/alice/.local/share/claude-desktop/home /home/alice
+          attached rw /home/alice/.local/share/agent-sandbox/claude-desktop/home /home/alice
           attached rw /srv/project /srv/project
           attached ro /srv/docs /srv/docs
           attached ro /srv/hidden /srv/hidden
           attached rw /srv/claude /home/alice/.claude
           for d in /dev/kvm /dev/nvidiactl /dev/nvidia0 /dev/nvidia-modeset; do
-            attached rw "$d" "$d" true
+            attached rw "$d" "$d" skip
           done
           # subid-broker fills in the uid.
-          jq -e '[.mounts[] | select(.dest == "/tmp/claude-{uid}")] == [{kind: "rw",
-            source: "/home/alice/.local/share/claude-desktop/tmp-scratchpad", dest: "/tmp/claude-{uid}"}]' "$mounts" >/dev/null ||
-            { echo "the mount list lacks the scratchpad" >&2; exit 1; }
+          attached rw /home/alice/.local/share/agent-sandbox/claude-desktop/tmp-scratchpad '/tmp/claude-{uid}' create
           ! grep -qF -- /tmp/claude- "$args" || { echo "bwrap args mount the scratchpad" >&2; exit 1; }
           dir=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test") | "\(.key) \(.value.kind) \(.value.source)"' "$mounts")
           file=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test/hello") | "\(.key) \(.value.kind) \(.value.source)"' "$mounts")
@@ -3365,8 +3390,8 @@ in
           [[ $hello == ${lib.getExe pkgs.hello} ]] || { echo "the file holds $hello" >&2; exit 1; }
           grep -qxF -- "${pkgs.hello}" "$paths" || { echo "what the file references is not in the closure" >&2; exit 1; }
           ! grep -qF /srv/off "$mounts" || { echo "the mount list holds the disabled file" >&2; exit 1; }
-          jq -e --arg home /home/alice/.local/share/claude-desktop/home \
-            '(.own | index($home)) and (.stateDirs | length > 0) and .runtimeDir == "agent-sandbox"' \
+          jq -e '.stateRoot == "/home/alice/.local/share/agent-sandbox" and .runtimeDir == "agent-sandbox"
+            and .stateDir == "/home/alice/.local/share/agent-sandbox/claude-desktop"' \
             "$mounts" >/dev/null || { echo "the mount list lacks what its sources are checked against" >&2; exit 1; }
           fhs=$(grep -P -- '-claude-desktop-[^/]+-bwrap$' "$paths")
           ! grep -qP -- '--remount-ro /\s*\\?$|/etc/agent-sandbox-test' "$fhs" ||
@@ -3390,7 +3415,7 @@ in
           wcfg=$(configOf $work/bin/claude-desktop-work)
           dcfg0=$(configOf ${sandboxed}/bin/claude-desktop)
           jq -e '.appId == "com.anthropic.Claude.work" and .sandbox == "claude-desktop-work" and .app == "Claude"
-            and .homeDirs == ["/home/alice/.local/share/claude-desktop-work/home"]
+            and .homeDirs == ["/home/alice/.local/share/agent-sandbox/claude-desktop-work/home"]
             and .storeRootsLink == "claude-desktop-work-store-roots" and .slice == "claude\\x2ddesktop\\x2dwork.slice"
             and .unit == "claude-desktop-work-app.service" and (.nixpakLauncher | test("^/nix/store/[^/]+-nixpak-"))
             and .ready == "agent-sandbox: ready" and .relaunch == 75 and (.splash[0] | endswith("/bin/sandbox-splash"))
@@ -3427,15 +3452,15 @@ in
           [[ ! -e $units/sockets.target.wants ]] || { echo "the user units want systemd's sockets" >&2; exit 1; }
           workState=$(grep -- '-claude-desktop-work-state-inner$' "$workClosure/store-paths")/bin/claude-desktop-work-state-inner
           for line in \
-            "readonly DOT_CLAUDE=/home/alice/.local/share/claude-desktop-work/home/.claude" \
-            "readonly CONFIG=/home/alice/.local/share/claude-desktop-work/home/.config/Claude/claude_desktop_config.json"; do
+            "readonly DOT_CLAUDE=/home/alice/.local/share/agent-sandbox/claude-desktop-work/home/.claude" \
+            "readonly CONFIG=/home/alice/.local/share/agent-sandbox/claude-desktop-work/home/.config/Claude/claude_desktop_config.json"; do
             grep -qxF -- "$line" "$workState" || { echo "work's state script lacks: $line" >&2; exit 1; }
           done
           # The MCP server lists what the sandbox may call. What runs on the host stays out.
           workMcp=$(grep -oP '^readonly MCP_SERVERS=\K\S+' "$workState")
           jq -e '.[0].name == "vm" and .[0].commands.shot.result == "image/png" and (.[0].commands.shot | has("run") or has("consent") | not) and (.[0] | has("consent") | not)' \
             "$(jq -r '.permissions.args[2]' "$workMcp")" >/dev/null || { echo "work's MCP host commands are off" >&2; exit 1; }
-          jq -e '.homeDirs == ["/home/alice/.local/share/claude-desktop/home", "/srv/claude", "/home/alice/.config/Claude"]' \
+          jq -e '.homeDirs == ["/home/alice/.local/share/agent-sandbox/claude-desktop/home", "/srv/claude", "/home/alice/.config/Claude"]' \
             "$dcfg0" >/dev/null || { echo "the default launcher's homeDirs are wrong" >&2; exit 1; }
           # Of the two bwraps, the one of nixpak runs in mode subid and carries --net; the one of the FHS env has none.
           name() {
@@ -3454,7 +3479,7 @@ in
           doc=$(grep -- '-sandbox-environment\.md$' "$workClosure/store-paths")
           for line in \
             '- `/srv/work` (rw, MCP)' \
-            '- `/home/alice` (rw, from `/home/alice/.local/share/claude-desktop-work/home`)'; do
+            '- `/home/alice` (rw, from `/home/alice/.local/share/agent-sandbox/claude-desktop-work/home`)'; do
             grep -qxF -- "$line" "$doc" || { echo "work's environment.md lacks: $line" >&2; exit 1; }
           done
           ! grep -qF -e /srv/project -e /home/alice/.claude "$doc" || { echo "work's environment.md has the default launcher's binds" >&2; exit 1; }
@@ -3499,8 +3524,8 @@ in
             and .window[1] == "--app-id=com.anthropic.Claude.work"
             and .window[2] == "${"$"}{XDG_RUNTIME_DIR}/agent-sandbox/claude-desktop-work-permissions-control.sock"
             and .window[3] == "Claude permissions (work)"
-            and .denied == ["/home/alice/.local/share/claude-desktop", "/home/alice/.local/share/claude-desktop-work",
-              "${"$"}{XDG_RUNTIME_DIR}"]
+            and .stateRoot == "/home/alice/.local/share/agent-sandbox" and .runtimeDir == "agent-sandbox"
+            and .stateDir == "/home/alice/.local/share/agent-sandbox/claude-desktop-work" and (has("denied") | not)
             and .folders == [{path: "/srv/notes", rw: false}] and (has("plugins") | not)
             and .sockets == [{name: "agent", description: "an agent", path: "$XDG_RUNTIME_DIR/agent.sock", bounding: {}}]
             and .grants == [{capability: "agent", params: {}}, {capability: "vm", params: {vm: "win11"}},
@@ -3510,7 +3535,7 @@ in
               bounding: {vm: {type: "string", description: "the VM"}}, commands: {shot: {description: "a screenshot",
               consent: "Take screenshots", arguments: {}, result: "image/png", timeout: "PT1M", run: ["/srv/shot"]}}}]
             and (.overview.network | startswith("Its own network namespace"))
-            and any(.overview.binds[]; .path == "/home/alice" and .src == "/home/alice/.local/share/claude-desktop-work/home" and .rw)
+            and any(.overview.binds[]; .path == "/home/alice" and .src == "/home/alice/.local/share/agent-sandbox/claude-desktop-work/home" and .rw)
             and .overview.devices == [] and (.overview.features | map(.name)) == ["notifications", "open-uri"]
             and (.overview.dbus["org.freedesktop.portal.Desktop"] | (.call | length) == 5 and .broadcast == ["org.freedesktop.portal.Settings.SettingChanged@/org/freedesktop/portal/desktop"]
               and .versions == {"org.freedesktop.portal.FileChooser@/org/freedesktop/portal/desktop": 1} and (has("policy") | not))
@@ -3586,6 +3611,8 @@ in
           file = si.build.environment.file;
           coreStore = ../home/sandbox/environment.memo;
           appStore = "${dirOf si.build.environment.file}/environment.memo";
+          mounts = si.build.mounts;
+          units = si.build.userUnitsDir;
         }
         ''
           [[ $(ls $default/bin) == stand-in && $(ls $work/bin) == stand-in-work ]] ||
@@ -3622,6 +3649,8 @@ in
           [[ $(grep -c '/pragmas --$' $appStore) == 2 ]] || { echo "the stand-in's store holds more than its own two memos" >&2; exit 1; }
           grep -qxF 'topic=stand-in # The stand-in app' $appStore || { echo "the stand-in's store lacks its doc" >&2; exit 1; }
           ! grep -qi -e claude-desktop -e 'claude desktop' -e stand-in $coreStore || { echo "the core's store names an app" >&2; exit 1; }
+          ! grep -qi -e scratchpad -e 'claude code' -e /tmp/claude $coreStore $file $mounts || { echo "the core keeps Claude Code's scratchpad" >&2; exit 1; }
+          ! ls -R $units | grep -q scratchpad || { echo "the user units prune scratchpads: $(ls -R $units)" >&2; exit 1; }
           touch $out
         '';
 
@@ -3690,7 +3719,7 @@ in
           claudeMd=$(attached /etc/claude-code/CLAUDE.md) || fail "no /etc/claude-code/CLAUDE.md"
           [[ $(<$claudeMd) == '@/etc/claude/environment.md' ]] || fail "$claudeMd: $(<$claudeMd)"
           grep -qxF "@$file" $doc || fail "$doc doesn't import $file"
-          for line in '# Your environment' '## The Paseo sandbox' '## Paseo' 'launcher with a state dir of its own on the host: `~/.local/share/paseo`'; do
+          for line in '# Your environment' '## The Paseo sandbox' '## Paseo' 'launcher with a state dir of its own on the host:' '`~/.local/share/agent-sandbox/paseo` for the default one,'; do
             grep -qxF -- "$line" $file || fail "$file lacks: $line"
           done
           ! grep -qi 'claude desktop' $file || fail "$file names Claude Desktop"
@@ -3709,7 +3738,7 @@ in
           ! grep -q '^MimeType=' $d && [[ ! -e $workPkg/share/icons ]] || fail "work handles paseo:// or installs the icons"
 
           inner=$(grep -- '-paseo-state-inner$' $stateClosure/store-paths)/bin/paseo-state-inner
-          h=/home/alice/.local/share/paseo/home
+          h=/home/alice/.local/share/agent-sandbox/paseo/home
           for line in "readonly PASEO_CONFIG=$h/.paseo/config.json" "readonly CLAUDE_JSON=$h/.claude.json" \
             "readonly MCP_SERVERS=$SERVERS"; do
             grep -qxF -- "$line" $inner || fail "$inner lacks: $line"

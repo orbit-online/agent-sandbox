@@ -76,7 +76,7 @@ func TestHoldServedOnce(t *testing.T) {
 // left writable, when an attach fails
 func TestHoldAttaches(t *testing.T) {
 	dir := t.TempDir()
-	mounts := &attach.List{Mounts: []attach.Mount{{Kind: "tmpfs", Dest: dir + "/tmpfs"}}, RuntimeDir: "agent-sandbox"}
+	mounts := &attach.List{Mounts: []attach.Mount{{Kind: "tmpfs", Dest: dir + "/tmpfs"}}, Rule: testRule}
 	tr, answers := holdAnswers(t, mounts)
 	opts := mountOpts(t, tr.pids["m2"])
 	if answers["answer0"] != "ok" || !strings.Contains(opts["/"], ",ro,") ||

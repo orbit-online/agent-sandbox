@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mounts"
+	"github.com/orbit-online/agent-sandbox/internal/denied"
 )
 
 // S11: a ceiling root may lie where the sandbox writes. Swapped for a link, it fails a path beneath it, and as the path
@@ -36,11 +36,11 @@ func TestAttackRootSwap(t *testing.T) {
 	grantedLink(t, b, g, secret)
 }
 
-// S11: a link beneath the root to a denied directory fails a path through it, and is granted as the link
+// S11: a link beneath the root to another sandbox's state dir fails a path through it, and is granted as the link
 func TestAttackDeniedLink(t *testing.T) {
 	root := t.TempDir()
 	state := filepath.Join(root, "state")
-	for _, d := range []string{filepath.Join(root, "ws"), filepath.Join(state, "inner")} {
+	for _, d := range []string{filepath.Join(root, "ws"), filepath.Join(state, "other", "inner")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -49,12 +49,12 @@ func TestAttackDeniedLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _, _ := sandboxC(t, "allow", "allow")
-	b.cfg.Denied = []string{state}
+	b.cfg.Rule = denied.Rule{StateRoot: state, StateDir: state + "/own", RuntimeDir: "agent-sandbox"}
 	c := folders(t, `{"path": "`+root+`", "rw": true}`)
 	b.caps[c.id()] = c
-	if g, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "`+root+`/ws/x/inner", "ro": false}`,
-		"PT1H")); err == nil {
-		t.Errorf("Mounted %s, in a denied directory, through a link", g.Source)
+	if _, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "`+root+`/ws/x/other/inner", "ro": false}`,
+		"PT1H")); err == nil || !strings.Contains(err.Error(), root+"/ws/x is a link") {
+		t.Errorf("A path in another sandbox's state dir, through a link: %v", err)
 	}
 	g, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "`+root+`/ws/x", "ro": false}`, "PT1H"))
 	if err != nil {
@@ -98,26 +98,60 @@ func grantedLink(t *testing.T, b *broker, g *grant, target string) {
 	}
 }
 
+// The state root as the host resolves it: a path in another sandbox's state dir, or holding the state root, is never
+// granted, written without the link; one in its own state dir is
 func TestDeniedThroughLink(t *testing.T) {
 	root, elsewhere := t.TempDir(), t.TempDir()
 	state := filepath.Join(root, "state")
-	if err := os.MkdirAll(filepath.Join(state, "inner"), 0o700); err != nil {
-		t.Fatal(err)
+	for _, d := range []string{"other/inner", "own/inner"} {
+		if err := os.MkdirAll(filepath.Join(state, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.Symlink(state, filepath.Join(elsewhere, "state")); err != nil {
 		t.Fatal(err)
 	}
 	b, _, _ := sandboxC(t, "allow", "allow")
-	denied, err := mounts.CheckDenied([]string{filepath.Join(elsewhere, "state")}) // lexically unrelated to root
+	// Lexically unrelated to root
+	link := filepath.Join(elsewhere, "state")
+	b.cfg.Rule = denied.Rule{StateRoot: link, StateDir: link + "/own", RuntimeDir: "agent-sandbox"}
+	c := folders(t, `{"path": "`+root+`"}`)
+	b.caps[c.id()] = c
+	for _, p := range []string{state + "/other/inner", root} {
+		if g, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "`+p+`"}`, "PT1H")); err == nil {
+			t.Errorf("Mounted %s, which is in another sandbox's state dir or holds the state root", g.Source)
+		}
+	}
+	if _, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "`+state+`/own/inner"}`, "PT1H")); err != nil {
+		t.Errorf("A path in its own state dir: %v", err)
+	}
+}
+
+// A grant in the sandbox's own state dir mounts it, one in another sandbox's is refused
+func TestGrantStateDirs(t *testing.T) {
+	root := t.TempDir()
+	share := filepath.Join(root, "share")
+	for _, d := range []string{"app/home", "other/home"} {
+		if err := os.MkdirAll(filepath.Join(share, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(share, "app/home/f"), []byte("own"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, _, _ := sandboxC(t, "allow", "allow")
+	b.cfg.Rule = denied.Rule{StateRoot: share, StateDir: share + "/app", RuntimeDir: "agent-sandbox"}
+	c := folders(t, `{"path": "`+root+`", "rw": true}`)
+	b.caps[c.id()] = c
+	g, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "`+share+`/app/home", "ro": false}`, "PT1H"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.cfg.Denied = denied
-	c := folders(t, `{"path": "`+root+`"}`)
-	b.caps[c.id()] = c
-	for _, p := range []string{state + "/inner", root} {
-		if g, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "`+p+`"}`, "PT1H")); err == nil {
-			t.Errorf("Mounted %s, which is or holds a denied directory", g.Source)
-		}
+	if got, _ := os.ReadFile(fmt.Sprintf("/proc/%d/root%s/f", b.sb.pid, g.Path)); string(got) != "own" {
+		t.Errorf("The grant of its own state dir holds %q", got)
+	}
+	if _, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "`+share+`/other/home", "ro": false}`,
+		"PT1H")); err == nil || !strings.Contains(err.Error(), "another launcher's") {
+		t.Errorf("A path in another sandbox's state dir: %v", err)
 	}
 }

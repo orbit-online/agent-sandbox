@@ -403,8 +403,8 @@ and machinery this design doesn't pay. Only ending the sandbox ends every access
 
 The sandbox has rw binds of its own, which may lie under a ceiling root, and there it can plant links that point
 anywhere on the host, including at what only the daemon, with the rights of the host user, can read. So a path check
-followed by a mount of the path isn't enough. The daemon checks the path lexically first: it refuses a path at,
-beneath or above a denied directory, and what no ceiling source covers. A source may hold one `*`, which stands for
+followed by a mount of the path isn't enough. The daemon checks the path lexically first: it refuses what is never
+grantable (below), and what no ceiling source covers. A source may hold one `*`, which stands for
 any part of one name (a leading dot only where the source has one, as in the shell); the ceiling root is then the part
 of the path the source matches. The longest root decides whether rw is allowed. Then the clone helper, with the rule
 the launcher's binds follow too:
@@ -418,18 +418,20 @@ the launcher's binds follow too:
   the user names;
 - mounts every mount of the clone read-only if asked, `nosuid`, and `nodev` unless it is a device node.
 
-With no link followed, the path checked is the object cloned, so the denied list holds on the path alone. A host
+With no link followed, the path checked is the object cloned, so the rule holds on the path alone. A host
 mount that aliases a denied directory, at a ceiling root (a ceiling on `/mnt/home` where that is a bind of `/home`) or
 inside a grantable folder, gets around it: that is the mount and ceiling of the user, and their responsibility.
 
 The path shown to the user is the one opened, read back from the fd. A grant is of the path: what is mounted is
-whatever is at the path at mount time, within the ceiling and outside the denied list. Between the question and the
+whatever is at the path at mount time, within the ceiling and outside what the rule refuses. Between the question and the
 mount the sandbox can only rename within its own rw binds, so a directory it swaps into the path is one it could read
 and write already. A folder stays mounted when the sandbox renames it out of the matches of a glob.
 
-Never grantable, whatever a ceiling says: the state directory of every launcher (the home and store of another
-sandbox) and `$XDG_RUNTIME_DIR` (the control sockets and every grant directory). A grant there would let the sandbox
-approve its own requests. A ceiling over `$HOME` or `~/.config`, rw, would hand the sandbox code execution on the host
+Never grantable, whatever a ceiling says, by the rule the binds of a launcher follow too (`permissions.binds`):
+`$XDG_DATA_HOME/agent-sandbox` and what holds it, and in it every state dir but the sandbox's own (the home and store of
+another sandbox); `$XDG_RUNTIME_DIR` and what holds it, and its `.flatpak` and `agent-sandbox` dirs (the identity of
+every sandbox, the control sockets and every grant directory); `/proc` and `/var/run`. A grant there would let the
+sandbox approve its own requests. A ceiling over `$HOME` or `~/.config`, rw, would hand the sandbox code execution on the host
 (user units, autostart): that is the choice of the ceiling, and one to avoid.
 
 ### D-Bus

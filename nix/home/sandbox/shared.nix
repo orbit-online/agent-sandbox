@@ -42,7 +42,6 @@ in
               type = types.int;
               description = "Its place among its app's launchers, the default one 0.";
             };
-            stateDir = mkOption { type = types.str; };
             journal = mkOption { type = types.str; };
             sandboxJournal = mkOption { type = types.str; };
             enable = mkOption {

@@ -15,6 +15,7 @@ buildGoModule {
       ../../../go.mod
       ../../../go.sum
       ../../../cmd/permissions-broker
+      ../../../internal/denied
       ../../../internal/journal
       ../../../internal/mounttree
       ../../../internal/nofollow

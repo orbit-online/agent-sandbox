@@ -16,10 +16,15 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/orbit-online/agent-sandbox/internal/attach"
+	"github.com/orbit-online/agent-sandbox/internal/denied"
 	"github.com/orbit-online/agent-sandbox/internal/proc"
 )
 
-var noMounts = &attach.List{RuntimeDir: "agent-sandbox"}
+var (
+	testRule = denied.Rule{StateRoot: "/nonexistent/state", StateDir: "/nonexistent/state/app",
+		RuntimeDir: "agent-sandbox"}
+	noMounts = &attach.List{Rule: testRule}
+)
 
 // Re-executed as the processes authorize and authorizeHold inspect. wait: blocks until stdin closes. nest: also starts a wait child
 // in a user namespace of its own and prints its pid
