@@ -150,14 +150,16 @@ filter=topic=agent-sandbox component=filesystem environment.container=agent-sand
 (other repos, `~/.ssh`, the user's dotfiles) doesn't exist in here.
 -- binds-links/pragmas --
 filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
+filter=topic=agent-sandbox component=permissions environment.container=agent-sandbox
 -- binds-links/annotations --
 @heading=## What you can see
 -- binds-links/instructions --
 No link is ever followed to mount something for you. A link in the middle
 of the path of a bind source or mount point fails the next launch of the
-sandbox: keep the folders on those paths folders. A link at the end of such
-a path shows up in here as that link, resolved where you read it, so it
-dangles when what it names isn't in here.
+sandbox, and one in the middle of a folder you ask the permissions broker
+for fails the grant: keep the folders on those paths folders. A link at the
+end of such a path shows up in here as that link, resolved where you read
+it, so it dangles when what it names isn't in here.
 -- permissions-broker/pragmas --
 filter=topic=agent-sandbox component=permissions environment.container=agent-sandbox
 -- permissions-broker/annotations --

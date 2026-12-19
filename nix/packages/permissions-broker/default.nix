@@ -16,6 +16,8 @@ buildGoModule {
       ../../../go.sum
       ../../../cmd/permissions-broker
       ../../../internal/journal
+      ../../../internal/mounttree
+      ../../../internal/nofollow
       ../../../internal/proc
       ../../../internal/sandbox
     ];

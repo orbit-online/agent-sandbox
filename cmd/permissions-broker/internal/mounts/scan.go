@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,29 +54,32 @@ type mountView struct {
 	// Every mount of the mountinfo files read, those of the daemon included: a file on none of them is on a detached
 	// mount (of a lazy unmount, of open_tree) or in a namespace no process is in
 	visible map[uint64]bool
-	// copies: the mounts of the grant, and those of its filesystem and root a process made elsewhere, by id.
+	// copies: the mounts of the grant, and those of their filesystems and roots a process made elsewhere, by id.
 	// rebinds: the namespaces holding one, by inode
 	copies, rebinds map[uint64]bool
-	// The namespaces with a mount of the filesystem of the grant whose line was too long to read its root from
+	// The namespaces with a mount of a filesystem of the grant whose line was too long to read its root from
 	unsure map[uint64]bool
-	// What the mount table of the sandbox has of the filesystem of the grant once the grant is detached, by root:
-	// another grant, a bind the sandbox started with
+	// What the mount table of the sandbox has of the filesystems of the grant once the grant is detached, by device
+	// and root: another grant, a bind the sandbox started with
 	reachRW, reachRO map[string]bool
 	tried            map[string]bool
 }
 
 // Keeps no line: the sandbox picks how many there are. m1 is read after the detach
 func viewMounts(pids []int, m *GrantMount, m1 []mountinfo.Line, deadline time.Time) *mountView {
-	v := &mountView{m: m, deadline: deadline, visible: map[uint64]bool{}, copies: map[uint64]bool{m.id: true},
+	v := &mountView{m: m, deadline: deadline, visible: map[uint64]bool{}, copies: map[uint64]bool{},
 		rebinds: map[uint64]bool{}, unsure: map[uint64]bool{}, reachRW: map[string]bool{}, reachRO: map[string]bool{},
 		tried: map[string]bool{}}
+	for _, t := range m.mounts {
+		v.copies[t.id] = true
+	}
 	for _, l := range m1 {
 		switch {
-		case l.ID == m.id || l.Dev != m.dev || l.Cut:
+		case m.has(l.ID) || !m.onDev(l.Dev) || l.Cut:
 		case l.RO:
-			v.reachRO[l.Root] = true
+			v.reachRO[l.Dev+" "+l.Root] = true
 		default:
-			v.reachRW[l.Root] = true
+			v.reachRW[l.Dev+" "+l.Root] = true
 		}
 	}
 	eachMount("/proc/self/mountinfo", deadline, func(l mountinfo.Line) { v.visible[l.ID] = true })
@@ -93,15 +97,15 @@ func viewMounts(pids []int, m *GrantMount, m1 []mountinfo.Line, deadline time.Ti
 			eachMount(task+"/mountinfo", deadline, func(l mountinfo.Line) {
 				v.visible[l.ID] = true
 				switch {
-				case l.ID == m.id:
+				case m.has(l.ID):
 					v.rebinds[ns] = true
-				case l.Dev != m.dev:
-					// Not the grant's filesystem, so not propagated from its mount, whatever its peer group
+				case !m.onDev(l.Dev):
+					// Not a filesystem of the grant, so not propagated from its mounts, whatever its peer group
 				case l.Cut:
 					v.unsure[ns] = true
-				case v.reachRW[l.Root] || l.RO && v.reachRO[l.Root]:
+				case v.reachRW[l.Dev+" "+l.Root] || l.RO && v.reachRO[l.Dev+" "+l.Root]:
 					// No more than the sandbox's own mount table gives it: not the ended grant's
-				case m.copyOf(l) || mountinfo.MountsOf([]mountinfo.Line{l}, m.dev, m.root):
+				case m.copyOf(l):
 					v.copies[l.ID] = true
 					v.rebinds[ns] = true
 				}
@@ -205,7 +209,8 @@ func (v *mountView) file(path string) (held, possible bool) {
 	if v.copies[stx.Mnt_id] {
 		return true, false
 	}
-	if v.visible[stx.Mnt_id] || unix.Mkdev(stx.Dev_major, stx.Dev_minor) != v.m.srcDev {
+	dev := unix.Mkdev(stx.Dev_major, stx.Dev_minor)
+	if v.visible[stx.Mnt_id] || !slices.ContainsFunc(v.m.mounts, func(t treeMount) bool { return t.srcDev == dev }) {
 		return false, false
 	}
 	link, err := os.Readlink(path)
@@ -216,7 +221,7 @@ func (v *mountView) file(path string) (held, possible bool) {
 }
 
 // /proc names a file on a detached mount relative to its root, and one on a copy below its mount point, so every tail
-// of path is looked up beneath the tree of the grant
+// of path is looked up beneath each mount of the grant
 func (v *mountView) contains(path string, ino uint64) bool {
 	if strings.HasSuffix(path, " (deleted)") {
 		return false
@@ -228,19 +233,26 @@ func (v *mountView) contains(path string, ino uint64) bool {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	found := false
 	for i := 0; i <= len(parts) && !found && time.Now().Before(v.deadline); i++ {
-		st, ok := v.inTree(strings.Join(parts[i:], "/"))
-		found = ok && st.Ino == ino && st.Dev == v.m.srcDev
+		for _, t := range v.m.mounts {
+			st, ok := inMount(t, strings.Join(parts[i:], "/"))
+			if found = ok && st.Ino == ino && st.Dev == t.srcDev; found {
+				break
+			}
+		}
 	}
 	v.tried[key] = found
 	return found
 }
 
-func (v *mountView) inTree(rel string) (unix.Stat_t, bool) {
+func inMount(t treeMount, rel string) (unix.Stat_t, bool) {
 	var st unix.Stat_t
+	if t.fd == nil {
+		return st, false
+	}
 	if rel == "" {
 		rel = "."
 	}
-	fd, err := unix.Openat2(int(v.m.tree.Fd()), rel, &unix.OpenHow{Flags: unix.O_PATH | unix.O_NOFOLLOW | unix.O_CLOEXEC,
+	fd, err := unix.Openat2(int(t.fd.Fd()), rel, &unix.OpenHow{Flags: unix.O_PATH | unix.O_NOFOLLOW | unix.O_CLOEXEC,
 		Resolve: unix.RESOLVE_BENEATH | unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS | unix.RESOLVE_NO_XDEV})
 	if err != nil {
 		return st, false
@@ -262,7 +274,7 @@ func (v *mountView) mapped(pid int) (held, possible bool) {
 			return false
 		}
 		dev, ino, path, ok := parseMapsLine(string(text))
-		if !ok || dev != v.m.sbDev || ino == 0 {
+		if !ok || ino == 0 || !slices.ContainsFunc(v.m.mounts, func(t treeMount) bool { return t.sbDev == dev }) {
 			return true
 		}
 		if cut {
@@ -271,9 +283,11 @@ func (v *mountView) mapped(pid int) (held, possible bool) {
 			return true
 		}
 		if p, deleted := strings.CutSuffix(path, " (deleted)"); deleted {
-			if st, ok := v.inTree(strings.TrimPrefix(filepath.Dir(p), "/")); ok && st.Mode&unix.S_IFMT == unix.S_IFDIR {
-				possible = true
-			}
+			dir := strings.TrimPrefix(filepath.Dir(p), "/")
+			possible = possible || slices.ContainsFunc(v.m.mounts, func(t treeMount) bool {
+				st, ok := inMount(t, dir)
+				return ok && st.Mode&unix.S_IFMT == unix.S_IFDIR
+			})
 			return true
 		}
 		held = v.contains(path, ino)

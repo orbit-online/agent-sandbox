@@ -101,7 +101,8 @@ sig Anon extends File {}
 // attach ceiling allows
 sig UserBind in File {}
 sig CeilingRoot in File {}
-// Files the attacker can plant a symlink at: those under its rw binds
+// Files the attacker can plant a symlink at: those under its rw binds. A
+// link holds no entries
 sig Link in File { target: one File }
 
 fact hostFiles {
@@ -117,7 +118,7 @@ fact hostFiles {
 // What may lie beneath a rw bind of the sandbox's: its home, store,
 // scratchpad and the user's rw binds.
 fun rwRoots: set File { SandboxHome + SandboxNix + Scratch + UserBind }
-fact links { Link in rwRoots.*~up - rwRoots }
+fact links { Link in rwRoots.*~up - rwRoots and no Link.~up }
 
 // The host's mount namespace: its mounts carry no locks (the host made
 // them). M1: bwrap's binds of host mounts, the home, store and
@@ -132,8 +133,15 @@ fact m1 {
       m.root in SandboxHome + SandboxNix + Scratch + GrantDir + UserBind
       (m.root = GrantDir) iff ReadOnly in m.flags
     }
-    m.how = Fresh implies m in Grant.mnt
-    m.how not in Copied + Propagated
+    m.how = Fresh implies m in Grant.tree
+    m.how != Copied
+    // A host mount made beneath a bind or a grant after it was attached
+    // propagates in with the flags the host gave it. The user's mount: one
+    // that aliases a denied directory isn't modelled, as at a ceiling root
+    m.how = Propagated implies {
+      m.from.ns = HostMnt
+      no (m.root.*up + m.root.*~up) & Denied.dirs
+    }
   }
   // Only bwrap makes a mount namespace owned by U1 or init: nothing in
   // the sandbox holds CAP_SYS_ADMIN in either (S2). (clone-tree's
@@ -146,7 +154,7 @@ fact m1 {
     // bwrap's tmpfs root in M2, or a copy of it (as IsRoot)
     m.how = IsRoot implies m.root in Anon
     m.how in Copied + Propagated implies m.from.ns.ownedBy in U1.*~parent
-    m.how = Fresh implies (m.root in Anon or m in Grant.mnt)
+    m.how = Fresh implies (m.root in Anon or m in Grant.tree)
   }
 }
 
@@ -164,13 +172,14 @@ fact { BindsAsserted in Guards.on implies defaultBinds }
 // ---------------------------------------------------------------------
 // Attach grants (permissions-broker). The daemon checks the source
 // lexically against the ceiling and the denied list (ceiling.go
-// checkSource), clone-tree opens the root and the source without links
-// and the source beneath the root without crossing mounts (ceiling.go
-// openSource), clones without submounts and sets ro, nodev and nosuid
-// (tree.go cloneTree); move-tree attaches it in sb's mount namespace.
-// The model's paths are its files: beneath the root, RESOLVE_NO_XDEV
-// keeps it so. A ceiling root on a host mount that aliases a denied
-// directory isn't modelled (README, Not modelled).
+// CheckSource), clone-tree opens it with internal/nofollow Open: a link
+// before the last name fails, the last name is taken as it is, a link as
+// the link. It clones the tree there, the mounts beneath it included, and
+// sets ro, nodev but on a device node, and nosuid on every mount of it
+// (mounttree.Clone); move-tree attaches it in sb's mount namespace. With
+// no link followed the model's paths are its files. A host mount that
+// aliases a denied directory, at a ceiling root or beneath the source,
+// isn't modelled (README, Not modelled).
 
 // The denied list: every launcher's state dir and $XDG_RUNTIME_DIR
 // (hm/permissions-broker.nix:62).
@@ -182,43 +191,50 @@ sig Grant {
   // what the request names, and what the open resolves it to
   asked, source: one File,
   ro: lone Grant,
-  mnt: one SMount
+  // the clone of the source's mount, and of each host mount beneath it
+  mnt: one SMount,
+  subs: set SMount
 }
+
+fun tree: Grant -> SMount { Grant <: mnt + subs }
 
 // Flags are as each mount was made; canClear is what can change them.
 
 // Guards, so the revert checks can drop each.
 one sig Guards { on: set Guard }
 abstract sig Guard {}
-one sig NoLinks, Beneath, NoSubmounts, BindsAsserted, PinnedNS extends Guard {}
+one sig NoLinks, BindsAsserted, PinnedNS extends Guard {}
 
 fact grants {
   all g: Grant {
     g.ro in g
-    // resolution: through the tree, and through planted links unless
-    // RESOLVE_NO_SYMLINKS
+    // resolution: the object at the path, a link as the link, or through
+    // planted links without the rule. A link holds no entries, so one at
+    // the ceiling root is the source or fails the open
     g.source in g.asked + (NoLinks in Guards.on => none else g.asked.^(target + ~up))
     g.asked in g.ceiling.*~up
     // the denied list on the path: at, beneath or above a denied
     // directory (above the root too, as the path holds it)
     no (g.asked.*up + g.asked.*~up) & Denied.dirs
-    // RESOLVE_BENEATH: refuses a resolution that leaves the root
-    Beneath in Guards.on implies g.source in g.ceiling.*~up
-    // open_tree without AT_RECURSIVE in a locked copy: no mount below
-    NoSubmounts in Guards.on implies no m: SMount - g.mnt |
-      m.ns = HostMnt and m.how = Fresh and m.root in g.source.^~up
     g.mnt.how = Fresh and g.mnt.root = g.source
+    // open_tree with AT_RECURSIVE: a clone of each host mount beneath
+    g.mnt not in g.subs
+    g.subs.how in Fresh
+    g.subs.root = { f: g.source.^~up | some h: SMount | h.ns = HostMnt and h.how = Fresh and h.root = f }
+    all disj a, b: g.subs | a.root != b.root
     // attached in the mount namespace pinned when the daemon found the
     // sandbox (pinSandbox: owned by a child of the init user namespace,
     // with the pid in it, so M1); without the pin, wherever the
     // sandbox's pid is when the grant is made
-    g.mnt.ns = (PinnedNS in Guards.on => M1 else sb.mnt)
-    some g.ro iff ReadOnly in g.mnt.flags
-    // nodev and nosuid for a directory; the model's files all may be
-    NoDev + NoSuid in g.mnt.flags
+    g.tree.ns = (PinnedNS in Guards.on => M1 else sb.mnt)
+    // mount_setattr with AT_RECURSIVE: on every mount of the tree
+    all m: g.tree {
+      some g.ro iff ReadOnly in m.flags
+      // nodev but on a device node, and nosuid; the model has no device nodes
+      NoDev + NoSuid in m.flags
+    }
   }
-  Grant.mnt in SMount
-  all disj g, h: Grant | g.mnt != h.mnt
+  all disj g, h: Grant | no g.tree & h.tree
 }
 
 pred guarded { Guards.on = Guard }
@@ -300,26 +316,39 @@ assert S14anyBindsRevert {
 check S14anyBindsRevert for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
 
 // S11: a granted source is beneath its ceiling root, is no denied
-// directory, beneath or above one, and brings no submount. Holds: with
-// no link followed and no mount crossed, the source is the path the
-// lexical check saw. Revert: dropping Beneath alone still holds;
-// dropping NoLinks alone lets a link beneath the root reach a state dir
-// there (counterexample found), and dropping both lets one lead out of
-// the ceiling. A ceiling root on a host mount that aliases a denied
-// directory isn't modelled: that's the user's configuration.
+// directory, beneath or above one, and every mount of its tree is beneath
+// it. A link at the last name of the path is the source, and shows the
+// sandbox only itself, which it resolves in its own namespace. Holds:
+// with no link followed, the source is the path the lexical check saw.
+// Revert: without NoLinks a link beneath the root leads to a state dir or
+// out of the ceiling. A host mount aliasing a denied directory isn't
+// modelled: that's the user's configuration.
 assert S11sourceInCeiling {
   (world and guarded) implies all g: Grant {
     g.source in g.ceiling.*~up
     no (g.source.*up + g.source.*~up) & Denied.dirs
-    no m: SMount - g.mnt | m.ns = HostMnt and m.how = Fresh and m.root in g.source.^~up
+    g.tree.root in g.source.*~up
   }
 }
 check S11sourceInCeiling for 3 but 5 UserNS, 11 OwnedNS, 13 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 0
+assert S11revertNoLinks {
+  (world and Guards.on = Guard - NoLinks) implies all g: Grant {
+    g.source in g.ceiling.*~up
+    no (g.source.*up + g.source.*~up) & Denied.dirs
+  }
+}
+check S11revertNoLinks for 3 but 5 UserNS, 11 OwnedNS, 13 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
+
+// S11 with a link at the last name: the grant mounts the link, which
+// shows the sandbox nothing but itself.
+run S11linkGranted {
+  world and guarded and some g: Grant | g.source in Link and g.mnt.root.*~up = g.source
+} for 3 but 5 UserNS, 11 OwnedNS, 13 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
 
 // S11 with a glob in the ceiling: its matches are ceiling roots the
 // sandbox makes where it writes the name the * stands for, beneath its
 // rw roots. CeilingRoot is any host file, so S11sourceInCeiling covers
-// those too: the root is opened without links like any other.
+// those too: a link there fails the open unless it is the source.
 run S11sandboxMadeRoot {
   world and guarded and some g: Grant | g.ceiling in rwRoots.^~up
 } for 3 but 5 UserNS, 11 OwnedNS, 13 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
@@ -329,17 +358,31 @@ run S11grantVisibleToApp {
     some g.ro and m.from = g.mnt and m.ns = M2 and m.how = Propagated
 } for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
 
-// S11's flags: a read-only grant stays read-only, and every grant
-// nodev and nosuid, wherever the sandbox sees it. Holds with the
-// sandbox's pid in M1: there nothing in the sandbox has CAP_SYS_ADMIN,
-// and the copies in M2 and below are flag-locked. Revert: without
-// lock_mnt_tree()'s flag locks, counterexample found.
+// S11 with a host mount beneath the source: its clone comes along.
+run S11submountGranted {
+  world and guarded and some g: Grant | some g.ro and some g.subs
+} for 3 but 5 UserNS, 11 OwnedNS, 13 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
+
+// S11's flags: on every mount of a grant's tree as cloned, a read-only
+// grant stays read-only, and every grant nodev and nosuid, wherever the
+// sandbox sees it. Holds with the sandbox's pid in M1: there nothing in
+// the sandbox has CAP_SYS_ADMIN, and the copies in M2 and below are
+// flag-locked. Revert: without lock_mnt_tree()'s flag locks, or with
+// the flags on the top mount alone, counterexample found.
 assert S11flagsStay {
   (world and guarded and sbPinned) implies no p: sandboxProcs, g: Grant, m: SMount |
-    g.mnt in m.*from and (canClear[p, m, NoDev] or canClear[p, m, NoSuid]
+    some g.tree & m.*from and (canClear[p, m, NoDev] or canClear[p, m, NoSuid]
       or (some g.ro and canClear[p, m, ReadOnly]))
 }
 check S11flagsStay for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 0
+
+// Outside S11's flags: a host mount made beneath a read-only grant after
+// the clone propagates into M1 with the host's flags, read-write. The
+// kernel's mount propagation, accepted.
+run S11laterMountLive {
+  world and guarded and sbPinned and some g: Grant, m: SMount |
+    some g.ro and m.ns = M1 and m.how = Propagated and ReadOnly not in m.flags and m.root in g.source.^~up
+} for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1
 
 // The same under the README's attacker, which counts bwrap's init in.
 // Run as the sandbox's pid, it unshares a user and mount namespace of
@@ -356,12 +399,12 @@ check S11flagsStay for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 
 // remounts a read-only grant read-write (counterexample found).
 assert S11flagsUnderHijack {
   (world and guarded) implies no p: sandboxProcs, g: Grant, m: SMount |
-    g.mnt in m.*from and some g.ro and canClear[p, m, ReadOnly]
+    some g.tree & m.*from and some g.ro and canClear[p, m, ReadOnly]
 }
 check S11flagsUnderHijack for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 0
 
 assert S11flagsUnderHijackRevert {
   (world and Guards.on = Guard - PinnedNS) implies no p: sandboxProcs, g: Grant, m: SMount |
-    g.mnt in m.*from and some g.ro and canClear[p, m, ReadOnly]
+    some g.tree & m.*from and some g.ro and canClear[p, m, ReadOnly]
 }
 check S11flagsUnderHijackRevert for 3 but 5 UserNS, 11 OwnedNS, 10 File, 5 Mount, 2 Grant, 8 StorePath, 0 LaterExec, 1 steps expect 1

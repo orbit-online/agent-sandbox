@@ -12,8 +12,8 @@ open protocol_system
 
 // P3, attach. A folder is mounted only if what its parameters resolve to
 // at mount time is beneath the ceiling: attachGrant resolves again and
-// clone-tree opens it without links or mount crossings (attach.go,
-// tree.go), so a rename after the question can't reach outside.
+// clone-tree opens it without following a link (attach.go, tree.go), so a rename after the question can't reach
+// outside.
 // Revert: mountChecks true: the notification's Allow mounts what the
 // sandbox renamed into place after asking.
 assert P3folderWithinCeiling {

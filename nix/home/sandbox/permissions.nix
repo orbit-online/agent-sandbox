@@ -220,7 +220,9 @@ in
           A clean absolute path, which may hold one `*` for any part of one name but a leading dot
           (`/home/alice/src/*/docs`); where two match, the longest match decides `rw`, then one without a `*`, then
           a read-only one.
-          Never the launchers' state directories or `$XDG_RUNTIME_DIR`, nor a folder holding one.
+          Never the launchers' state directories or `$XDG_RUNTIME_DIR`, nor a folder holding one. The broker follows no
+          link: one before the last name of the path asked for fails the grant, one at the last name is granted as the
+          link, which the sandbox resolves itself.
         '';
       };
     };

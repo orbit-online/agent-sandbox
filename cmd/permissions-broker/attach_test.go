@@ -155,7 +155,7 @@ func TestFolderLinkOut(t *testing.T) {
 	b, _, _ := sandboxC(t, "allow")
 	c := folders(t, `{"path": "`+src+`"}`)
 	b.caps[c.id()] = c
-	if g, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "`+src+`/out"}`, "PT1H")); err == nil {
+	if g, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "`+src+`/out/x"}`, "PT1H")); err == nil {
 		t.Errorf("Followed a link out of the ceiling: %+v", g)
 	}
 	if entries, _ := os.ReadDir(b.cfg.GrantDir); len(entries) != 0 {

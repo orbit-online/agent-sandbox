@@ -368,11 +368,11 @@ granted it.
 
 ### Mounts
 
-The broker mounts a host folder into the namespaces of the sandbox, at `/run/permissions/<grant>`, with
-`permissions.folders` as the source ceiling (below). Revoking detaches the mount.
+The broker mounts a host folder, with the mounts inside it, into the namespaces of the sandbox, at
+`/run/permissions/<grant>`, with `permissions.folders` as the source ceiling (below). Revoking detaches all of them.
 
 Open files survive a revoke (What's verified, 3), and so does a copy of the mount a process in the sandbox made in a
-mount namespace of its own (`unshare -Urm`, `mount --rbind`). The daemon tracks the mount of a grant by its mount id,
+mount namespace of its own (`unshare -Urm`, `mount --rbind`). The daemon tracks the mounts of a grant by their mount ids,
 since the sandbox can rename `/run/permissions` in M1 and put another directory there; the detach goes through all the
 same, as removing the mountpoint on the host unmounts the grant in every namespace.
 
@@ -406,21 +406,23 @@ anywhere on the host, including at what only the daemon, with the rights of the 
 followed by a mount of the path isn't enough. The daemon checks the path lexically first: it refuses a path at,
 beneath or above a denied directory, and what no ceiling source covers. A source may hold one `*`, which stands for
 any part of one name (a leading dot only where the source has one, as in the shell); the ceiling root is then the part
-of the path the source matches. The longest root decides whether rw is allowed. Then the clone helper:
+of the path the source matches. The longest root decides whether rw is allowed. Then the clone helper, with the rule
+the launcher's binds follow too:
 
-- opens the ceiling root without following any link: a root swapped for a link to elsewhere fails;
-- opens the requested path beneath it without following links or crossing mounts;
-- clones that one mount without its submounts, so a source with mounts beneath it fails instead of bringing them along
-  unchecked;
-- mounts it read-only if asked, and a directory `nodev` and `nosuid`; a file or device node keeps the flags of the
-  mount it comes from.
+- opens the path from `/` a name at a time, following no link: every name before the last must be a directory, and a
+  link there fails the grant, with the error naming it, the ceiling root included;
+- takes the last name as it is: a directory, a file, a device node, or a link, which is cloned as the link and
+  resolved where the sandbox reads it, so it reaches only what the sandbox reaches anyway. A link of procfs is refused:
+  it stands for its object, a process's root or file, wherever it is resolved;
+- clones it with the mounts beneath it, as a bind at launch, since what is mounted in a folder is part of the folder
+  the user names;
+- mounts every mount of the clone read-only if asked, `nosuid`, and `nodev` unless it is a device node.
 
-With no link followed and no mount crossed beneath the root, the path checked is the path cloned, so the denied
-list holds on the path alone. A ceiling root on a host mount that aliases a denied directory (a ceiling on
-`/mnt/home` where that is a bind of `/home`) gets around it: that is the mount and ceiling of the user, and their
-responsibility.
+With no link followed, the path checked is the object cloned, so the denied list holds on the path alone. A host
+mount that aliases a denied directory, at a ceiling root (a ceiling on `/mnt/home` where that is a bind of `/home`) or
+inside a grantable folder, gets around it: that is the mount and ceiling of the user, and their responsibility.
 
-The path shown to the user is the one resolved, read back from the fd. A grant is of the path: what is mounted is
+The path shown to the user is the one opened, read back from the fd. A grant is of the path: what is mounted is
 whatever is at the path at mount time, within the ceiling and outside the denied list. Between the question and the
 mount the sandbox can only rename within its own rw binds, so a directory it swaps into the path is one it could read
 and write already. A folder stays mounted when the sandbox renames it out of the matches of a glob.

@@ -55,8 +55,8 @@ fact { no Exclusive & dtype.(Attach + Fwd) }
 sig Param { var resolves: lone Dir }
 sig Instance {}
 var sig Listed in Instance {}
-// A directory. InCeiling: beneath a ceiling root reached without links or
-// mount crossings, not denied, no submounts (S11, clone-tree). A root
+// A directory. InCeiling: beneath a ceiling root, reached without a link
+// before the last name, not denied (S11, clone-tree). A root
 // may be a glob's match (ceiling.go matchRoot), so the sandbox changes
 // what is beneath one wherever it writes the name a * stands for.
 sig Dir {}

@@ -45,17 +45,15 @@ type site struct {
 }
 
 var sites = map[string]site{
-	"cmd/launcher/enter.go:enter":                            {class: reentry},
-	"cmd/launcher/helper.go:ipIn":                            {class: hostMounts, extra: []string{"-batch", "-"}},
-	"cmd/launcher/hooks.go:runIn":                            {class: hostMounts},
-	"cmd/launcher/helper.go:netSetup.run":                    {class: passes},
-	"cmd/launcher/hooks.go:netSetup.hooks":                   {class: passes},
-	"cmd/launcher/helper.go:sandboxRoutes":                   {class: passes},
-	"cmd/launcher/dns.go:dns.syncRoutes":                     {class: passes},
-	"cmd/permissions-broker/internal/mounts/helpers.go:inM1": {class: hostMounts},
-	"cmd/permissions-broker/internal/mounts/tree.go:Attach":  {class: hostMounts},
-	"internal/mounttree/mounttree.go:Command":                {class: hostMounts},
-	"cmd/subid-broker/main.go:server.handle":                 {class: hostMounts},
+	"cmd/launcher/enter.go:enter":             {class: reentry},
+	"cmd/launcher/helper.go:ipIn":             {class: hostMounts, extra: []string{"-batch", "-"}},
+	"cmd/launcher/hooks.go:runIn":             {class: hostMounts},
+	"cmd/launcher/helper.go:netSetup.run":     {class: passes},
+	"cmd/launcher/hooks.go:netSetup.hooks":    {class: passes},
+	"cmd/launcher/helper.go:sandboxRoutes":    {class: passes},
+	"cmd/launcher/dns.go:dns.syncRoutes":      {class: passes},
+	"internal/mounttree/mounttree.go:Command": {class: hostMounts},
+	"cmd/subid-broker/main.go:server.handle":  {class: hostMounts},
 }
 
 // The functions that call setns, each with its callers. Each joins M1 or M2 after its exec on the host mounts and must

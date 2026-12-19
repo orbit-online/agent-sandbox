@@ -4,12 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mountinfo"
+	"github.com/orbit-online/agent-sandbox/internal/mounttree"
 	"golang.org/x/sys/unix"
 )
 
@@ -27,9 +27,6 @@ func GrantDirOf(host, inSandbox string) (GrantDir, error) {
 // Tests replace it, to run the test binary as the helper
 var Executable = os.Executable
 
-// From PATH: the package's wrapper puts util-linux first
-var nsenter = "nsenter"
-
 type Sandbox interface {
 	Check() error
 	// user owns mnt
@@ -38,9 +35,7 @@ type Sandbox interface {
 	Members() []int
 }
 
-// The files of extra go to fd 6 on. With --user alone, nsenter (util-linux 2.42.3) enters the user namespace in its
-// first pass, which then leaves --keep-caps without effect: hence the sandbox's uts namespace too, which the helpers
-// have no use for
+// The files of extra go to fd 6 on
 func inM1(s Sandbox, dir GrantDir, extra []*os.File, helper string, args ...string) error {
 	if err := s.Check(); err != nil {
 		return err
@@ -49,10 +44,8 @@ func inM1(s Sandbox, dir GrantDir, extra []*os.File, helper string, args ...stri
 	if err != nil {
 		return fmt.Errorf("Find own executable: %w", err)
 	}
-	cmd := exec.Command(nsenter, append([]string{"--user=/proc/self/fd/3", "--uts=/proc/self/fd/5",
-		"--preserve-credentials", "--keep-caps", "--", self, helper, dir.path, dir.id}, args...)...)
 	user, mnt, uts := s.Namespaces()
-	cmd.ExtraFiles = append([]*os.File{user, mnt, uts}, extra...)
+	cmd := mounttree.Command(self, user, mnt, uts, extra, append([]string{helper, dir.path, dir.id}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return errors.New(strings.TrimSpace(string(out)))
 	}
@@ -102,7 +95,7 @@ func enterM1(path, id string) (int, error) {
 		return -1, fmt.Errorf("Unshare the filesystem context: %w", err)
 	}
 	if err := unix.Setns(4, unix.CLONE_NEWNS); err != nil {
-		return -1, fmt.Errorf("Join the sandbox's mount namespace: %w (%s)", err, credentials())
+		return -1, fmt.Errorf("Join the sandbox's mount namespace: %w (%s)", err, mounttree.Credentials())
 	}
 	fd, err := unix.Openat2(unix.AT_FDCWD, path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
 		Resolve: unix.RESOLVE_NO_SYMLINKS})

@@ -4,7 +4,7 @@
  * `frozen`): the scan reads /proc once, and pid reuse during it is S13's.
  *
  * Sources: members.go (contains, members: the
- * sandbox's processes by user namespace), mountinfo.go (grantMountOf),
+ * sandbox's processes by user namespace), grantmount.go (GrantMountOf),
  * scan.go (holdersAfter, viewMounts, holds, file, mapped), holders.go
  * (endHolders), attach.go (detachGrant), the launcher's enter.go (re-entries
  * through nsenter).
@@ -26,12 +26,13 @@ one sig Tree {
   var unscanned: set Process
 }
 
-// How a process holds a grant that ended, as /proc shows it (scan.go): a
-// thread's cwd, root or fd on the grant's mount or one propagated from it
-// (should the detach have left one); on a detached mount of the grant's
-// filesystem (an open_tree clone, a lazy unmount), tied to the grant's
-// files by inode or listed as possible; a mount of the same filesystem and
-// root in a thread's mount namespace; a mapping of one of its files.
+// How a process holds a grant that ended, as /proc shows it (scan.go),
+// for every mount of the grant's tree: a thread's cwd, root or fd on the
+// mount or one propagated from it (should the detach have left one); on a
+// detached mount of its filesystem (an open_tree clone, a lazy unmount),
+// tied to the grant's files by inode or listed as possible; a mount of the
+// same filesystem and root in a thread's mount namespace; a mapping of one
+// of its files.
 abstract sig Way {}
 one sig OnMount, OnDetached, Rebind, Mapping extends Way {}
 

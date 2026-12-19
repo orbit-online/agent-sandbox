@@ -39,10 +39,10 @@ func removeMountpoint(grantDir, name string) {
 	}
 }
 
-// Follows links, unlike the clone: where the two differ, the mount fails
+// The last name as it is, as the clone takes it; where the two differ, the mount fails
 func isDir(path string) bool {
 	var st unix.Stat_t
-	return unix.Stat(path, &st) == nil && st.Mode&unix.S_IFMT == unix.S_IFDIR
+	return unix.Lstat(path, &st) == nil && st.Mode&unix.S_IFMT == unix.S_IFDIR
 }
 
 type attachSource struct {

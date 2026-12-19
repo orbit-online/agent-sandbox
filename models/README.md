@@ -182,9 +182,11 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
   capability by the owner rule.
 - S9. `share` takes effect only for a client in M1.
 - S10. No sandbox process can create, rename or remove an entry of the grant directory, in any mount namespace.
-- S11. An attach source is beneath a ceiling root reached without links or mount crossings, and is not a denied
-  directory, beneath one, or above one; it carries no submounts; a read-only grant is mounted read-only, a directory
-  nodev and nosuid. A ceiling root may be the match of a glob, one the sandbox made where it writes.
+- S11. An attach source is beneath a ceiling root, reached without a link before its last name (a link at the last
+  name is the source, as the link), and is not a denied directory, beneath one, or above one, as the path is written;
+  the mounts beneath it are part of it. On every mount of the tree as cloned, a read-only grant is read-only, every
+  grant nosuid, and nodev unless it is a device node. A ceiling root may be the match of a glob, one the sandbox made
+  where it writes.
 - S12. No binary a host process execs with capabilities in a sandbox namespace is resolved in a mount tree the sandbox
   can swap a directory in: the helpers of the broker are exec'd on the host mounts and join M1 after; `ip` of the
   bwrap helper joins U1 and N only. A mount of its own at `/nix/store` doesn't do it (Attacker 6).
@@ -210,8 +212,9 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
 - P4. A grant that ended is dead: its call units stopped and no call started under it, its connections closed, its
   attach detached in M1 and everywhere it propagated, before anything else.
 - P5. After an attach grant ends, every sandbox process that still holds it where `/proc` shows it is listed as a
-  holder, by mount id and peer group read at attach (not by path, Attacker 6): a cwd, root, open file or mapping on it,
-  on a mount propagated from it or on a detached mount of its filesystem, and a mount namespace with a mount of it.
+  holder, by the mount ids and peer groups of its tree read at attach (not by path, Attacker 6): a cwd, root, open file
+  or mapping on a mount of it, on a mount propagated from one or on a detached mount of its filesystems, and a mount
+  namespace with a mount of it.
   Best effort, with the limits `docs/permissions.md` (Mounts) lists.
 - P6. Only host principals answer: the action of the notification itself (not within 1 s of it appearing) or a
   `control.sock` client.
@@ -349,7 +352,8 @@ Known limits, not modelled:
 5. The code of host commands and the servers of host sockets, the network beyond the uplinks, side channels, timing
    beyond the fake clock, and exhaustion of the host beyond the budgets of the broker.
 6. Taking back access a holder already has: the models ask only that holders are listed (P5).
-7. A ceiling root on a host mount that aliases a denied directory: the mount and ceiling of the user.
+7. A host mount that aliases a denied directory or a launcher's state dir, at a ceiling root, inside a grantable folder
+   or on the path of a bind source: the mount and config of the user.
 
 ## Model files and tests
 
@@ -360,7 +364,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | properties | model file | Go tests |
 |---|---|---|
 | S1-S4 | `structure-attacker.als` | |
-| S5, S10, S11, S14 | `structure-mounts.als` | S11: `TestAttackRootSwap`, `TestAttackDeniedLink` |
+| S5, S10, S11, S14 | `structure-mounts.als` | S11: `TestAttackRootSwap`, `TestAttackDeniedLink`, `TestFolderLinkOut`, `TestFolderOnSubmount`, `TestFolderSubmount`, `TestFolderFlags`, `TestOpen`, `TestOpenMagicLink`, `TestCloneFlags` |
 | S6, S8 (and L2), S9, S12 | `structure.als` | S6, S9: `TestBrokerMachine`; S12: `TestAttackStoreSwap`, `host-execs` |
 | S7, S13 | `structure-race.als` | S13: `TestPeerGoneAfterRead` |
 | S15 | `journal.als` | |
@@ -368,7 +372,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | P1, P6 in the window | `protocol-window.als` | |
 | P3, P4, P9-P13 | `protocol-life.als` | `TestBrokerMachine`, `TestLiveMachine`; P4: `TestCallEndedBeforeStart`, `TestNoOutputAfterEnd`, `TestCallUnit`; P11: `TestInstanceGone` |
 | P18 | `protocol-life.als` | `TestPortMachine` |
-| P5 | `protocol-tree.als` | `TestHolders*` |
+| P5 | `protocol-tree.als` | `TestHolders*`, `TestFolderSubmount*` |
 | P16, P17 | `protocol-calls.als` | `TestBrokerMachine`, `TestLiveMachine` |
 | L1 | `launch.als`, `launch-fhs.als` | |
 | L4, L9 | `launch-fhs.als` | L9: `TestShareTooLate` |

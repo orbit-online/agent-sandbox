@@ -31,8 +31,8 @@ and Paseo.
 - `internal/`: what the binaries share: `caller` (what the setcap helpers check of their caller), `uplink` (the
   contract between netns-netkit and sandbox-uplink), `sandbox` (finding a running sandbox), `mounttree` (running a
   host helper that mounts into a sandbox, and cloning a tree for it), `nofollow` (the one link rule for what a mount takes
-  or goes onto), `attach` (the launcher's mounts into the app's mount namespace, `models/launch-attach.als`), `journal`,
-  `proc`, `hookout`.
+  or goes onto, at launch and for a grant), `attach` (the launcher's mounts into the app's mount namespace,
+  `models/launch-attach.als`), `journal`, `proc`, `hookout`.
 - `nix/packages/`: a package per binary from one Go module, each built from a source filtered to what it uses, with
   its own `vendorHash`. `permissions-window` (the Permissions window and the splash, Go with miqt and QML) is a Go
   module of its own. Also `einat` and `paseo`.
@@ -82,7 +82,7 @@ The modules carry a `key`, so a consumer may import them twice.
 - Anything that widens the sandbox (binds, D-Bus rules, sockets, env,
   devices) needs the user's go.
 - A launcher mount goes in the mount list (`internal/attach`), which follows no link at a source or destination
-  (`internal/nofollow`). A bind left to bwrap, which follows a link at a source, never has its source where the
+  (`internal/nofollow`, as the grants of the broker). A bind left to bwrap, which follows a link at a source, never has its source where the
   sandbox writes the directory that holds it: the module asserts it for the binds of `permissions.binds` that bwrap
   mounts (`bwrapBinds` in `core.nix`); a bind added elsewhere (nixpak's config, a feature module) needs the same look,
   as `/nix/store` beneath `/nix` got in `store.go`.
