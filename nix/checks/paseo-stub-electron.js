@@ -1,10 +1,6 @@
-// The Electron of the Paseo stub (paseo-stub.nix), in node: node paseo-stub-electron.js EXE ROOT [ARGS...] runs the app
-// root ROOT (the module's own: package.json, index.js) as Electron's default_app does, with process.argv
-// [EXE, ROOT, ARGS...] and `electron` a fake: an app whose ready event comes after the app root loaded, a BrowserWindow
-// that is visible and loads 100 ms after it's created, the desktop name and version from ROOT's package.json, and a
-// single-instance lock. A first instance listens on ~/paseo-stub.sock; a second one hands it its command line and
-// working directory there, which the first emits as second-instance, as Chromium's singleton does. The stub's main.js
-// (paseo-stub-main.js) writes what it sees to ~/paseo-stub.log through global.paseoStub.log
+// node paseo-stub-electron.js EXE ROOT [ARGS...]: runs the app root ROOT against a fake Electron, as the default_app
+// of Electron does. A first instance listens on ~/paseo-stub.sock, and a second one hands it its command line and
+// working directory there, as the singleton of Chromium does.
 "use strict";
 const childProcess = require("node:child_process");
 const EventEmitter = require("node:events");
@@ -22,7 +18,6 @@ global.paseoStub = {
   log: (entry) => fs.appendFileSync(path.join(home, "paseo-stub.log"), JSON.stringify(entry) + "\n"),
 };
 
-// Hands argv[2] to the socket at argv[1]: exit 0 once it's delivered, 1 when no first instance listens there
 const handOver = `
 const c = require("node:net").createConnection(process.argv[1]);
 c.on("error", () => process.exit(1));

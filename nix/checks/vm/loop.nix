@@ -1,7 +1,4 @@
-# The default launcher launched launches times in a row (20 in the flake check, 100 in CI's vm-loop-full), each to the
-# stub app's log, then stopped: none may fail. nixpak's
-# launcher without nix/patches/nixpak-launcher-reaper.patch panics in some ("panic: waitid: no child processes": its
-# reaper took the pasta child StartPasta waits for)
+# Without the reaper patch, the launcher of nixpak panics in some launches with "waitid: no child processes".
 { sandboxHome, launches, ... }:
 ''
   start_portal()
@@ -12,7 +9,6 @@
   with subtest(f"{n} launches of the default launcher"):
       for i in range(n):
           workstation.succeed(f"rm -f {applog}")
-          # As launch() starts it. It returns once the app is up, or fails when nixpak's launcher did
           workstation.execute(
               "systemd-run --user -M alice@ --wait --pipe --quiet -E WAYLAND_DISPLAY=wayland-0"
               " -- /etc/profiles/per-user/alice/bin/claude-desktop"

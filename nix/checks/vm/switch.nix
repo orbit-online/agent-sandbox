@@ -1,5 +1,3 @@
-# A switch while the app runs leaves its unit and sandbox alone, whatever it does to the launcher's slice: sd-switch
-# would stop the slice, and the app's unit in it, for a changed unit file or one that is new or gone
 { ... }:
 ''
   start_portal()

@@ -1,12 +1,16 @@
-# mdns-query FAMILY MODE NAME SECONDS [IFACE [PORT]]: an mDNS querier on port 5353 (or PORT, 0 for any) of IFACE
-# (eth0), as avahi is one. MODE query asks for the A
-# (FAMILY 4) or AAAA (6) records of NAME with the unicast-response bit set, respond sends a response claiming NAME,
-# probe a probe for it, known the query with its record as a known answer, owner the query with an EDNS0 OPT record in
-# its additional section whose Owner option names a MAC, as a host back from sleep sends it (Apple's mDNSResponder; a
-# sleep proxy then drops the records it holds for that MAC), listen only listens. gso sends the query and a response claiming smuggled.local as one UDP
-# GSO datagram (UDP_SEGMENT) of two segments, raw (IPv4) the query from AF_PACKET, as an IP packet followed by 8 bytes
-# past its total length with rawtrail. Then, for SECONDS, prints the addresses in each response it gets and
-# "query" for each query from elsewhere
+# mdns-query FAMILY MODE NAME SECONDS [IFACE [PORT]]
+# Sends from PORT (5353, 0 for any) on IFACE (eth0), then for SECONDS prints the addresses in each response it gets and
+# "query" for each query. MODE:
+#   query     the A (FAMILY 4) or AAAA (6) records of NAME, with the unicast-response bit set
+#   respond   a response claiming NAME
+#   probe     a probe for NAME
+#   known     the query with its record as a known answer
+#   owner     the query with an EDNS0 Owner option naming a MAC, on which a sleep proxy drops the records it holds for
+#             that MAC
+#   gso       the query and a response claiming smuggled.local as one UDP GSO datagram of two segments
+#   raw       (IPv4) the query as an IP packet through AF_PACKET
+#   rawtrail  raw with 8 bytes past the total length of the packet
+#   listen    nothing
 import errno
 import fcntl
 import select
@@ -84,7 +88,7 @@ elif mode in ("raw", "rawtrail"):
     ip = ip[:10] + struct.pack("!H", ~words & 0xFFFF) + ip[12:]
     p = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
     p.bind((iface, 0x0800))
-    # peer drops the packet after copying it out or not, which the send reports (NET_XMIT_DROP)
+    # A drop on the peer after the copy out comes back as ENOBUFS (NET_XMIT_DROP).
     try:
         p.send(bytes(12) + b"\x08\x00" + ip + udp + (b"\x84" * 8 if mode == "rawtrail" else b""))
     except OSError as e:

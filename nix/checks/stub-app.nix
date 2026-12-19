@@ -1,13 +1,8 @@
-# Stands in for llm-agents' claude-desktop in the VM test: the same shape (a buildFHSEnv with passthru.unwrapped
-# holding lib/claude-desktop/resources/app.asar), so the module's asar patch and FHS overrides apply as they do to the
-# real app. Launched plainly, it logs its pid, netns, mount ns, pid ns and effective capabilities to ~/stub-app.log,
-# then the session bus's reply to its RequestName for the tray item's name (StatusNotifierItem-<pid>-1, 1 when it got
-# it, denied when the proxy refused), prints the ready line the launcher waits for, and stays up as the first instance.
-# With ~/stub-relaunch it takes the file and exits with the relaunch status after the ready line instead, as the
-# patched asar's app.relaunch has the app do.
-# `--exec CMD...` runs CMD instead, which through the wrapper's claude:// re-entry means inside the running sandbox.
-# `program` and `desktopFiles` give it another shape, as the checks' stand-in app does: its program named otherwise,
-# other .desktop files, which the module never reads
+# Stands in for claude-desktop in the VM test, in the same shape: a buildFHSEnv with passthru.unwrapped holding
+# lib/claude-desktop/resources/app.asar, so the asar patch and the FHS overrides of the module apply to it.
+# Each launch appends a line to ~/stub-app.log: pid, net, mount and pid namespace, CapEff, and the reply of the bus to
+# RequestName for the name of the tray item (1 when it got the name, denied when the proxy refused).
+# `--exec CMD...` runs CMD instead, which through the claude:// re-entry means inside the running sandbox.
 {
   lib,
   stdenvNoCC,
@@ -30,7 +25,7 @@ let
     fi
     ns() { ${lib.getExe' coreutils "readlink"} /proc/self/ns/$1; }
     while read -r k v; do [[ $k != CapEff: ]] || caps=$v; done </proc/self/status
-    # DO_NOT_QUEUE | REPLACE_EXISTING, as Chromium asks
+    # DO_NOT_QUEUE | REPLACE_EXISTING, as Chromium asks.
     bus=denied
     if reply=$(${lib.getExe' glib "gdbus"} call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
       --method org.freedesktop.DBus.RequestName "org.freedesktop.StatusNotifierItem-$$-1" 6 2>/dev/null) &&
@@ -38,11 +33,11 @@ let
       bus=''${BASH_REMATCH[1]}
     fi
     echo "$$ $(ns net) $(ns mnt) $(ns pid) $caps $bus" >>"$HOME/stub-app.log"
-    # What the real app's patched asar prints once its first window is ready
+    # The patched asar of the real app prints this once its first window is ready.
     echo 'agent-sandbox: ready'
     if [[ -e $HOME/stub-relaunch ]]; then
       ${lib.getExe' coreutils "rm"} "$HOME/stub-relaunch"
-      # Long enough for the launcher to have read the ready line, as the real app relaunches long after its window
+      # Time for the launcher to read the ready line, as the real app relaunches long after its window is up.
       ${lib.getExe' coreutils "sleep"} 1
       exit 75
     fi
@@ -57,13 +52,12 @@ let
       mkdir -p app $out/bin $out/share/applications $out/lib/claude-desktop/resources
       echo '{"main": "main.js"}' >app/package.json
       echo '"use strict";' >app/main.js
-      # The real app's tray icon choice, minified, for the module's patch
+      # The tray icon choice of the real app, minified, for the patch of the module.
       echo 'function c(e){return e||rk()==="gnome"||a.nativeTheme.shouldUseDarkColors?"TrayIconLinux-Dark.png":"TrayIconLinux.png"}' >>app/main.js
-      # The way of the real app's tools to the session manager, which the module's patch puts notify.js beside
+      # How the real app reaches its session manager, where the patch of the module hooks in notify.js.
       echo 'async function m(){let{claudeCodeSessionManager:s}=await Promise.resolve().then((()=>require("./index.chunk-m.js"))).then((e=>e.t))}' >>app/main.js
       echo 'exports.t={claudeCodeSessionManager:{}}' >app/index.chunk-m.js
-      # The .desktop file the module installs under each launcher's app ID, with its shell action, and rewrites for a named
-      # launcher
+      # The module installs this .desktop file under the app ID of each launcher.
       ${
         if desktopFiles == null then
           ''
@@ -76,10 +70,10 @@ let
             lib.mapAttrsToList (n: text: "cp ${builtins.toFile n text} $out/share/applications/${n}\n") desktopFiles
           )
       }
-      # The icon the module's .desktop file names and the splash shows
+      # The icon of the .desktop files and the splash.
       mkdir -p $out/share/icons/hicolor/256x256/apps
       cp ${../home/sandbox/assets/orbit-landskab-farve.svg} $out/share/icons/hicolor/256x256/apps/${program}.svg
-      # Unpacked like the real app's native modules, so app.asar.unpacked exists
+      # Unpacked like the native modules of the real app, so app.asar.unpacked exists.
       touch app/stub.node
       asar pack app $out/lib/claude-desktop/resources/app.asar --unpack '{*.node,github-mcp-server}'
       ln -s ${app} $out/bin/${program}
@@ -92,7 +86,7 @@ buildFHSEnv {
   passthru = { inherit unwrapped; };
   targetPkgs = _: [
     unwrapped
-    # notify-send, which uses libnotify as Electron does
+    # notify-send, through libnotify as Electron.
     libnotify
     (writeScriptBin "nettest" (builtins.readFile ../../scripts/nettest.sh))
   ];

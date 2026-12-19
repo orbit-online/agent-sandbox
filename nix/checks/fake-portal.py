@@ -1,8 +1,7 @@
-# The settings part of xdg-desktop-portal, for the VM test: the color scheme starts dark, and SetColorScheme
-# (a test hook) changes it and emits SettingChanged as the portal would; its notifications and OpenURI, which name the
-# calling app. And the parts of Plasma next to objects the sandbox mustn't reach: plasmashell's notification server,
-# which the sandbox mustn't reach either, with its clipboard (klipper) on one connection, kded's StatusNotifierWatcher
-# with another module's object on a second
+# Fakes for the VM test: the settings, notification and OpenURI parts of xdg-desktop-portal, and two connections as
+# Plasma has them, the notification server of plasmashell with klipper and the StatusNotifierWatcher of kded with
+# another module. The sandbox mustn't reach the notification server, klipper or the other module.
+# SetColorScheme is a test hook.
 import asyncio
 import json
 import os
@@ -33,8 +32,7 @@ class Settings(ServiceInterface):
 
 
 class PortalNotification(ServiceInterface):
-    """The portal's notifications, which the app's libnotify uses (NOTIFY_FORCE_PORTAL). AddNotification is
-    Caller's"""
+    """libnotify in the app uses the portal (NOTIFY_FORCE_PORTAL). Caller answers AddNotification."""
 
     def __init__(self):
         super().__init__("org.freedesktop.portal.Notification")
@@ -59,12 +57,10 @@ def record(name, entry):
 
 
 class Caller:
-    """The portal's calls that name the app, as xdg-desktop-portal does, by the caller's process while the call is
-    on: the pid behind the sender's connection, its /.flatpak-info. OpenURI, which the sandbox's xdg-open calls: each
-    URI and that app go to $XDG_RUNTIME_DIR/fake-portal-uris; so would SchemeSupported, which no rule of the
-    sandbox's lets through. AddNotification: each notification's id, its string, number and boolean fields, and that
-    app go to $XDG_RUNTIME_DIR/fake-portal-notifications, the app as gnome-shell gets it, which looks it up as
-    <app>.desktop. A message handler, since dbus-next's service methods can't wait on a call of their own"""
+    """The calls that name the app, found as xdg-desktop-portal finds it: the /.flatpak-info of the process behind the
+    sender while the call is on. gnome-shell looks the app up as <app>.desktop. SchemeSupported is recorded too, though
+    no rule of the sandbox lets it through. A message handler, since the service methods of dbus-next can't wait on a
+    call of their own."""
 
     calls = {
         ("org.freedesktop.portal.OpenURI", "OpenURI"),

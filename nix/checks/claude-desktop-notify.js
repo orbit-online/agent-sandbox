@@ -1,8 +1,5 @@
-// Claude Desktop's notify.js as patch-asar.sh writes it, against a fake Electron and session manager, in node:
-// node claude-desktop-notify.js FILE, FILE the patched agent-sandbox-notify.js, its session manager chunk beside it
-// (index.chunk-m.js, export t) replaced by the fake. Checks that a notice reaches its session wrapped in <mcp-event>, an
-// archived one unarchived first, a retryable failure sent again, one the session doesn't take or for a session the app
-// doesn't have started as a new session (in the session's folder, or the home), and malformed notices dropped
+// node claude-desktop-notify.js FILE: runs FILE, the notify.js that patch-asar.sh writes, against a fake Electron and a
+// fake session manager chunk beside it.
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

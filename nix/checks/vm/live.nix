@@ -1,4 +1,3 @@
-# The permissions broker's state machine tests against the work launcher's live daemon and sandbox
 {
   brokerLive,
   workStateDir,
@@ -15,16 +14,10 @@
   workstation.wait_until_succeeds("systemctl --user -M alice@ is-active claude-desktop-work-permissions", timeout=60)
 
   with subtest("the broker's state machine tests, live"):
-      # The state machine tests live (TestLiveMachine): rapid's sequences of requests and connections to the echo
-      # socket from a copy of the test binary in the sandbox, answers and revoke through control.sock, releases,
-      # restarts and lock events, the live state checked against the reference model after every step. A fixed seed;
-      # LIVE_RAPID replaces the rapid flags in the interactive driver, -rapid.seed=0 for a random one, and LIVE_TIMEOUT its
-      # 15 minutes
       workstation.succeed("mkdir -p /srv/notes/sub /srv/outside && chown alice /srv/notes/sub /srv/outside")
       workstation.succeed(
           f"install -D -m755 -o alice ${brokerLive}/bin/permissions-broker-live {work_home}/live/agent"
       )
-      # A graphical session of alice's, whose Lock the daemon watches from its start
       workstation.succeed(
           "systemd-run --unit fake-session -p PAMName=login -p User=alice -p TTYPath=/dev/tty3"
           " -E XDG_SESSION_TYPE=wayland -E XDG_SESSION_CLASS=user -- /run/current-system/sw/bin/sleep infinity"

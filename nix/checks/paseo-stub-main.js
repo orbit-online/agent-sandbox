@@ -1,8 +1,5 @@
-// The Paseo stub's main.js, in place of Paseo's packages/desktop/dist/main.js, which the module's index.js requires.
-// As Paseo's does: sets the desktop name Paseo.desktop, takes the single-instance lock, and opens a window once the
-// app is ready. A first instance logs what it got (its pid and namespaces as the stub app of Claude Desktop logs them,
-// its effective capabilities, argv, PATH, the desktop name after its own set and the version) and every second
-// instance's command line; a second instance logs its argv and quits
+// Stands in for the main.js of Paseo and does what the module relies on: it sets the desktop name, takes the
+// single-instance lock and opens a window once the app is ready.
 "use strict";
 const fs = require("node:fs");
 const { app, BrowserWindow } = require("electron");

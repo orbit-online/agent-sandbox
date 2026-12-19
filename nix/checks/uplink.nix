@@ -1,22 +1,18 @@
-# The host side of the sandbox network (nix/nixos/network.nix): einat and sandbox-uplink from the NixOS module on a
-# workstation whose LAN host is its default gateway, on one whose uplink NIC is enslaved to a bridge, and on one that
-# boots without a NIC. The test script stands in for the per-launcher helper: a netkit pair whose primary forwards
-# through the host stack (no `peer` program), its addresses registered with bpftool
 {
   pkgs,
   module,
 }:
 let
   inherit (pkgs) lib;
-  # Replies with the address it was reached from, so the sandbox sees what einat made of its own
+  # The reply shows the sandbox what einat made of its address.
   echo = family: {
     wantedBy = [ "multi-user.target" ];
     serviceConfig.ExecStart = "${lib.getExe pkgs.socat} UDP${family}-RECVFROM:7,fork${
       lib.optionalString (family == "6") ",ipv6only=1"
     } \"SYSTEM:echo $$SOCAT_PEERADDR $$SOCAT_PEERPORT\"";
   };
-  # A port to hot-plug a NIC into: q35's root bus takes none, and nixpkgs runs its test VMs on q35 when OVMF requires
-  # SMM, as its default OVMF does in newer nixpkgs; q35 here either way, so the test plugs the same on each
+  # The root bus of q35 takes no hot-plugged NIC. nixpkgs runs a test VM on q35 when its OVMF requires SMM, so the
+  # nodes that hot-plug always run on q35 and plug the same way.
   hotplugPort = [
     "-machine q35"
     "-device pcie-root-port,id=hotport,chassis=1"
@@ -28,8 +24,7 @@ let
     socat
     tcpdump
   ];
-  # Stand-ins for Cilium, cil_from_netdev and cil_to_netdev at the tail of tcx ingress and egress, ending the chain as
-  # it does, and for another program at the head
+  # Stand-ins for Cilium at the tail of tcx ingress and egress, and for another program at the head.
   standIns =
     pkgs.runCommand "stand-ins.bpf.o" { nativeBuildInputs = [ pkgs.llvmPackages.clang-unwrapped ]; }
       ''
@@ -44,10 +39,9 @@ let
         EOF
         clang -O2 -target bpf -I${lib.getDev pkgs.libbpf}/include -I${pkgs.linuxHeaders}/include -c s.c -o $out
       '';
-  # nonlinear DEV SRC DST [SPORT DPORT PAYLOAD]: sends a UDP frame of 5000 bytes from src to dst on dev (ports 5555 to
-  # 9, or the given ones, its payload starting with the given hex bytes) through AF_PACKET with a vnet header whose
-  # hdr_len is 0: past a page, the kernel puts nothing but the Ethernet header in the linear part (af_packet.c packet_snd,
-  # packet_alloc_skb)
+  # nonlinear DEV SRC DST [SPORT DPORT PAYLOAD]
+  # With hdr_len 0 in the vnet header, the kernel puts only the Ethernet header of a frame past a page in the linear
+  # part.
   nonlinear = pkgs.writeText "nonlinear.py" ''
     import socket, struct, sys
     dev, src, dst = sys.argv[1:4]
@@ -94,7 +88,6 @@ pkgs.testers.runNixOSTest {
       environment.systemPackages = tools ++ [ pkgs.nftables ];
       virtualisation.qemu.options = hotplugPort;
     };
-  # Its uplink NIC enslaved to br0, which holds the address
   nodes.bridged =
     { nodes, ... }:
     {
@@ -116,13 +109,12 @@ pkgs.testers.runNixOSTest {
       };
       environment.systemPackages = tools;
     };
-  # No NIC at boot: one comes later, named up0 by a .link file
   nodes.late = {
     imports = [ module ];
     system.stateVersion = "26.05";
     agent-sandbox.network.enable = true;
     virtualisation.vlans = [ ];
-    # QEMU adds a NIC of its own without one
+    # Without a NIC in the vlans, QEMU adds one of its own.
     virtualisation.qemu.networkingOptions = lib.mkForce [ "-nic none" ];
     virtualisation.qemu.options = hotplugPort;
     environment.etc."systemd/network/10-up0.link".text = ''
@@ -152,7 +144,6 @@ pkgs.testers.runNixOSTest {
       def sb(cmd):
           return f"ip netns exec sb {cmd}"
 
-      # The programs on a tcx hook of dev, in order
       def order(dev, direction, node=ws):
           j = json.loads(node.succeed(f"bpftool -j net show dev {dev}"))
           return [p["name"] for p in j[0]["tc"] if p["kind"] == f"tcx/{direction}"]
@@ -160,7 +151,7 @@ pkgs.testers.runNixOSTest {
       def in_order(dev, node=ws):
           return order(dev, "ingress", node) == ["pre", "ingress_rev_snat", "post"] and order(dev, "egress", node) == ["egress_snat", "egress"]
 
-      # A NIC plugged into the node's hotplugPort; QEMU answers an error on the monitor alone
+      # QEMU reports a failed hot-plug only in its answer on the monitor.
       def hotplug(node, opts=""):
           for cmd in ["netdev_add user,id=hot", f"device_add virtio-net-pci,netdev=hot,id=hotnic,bus=hotport{opts}"]:
               out = node.send_monitor_command(cmd)
@@ -173,7 +164,6 @@ pkgs.testers.runNixOSTest {
               print(node.execute(f"bpftool net show dev {dev}; findmnt -T {pins}; ls -la {pins}; journalctl -o cat -u sandbox-uplink | tail")[1])
               raise
 
-      # tcpdump as a unit (with props, -p arguments of systemd-run), from when it has its filter attached, read back after
       def capture(node, filt, iface="eth1", unit="cap", props=""):
           node.succeed(f"systemd-run --unit={unit} -p StandardError=truncate:/tmp/{unit}.err {props}"
                        f" tcpdump -U -ni {iface} -w /tmp/{unit}.pcap '{filt}'")
@@ -184,20 +174,18 @@ pkgs.testers.runNixOSTest {
           node.succeed(f"systemctl stop {unit}")
           return node.succeed(f"tcpdump {flags} -nr /tmp/{unit}.pcap 2>/dev/null; rm /tmp/{unit}.pcap")
 
-      # As a non-root user in the given group with CAP_BPF alone, as the per-launcher helper runs
       def as_helper(gid, cmd, caps="+bpf"):
           return f"setpriv --reuid=1500 --regid=1500 --groups={gid} --inh-caps={caps} --ambient-caps={caps} {cmd}"
 
       def hexbytes(b):
           return " ".join(f"{x:02x}" for x in b)
 
-      # An address as the maps hold it: 16 bytes, IPv4 mapped
       def packed(a):
           a = ipaddress.ip_address(a)
           return ipaddress.IPv6Address(f"::ffff:{a}").packed if a.version == 4 else a.packed
 
-      # A netkit pair standing in for the helper, sbx-t in the host netns and nkp in netns sb with the addresses,
-      # forwarding through the host stack (no `peer` program); the ifindex of sbx-t
+      # Stands in for the pair of the per-launcher helper. Without a `peer` program, the primary forwards through the
+      # host stack.
       def netkit_pair(node, *addrs):
           node.succeed("ip netns add sb", "ip link add sbx-t type netkit mode l3 peer name nkp",
                        "ip link set nkp netns sb", "ip link set sbx-t up", sb("ip link set lo up"))
@@ -238,7 +226,7 @@ pkgs.testers.runNixOSTest {
       ws.wait_for_unit("sandbox-einat.service")
       ws.wait_for_unit("sandbox-uplink.service")
 
-      # The sandbox block, as internal/uplink derives it
+      # Derived as internal/uplink derives it.
       machine_id = bytes.fromhex(ws.succeed("cat /etc/machine-id").strip())
       gid = hmac.new(machine_id, bytes.fromhex("0840b57391704da6960f221fb40de13b"), hashlib.sha256).digest()[:5]
       block6 = ipaddress.IPv6Network((b"\xfd" + gid + bytes(10), 48))
@@ -282,9 +270,8 @@ pkgs.testers.runNixOSTest {
           for addr in [sb4, sb6]:
               key = hexbytes(packed(addr))
               update = f"bpftool map update pinned {pins}/sandboxes key hex {key} value hex {value}"
-              # The group alone opens it, and another group with the same (no) capabilities is refused:
-              # unprivileged_bpf_disabled stops only creating objects, the modes of the directory and the pin decide who
-              # opens one
+              # unprivileged_bpf_disabled stops only the creation of objects. Who opens a pinned one is up to the modes
+              # of the directory and the pin.
               ws.fail(as_helper(100, update, caps="-all"))
               ws.succeed(as_helper(group, update, caps="-all"))
           print(ws.succeed(f"bpftool map dump pinned {pins}/sandboxes"))
@@ -299,9 +286,7 @@ pkgs.testers.runNixOSTest {
           ifindex = {d: int(ws.succeed(f"cat /sys/class/net/{d}/ifindex")) for d in ["eth0", "eth1"]}
           ups = sorted(int.from_bytes(e["key"], "little") for e in dump("uplinks"))
           assert ups == sorted(ifindex.values()), ups
-          # Per family the uplink with the default route of the lowest metric (on eth0 IPv6 has one from QEMU's
-          # router advertisements), its gateway, and the source and MAC of mDNS queries: its first IPv4 address, its
-          # IPv6 link-local one
+          # eth0 has an IPv6 default route too, from the router advertisements of QEMU.
           gws = {int.from_bytes(e["key"], "little"): e["value"] for e in dump("gateways")}
           for i, family in enumerate(["-4", "-6"]):
               routes = json.loads(ws.succeed(f"ip -j {family} route show default table main"))
@@ -311,13 +296,13 @@ pkgs.testers.runNixOSTest {
               mac = bytes.fromhex(ws.succeed(f"cat /sys/class/net/{r['dev']}/address").strip().replace(":", ""))
               want = struct.pack("=I", ifindex[r["dev"]]) + packed(r["gateway"]) + packed(src) + mac + bytes(2)
               assert gws[i] == want, (routes, gws)
-          # A gateways map of another shape, as an earlier sandbox-uplink pinned it, is replaced
+          # The shape an earlier sandbox-uplink pinned.
           ws.succeed("systemctl stop sandbox-uplink", f"rm {pins}/gateways",
                      f"bpftool map create {pins}/gateways type array key 4 value 20 entries 2 name gateways",
                      f"chown sandbox-uplink:sandbox-uplink {pins}/gateways",
                      "systemctl start sandbox-uplink")
           assert json.loads(ws.succeed(f"bpftool -j map show pinned {pins}/gateways"))["bytes_value"] == 44
-          # An uplink whose egress fails to attach (a map pinned where its link goes) isn't published
+          # A map pinned where the egress link goes makes the attach fail.
           def published(want):
               for _ in range(20):
                   ups = sorted(int.from_bytes(e["key"], "little") for e in dump("uplinks"))
@@ -335,7 +320,6 @@ pkgs.testers.runNixOSTest {
           ws.succeed(f"bpftool map update pinned {pins}/sandboxes key hex {gone} value hex {hexbytes(struct.pack('=I', 99999))}")
           ws.wait_until_fails(f"bpftool map lookup pinned {pins}/sandboxes key hex {gone}", timeout=10)
           ws.succeed(f"bpftool map lookup pinned {pins}/sandboxes key hex {hexbytes(packed(sb6))}")
-          # An mdns entry whose ifindex isn't a primary (any more) is removed
           eth0 = hexbytes(struct.pack("=I", ifindex["eth0"]))
           ws.succeed(f"bpftool map update pinned {pins}/mdns key hex {eth0} value hex 01")
           ws.wait_until_fails(f"bpftool map lookup pinned {pins}/mdns key hex {eth0}", timeout=10)
@@ -356,7 +340,7 @@ pkgs.testers.runNixOSTest {
                      f"nft add rule inet t f ip6 daddr {block6} drop")
           for dst in [lan4, f"[{lan6}]"]:
               ws.succeed(sb(f"curl -sf -m5 http://{dst}/ -o /dev/null"))
-          # Control: without post, the host stack would have to forward them
+          # Control: without post, the replies need the host stack, which drops them here.
           ws.succeed("systemctl stop sandbox-uplink", f"rm {pins}/post-eth1")
           for dst in [lan4, f"[{lan6}]"]:
               ws.fail(sb(f"curl -sf -m3 http://{dst}/ -o /dev/null"))
@@ -368,12 +352,10 @@ pkgs.testers.runNixOSTest {
       with subtest("mDNS responses copied to the primaries of the mdns map from the gateway uplink of their family alone, also with the UDP header outside the linear part; queries not"):
           key = hexbytes(struct.pack("=I", primary))
           ws.succeed(f"bpftool map update pinned {pins}/mdns key hex {key} value hex 01")
-          # The uplink of each family in the gateways map, where its queries leave, and the other one
           names = {i: d for d, i in ifindex.items()}
           gw = {int.from_bytes(e["key"], "little"): names[int.from_bytes(e["value"][:4], "little")] for e in dump("gateways")}
           other = {fam: next(d for d in ifindex if d != dev) for fam, dev in gw.items()}
           assert gw[0] == "eth1", f"the LAN isn't behind the IPv4 gateway uplink: {gw}"
-          # A response claiming an A record for name, or a query for it
           def dns(name, response):
               qname = b"".join(bytes([len(l)]) + l.encode() for l in name.split(".")) + b"\0"
               if response:
@@ -382,10 +364,8 @@ pkgs.testers.runNixOSTest {
           def lan_mdns(name, response):
               lan.succeed("python3 -c \"from scapy.all import *; sendp(Ether(dst='01:00:5e:00:00:fb')/IP(dst='224.0.0.251', ttl=255)"
                           f"/UDP(sport=5353, dport=5353)/bytes.fromhex('{dns(name, response).hex()}'), iface='eth1')\"")
-          # A response sent in at the ingress of dev from a dummy device: on an uplink without a LAN host here, and
-          # non-linear, as a driver that leaves only the headers it parsed in the linear part delivers it (what the
-          # LAN sends arrives linear, virtio). The frame is past a page, so the stand-in pair carries it with its MTU
-          # raised
+          # Non-linear, as a driver that leaves only the headers it parsed in the linear part delivers it. virtio
+          # delivers what the LAN sends linear. The frame is past a page, so the pair needs a larger MTU.
           def inject_at(dev, name, src, group):
               ws.succeed(f"${pkgs.python3}/bin/python3 ${nonlinear} inj-{dev} {src} {group} 5353 5353 {dns(name, True).hex()}")
           for dev in ifindex:
@@ -443,14 +423,14 @@ pkgs.testers.runNixOSTest {
       with subtest("the LAN can't address a sandbox: einat running, then einat stopped (pre, and post without the mark from pre)"):
           lan.fail(f"ping -c2 -W1 {sb4}", f"ping -6 -c2 -W1 {sb6}")
           assert not lan_reaches_sandbox()
-          # Stopping einat stops sandbox-uplink; the pinned links stay
+          # sandbox-uplink stops with einat, and its pinned links stay attached.
           ws.succeed("systemctl stop sandbox-einat")
           assert not ws.succeed("systemctl is-active sandbox-uplink || true").strip() == "active"
           print(ws.succeed("bpftool net show dev eth1"))
           assert not lan_reaches_sandbox()
           ws.succeed(f"rm {pins}/pre-eth1")
           assert not lan_reaches_sandbox(), "post let in what pre didn't mark"
-          # Control: without either, the host stack forwards it in
+          # Control: without either program, the host stack forwards it in.
           ws.succeed(f"rm {pins}/post-eth1")
           assert lan_reaches_sandbox()
 
@@ -461,18 +441,17 @@ pkgs.testers.runNixOSTest {
           capture(lan, "src net 169.254.100.0/22 or src net " + str(block6))
           ws.fail(sb(f"ping -c1 -W1 {lan4}"), sb(f"ping -6 -c1 -W1 {lan6}"))
           assert captured(lan).strip() == "", "a sandbox source left"
-          # Nor with the IP header outside the linear part: egress pulls it in. The same frame from the workstation
-          # address leaves (the MTU raised for the frame)
+          # The frame from the workstation address is the control.
           ws.succeed("ip link set eth1 mtu 9000")
           capture(ws, "udp port 9", unit="nl")
-          # A drop at tcx egress fails the send (ENOBUFS)
+          # A drop at tcx egress fails the send with ENOBUFS.
           for src, dst in [(sb4, lan4), (sb6, lan6), (ws4, lan4)]:
               ws.execute(f"${pkgs.python3}/bin/python3 ${nonlinear} eth1 {src} {dst}")
           out = captured(ws, "nl")
           print("non-linear frames out:", out)
           assert f"{ws4}.5555 >" in out and sb4 not in out and sb6 not in out, out
           ws.succeed("ip link set eth1 mtu 1500")
-          # Control: without it, they leave un-NATed
+          # Control: without egress, they leave un-NATed.
           ws.succeed(f"rm {pins}/egress-eth1")
           capture(lan, "src net 169.254.100.0/22 or src net " + str(block6))
           ws.fail(sb(f"ping -c1 -W1 {lan4}"), sb(f"ping -6 -c1 -W1 {lan6}"))
@@ -483,15 +462,13 @@ pkgs.testers.runNixOSTest {
           wait_in_order("eth1")
           ws.succeed(sb(f"curl -sf -m5 http://{lan4}/ -o /dev/null"))
 
-      # The program IDs on the tcx hooks of dev, by name
       def prog_ids(dev):
           return {p["name"]: p["prog_id"] for p in json.loads(ws.succeed(f"bpftool -j net show dev {dev}"))[0]["tc"]}
 
       def flap():
-          # Its IPv6 address kept, the routes put back
           ws.succeed("sysctl -w net.ipv6.conf.eth1.keep_addr_on_down=1", "ip link set eth1 down", "ip link set eth1 up")
           ws.wait_until_succeeds(f"ip route replace default via {lan4} dev eth1 && ip -6 route replace default via {lan6} dev eth1", timeout=30)
-          # einat attaches again, at the head
+          # einat attaches again on link up.
           retry(lambda _: "ingress_rev_snat" in order("eth1", "ingress"), timeout_seconds=30)
 
       with subtest("einat restarted or attaching again on link up: sandbox-uplink puts pre ahead again"):
@@ -501,9 +478,8 @@ pkgs.testers.runNixOSTest {
           before = prog_ids("eth1")
           flap()
           wait_in_order("eth1")
-          # Moved make-before-break: the other instance of pre attached at the head before the old link went. einat
-          # attaches its link again on link up, keeping its program, so wait for pre to be the new one rather than
-          # read the IDs as soon as einat is back on the hook (CI, 2026-11-13: it hadn't taken the head yet)
+          # pre moves make-before-break. einat keeps its program when it attaches again, so only the ID of pre tells
+          # that the move is done.
           pre_before = before["pre"]
           retry(lambda _: prog_ids("eth1").get("pre") not in (None, pre_before), timeout_seconds=60)
           after = prog_ids("eth1")
@@ -511,7 +487,7 @@ pkgs.testers.runNixOSTest {
           assert after["pre"] != before["pre"], (before, after)
           ws.wait_until_succeeds(sb(f"curl -sf -m3 http://{lan4}/ -o /dev/null"))
           print(ws.succeed("journalctl -u sandbox-uplink -o cat | grep Reordered"))
-          # Control: without sandbox-uplink, einat stays ahead of pre, which drops the replies (failing closed)
+          # Control: without sandbox-uplink, einat stays ahead of pre, which drops the replies.
           ws.succeed("systemctl stop sandbox-uplink")
           flap()
           time.sleep(2)
@@ -530,7 +506,6 @@ pkgs.testers.runNixOSTest {
           assert ws.succeed("systemctl show -P MainPID sandbox-einat").strip() != before
           ws.succeed(sb(f"curl -sf -m5 http://{lan4}/ -o /dev/null"))
 
-      # pre first; post after einat and egress after it, with programs of others after them, Cilium at the tail
       def around_einat(dev, node=ws):
           i, e = order(dev, "ingress", node), order(dev, "egress", node)
           try:
@@ -545,7 +520,7 @@ pkgs.testers.runNixOSTest {
           node.succeed(sb(f"curl -sf -m5 http://{lan4}/ -o /dev/null"))
 
       with subtest("Cilium at the tail and another program at the head, both there before einat and sandbox-uplink start"):
-          # The hooks emptied, then head at the head and Cilium after it (bpftool appends)
+          # bpftool appends.
           ws.succeed("systemctl stop sandbox-einat", f"rm {pins}/pre-eth1 {pins}/post-eth1 {pins}/egress-eth1",
                      "bpftool prog loadall ${standIns} /sys/fs/bpf/stand")
           for hook, tail in [("tcx_ingress", "cil_from_netdev"), ("tcx_egress", "cil_to_netdev")]:
@@ -556,16 +531,14 @@ pkgs.testers.runNixOSTest {
           wait_in_order("eth1", check=around_einat)
           print(order("eth1", "ingress"), order("eth1", "egress"))
           sandbox_out(ws, ws4)
-          # einat attaching again (link up) and restarting: still in place
           flap()
           wait_in_order("eth1", check=around_einat)
           ws.succeed("systemctl restart sandbox-einat")
           wait_in_order("eth1", check=around_einat)
           print(order("eth1", "ingress"), order("eth1", "egress"))
           sandbox_out(ws, ws4)
-          # einat stopped: egress, ahead of Cilium, still drops sandbox sources
           ws.succeed("systemctl stop sandbox-einat")
-          # The workstation pinging in the same capture, the positive control
+          # Control: the ping of the workstation in the same capture.
           capture(lan, f"src net 169.254.100.0/22 or (icmp and src host {ws4})")
           ws.fail(sb(f"ping -c1 -W1 {lan4}"))
           ws.succeed(f"ping -c1 -W1 {lan4}")

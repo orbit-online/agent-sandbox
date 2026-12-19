@@ -1,5 +1,3 @@
-# request-send's module (nix/home/sandbox/request-send.nix): nix-unit's `tests`, and `check`, which has the
-# permissions broker load the declaration
 {
   pkgs,
   nixos,
@@ -10,7 +8,7 @@ let
   inherit (pkgs) lib;
   alice = cfg: (nixos cfg).config.home-manager.users.alice;
   failed = user: map (a: a.message) (lib.filter (a: !a.assertion) user.assertions);
-  # The broker's config as the module writes its commands (commandsOf), for `permissions-broker serve` to load
+  # The broker config, built as the module builds it.
   brokerConfig =
     lcfg:
     pkgs.writeText "permissions.json" (
@@ -36,7 +34,6 @@ let
         }) lcfg.permissions.commands;
       }
     );
-  # The default launcher for a production and a staging origin, work for its own
   rs = alice {
     enable = true;
     permissions.broker.enable = true;
@@ -71,7 +68,6 @@ let
       permissions.commands.request-send-write.commands.send.arguments.body.description = "";
     }
   );
-  # Whether a configuration's capabilities fail to evaluate
   fails =
     cfg:
     !(builtins.tryEval (builtins.toJSON (alice cfg).agent-sandbox.claude-desktop.permissions.commands)).success;
@@ -99,8 +95,6 @@ let
   };
 in
 {
-  # A launcher gets both capabilities when it enables them, each bounded by its origins and run with their proxies and
-  # CAs; origins that aren't https origins, or none, and proxies that aren't https://host[:port] don't evaluate
   tests = {
     testRequestSendAssertionsHold = {
       expr = failed rs;
@@ -216,12 +210,11 @@ in
               "--proxy=https://localhost:8090", "--ca=/var/lib/local-ca/ca.crt", "--origin=https://wiki.example.com",
               "--proxy=https://127.0.0.1:8092", "--ca=/etc/ssl/proxy-ca.crt"])' \
           "$cfg" >/dev/null || { echo "The broker's config: $(<"$cfg")" >&2; exit 1; }
-        # The broker loads the declaration and goes on to look for its sandbox, which isn't there
+        # Without a sandbox to find, serve fails after it has loaded the declaration.
         export XDG_RUNTIME_DIR=$TMPDIR HOME=$TMPDIR
         ! permissions-broker serve "$cfg" 2>err
         cat err
         ! grep -q 'Host commands' err || { echo "The broker refused the declaration" >&2; exit 1; }
-        # As it does one it refuses
         ! permissions-broker serve ${broken} 2>err
         grep -q 'Host commands request-send-write' err || { echo "The broker took a broken declaration: $(<err)" >&2; exit 1; }
         touch $out

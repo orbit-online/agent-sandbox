@@ -1,9 +1,7 @@
-# Stands in for packages.paseo-desktop in the VM test (vm/paseo.nix): what the module uses of it, in its places.
-# libexec/paseo-desktop/paseo-electron takes Electron's arguments, an app root, then --no-sandbox and the rest, and runs
-# that app root (the module's index.js) in node against a fake Electron (paseo-stub-electron.js), whose main.js is
-# paseo-stub-main.js at Paseo's share/paseo-desktop/packages/desktop/dist/main.js. No GPU, no Electron.
-# `<app root> --no-sandbox --exec CMD...` runs CMD instead, which through the launcher's re-entry means inside the
-# running sandbox
+# Stands in for packages.paseo-desktop in the VM test, with what the module uses of it in the same places.
+# paseo-electron runs the app root in node against a fake Electron.
+# `<app root> --no-sandbox --exec CMD...` runs CMD instead, which through the re-entry of the launcher means inside the
+# running sandbox.
 {
   lib,
   runCommand,
@@ -17,7 +15,7 @@ let
     fi
     exec ${lib.getExe nodejs-slim} ${./paseo-stub-electron.js} "$0" "$@"
   '';
-  # 1x1, transparent: the splash's agent logo
+  # The agent logo of the splash, 1x1 and transparent.
   png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 in
 runCommand "paseo-desktop-stub"

@@ -5,12 +5,11 @@
 }:
 let
   inherit (pkgs) lib;
-  # Both modules and a user alice, who sets claude-desktop to `cfg`
   aliceModule = cfg: {
     imports = [
       inputs.home-manager.nixosModules.home-manager
       self.nixosModules.agent-sandbox
-      # Twice, as when another flake's module imports it too
+      # Twice, as a consumer may import it.
       self.nixosModules.agent-sandbox
     ];
     system.stateVersion = "26.05";
@@ -33,8 +32,8 @@ let
         (aliceModule cfg)
         {
           boot.loader.grub.enable = false;
-          # As nixpkgs' nvidia module links it, which the gpu feature takes into the sandbox's /etc. Not in aliceModule,
-          # which the VM test's workstation shares: no launcher there has gpu on
+          # Where the nvidia module of nixpkgs links it, for the gpu feature to bind. Not in aliceModule: the VM
+          # workstation shares that, and none of its launchers has gpu on.
           environment.etc."egl/egl_external_platform.d".source = "/run/opengl-driver/share/egl/egl_external_platform.d/";
           fileSystems."/" = {
             device = "none";
@@ -46,9 +45,8 @@ let
   enabled = {
     enable = true;
     features.kvm.enable = true;
-    # The default launcher alone; work goes without
     features.gpu.enable = true;
-    # /dev/kvm and gpu's /dev/nvidiactl again, each bound once
+    # Both come from features too, and must be bound once.
     permissions.devices = {
       "/dev/nvidiactl" = { };
       "/dev/kvm" = { };
@@ -58,7 +56,6 @@ let
       "/srv/project".rw = true;
       "/srv/docs" = { };
       "/srv/hidden".mcp = false;
-      # A module default, overridden by its sandbox path
       "/home/alice/.claude".src = "/srv/claude";
     };
     files = {
@@ -76,9 +73,8 @@ let
     launchers.work.permissions.binds."/srv/work".rw = true;
   };
   system = nixos enabled;
-  # A second, minimal app on the sandbox's core, for the checks alone: the stub app (stub-app.nix) in another shape (its
-  # program not named as the app, two .desktop files, neither with Actions=), in the core's FHS env through sl's
-  # helpers, keeping .stand-in in the home. `over` overrides the descriptor's fields
+  # A second app on the core, shaped unlike Claude Desktop: its program is not named as the app, and it has two
+  # .desktop files, neither with Actions=.
   standInDescriptor = {
     name = "stand-in";
     appId = "org.example.StandIn";
@@ -124,8 +120,6 @@ let
     ];
   };
   standInApp = over: import ../home/sandbox { inherit inputs; } (standInDescriptor // over);
-  # alice with Claude Desktop as `enabled` has it and the stand-in app with `over`, each with a launcher work; `cfg` more
-  # of alice's Home Manager config
   withStandInCfg =
     over: cfg:
     system.extendModules {
@@ -145,8 +139,6 @@ let
       ];
     };
   withStandIn = name: withStandInCfg { inherit name; } { };
-  # alice with Claude Desktop as `enabled` has it and Paseo with `cfg`, beside more of alice's Home Manager config,
-  # `hmCfg`
   withPaseoCfg =
     cfg: hmCfg:
     system.extendModules {
@@ -164,7 +156,6 @@ let
       ];
     };
   withPaseo = cfg: withPaseoCfg cfg { };
-  # A Paseo plugin of a manifest alone, as plugins.<id> takes it
   paseoPlugin =
     name:
     pkgs.writeTextDir "paseo-plugin.json" (
@@ -173,9 +164,6 @@ let
         requirements.paseo = ">=0.8.0";
       }
     );
-  # Paseo with a launcher work and the broker on, two plugins on the default launcher (one off when it lands) and one
-  # on work, and initial settings on the default launcher: one over a default of Paseo's, a list replacing another, and
-  # keys Paseo's defaults lack
   paseoSystem = withPaseo {
     permissions.broker.enable = true;
     plugins.greet = paseoPlugin "greet";
@@ -195,8 +183,6 @@ let
     };
   };
   paseo = paseoSystem.config.home-manager.users.alice.agent-sandbox.paseo;
-  # The cap on a sandbox's name, <app>[-<launcher>], as the broker's sockets set it, and so on a launcher name of
-  # Claude Desktop's
   sandboxNameMax = lib.toInt (
     builtins.head (
       builtins.match ".*\nconst sandboxNameMax = ([0-9]+)\n.*" (
@@ -207,7 +193,6 @@ let
   launcherNameMax = sandboxNameMax - lib.stringLength "claude-desktop-";
   alice = system.config.home-manager.users.alice;
   failedAssertions = sys: lib.filter (a: !a.assertion) sys.config.home-manager.users.alice.assertions;
-  # alice's programs.mcp set to `mcp`, and claude-desktop to `cfg` more
   withMcpCfg =
     mcp: cfg:
     (system.extendModules {
@@ -235,7 +220,6 @@ let
       };
     };
   };
-  # alice in a group of her own, not in users
   ownGroup = system.extendModules {
     modules = [
       {
@@ -251,10 +235,8 @@ let
     ) null sys.config.home-manager.users.alice.home.packages;
   sandboxed = sandboxedOf system;
   dbusProxy = self.packages.${pkgs.stdenv.hostPlatform.system}.dbus-proxy;
-  # patch-asar.sh on stub asars: the tray icon picker with and without its GNOME case, the app's notification backend
-  # choice as 4.x has it (the app the checks build predates it) made false, and the way to the session manager as
-  # 4.23118 and 5.1231 have it, with notify.js next to its chunk and required from main, then run
-  # (claude-desktop-notify.js); the build refusing an app with two places picking the backend or two ways to the manager
+  # patch-asar.sh on stub asars of each app shape it patches, and of two it must refuse. The app the checks build
+  # predates some of these shapes.
   asarPatch =
     pkgs.runCommand "claude-desktop-asar-patch"
       {
@@ -266,11 +248,11 @@ let
       }
       ''
         pick='(Mx(iJr,!0)&&await nJr.probe()&&(this.backend=nJr),P.info("NotificationService initialized"))'
-        # The tray icon picker before 5.1231, with its GNOME case, and from 5.1231, without
+        # The tray icon picker before 5.1231, with a GNOME case, and from 5.1231.
         gnome='e||rk()==="gnome"||a.nativeTheme.shouldUseDarkColors?'
         dark='e||a.nativeTheme.shouldUseDarkColors?'
         manager='let{claudeCodeSessionManager:s}=await Promise.resolve().then((()=>require("./index.chunk-m.js"))).then((e=>e.t))'
-        # From 5.1231 the chunk exports the manager itself
+        # From 5.1231 the chunk exports the manager itself.
         direct='let{claudeCodeSessionManager:s}=await Promise.resolve().then((()=>require("./index.chunk-m.js")))'
         other='let{claudeCodeSessionManager:s}=await Promise.resolve().then((()=>require("./index.chunk-o.js")))'
         app() {
@@ -322,7 +304,6 @@ let
         node --check four-out/.vite/build/agent-sandbox-notify.js
         touch $out
       '';
-  # alice with the permissions broker, given to the work launcher
   aliceWork =
     (system.extendModules {
       modules = [
@@ -332,7 +313,6 @@ let
               permissions = {
                 broker.enable = true;
                 folders."/srv/notes" = { };
-                # Off: not in the broker's config
                 folders."/srv/off".enable = false;
                 sockets.agent = {
                   description = "an agent";
@@ -352,7 +332,6 @@ let
                     run = [ "/srv/shot" ];
                   };
                 };
-                # By name, the capability unless it says another
                 grants = {
                   agent = { };
                   vm.params.vm = "win11";
@@ -376,12 +355,10 @@ let
       ];
     }).config.home-manager.users.alice;
   work = lib.findFirst (p: p.name == "claude-desktop-work-sandboxed") null aliceWork.home.packages;
-  # Another environmentFile, the rest as in enabled
   customDoc = sandboxedOf (
     nixos (enabled // { environmentFile = pkgs.writeText "custom-environment.md" "custom"; })
   );
 
-  # Run by nix-unit through the flake's tests output, see claude-desktop-eval
   evalTests = {
     testAssertionsHold = {
       expr = failedAssertions system;
@@ -391,7 +368,6 @@ let
       expr = lib.filter (a: !a.assertion) aliceWork.assertions;
       expected = [ ];
     };
-    # memo.enable is gone, with a notice of what replaces it
     testMemoRemoved = {
       expr = map (a: a.message) (failedAssertions (nixos (enabled // { memo.enable = true; })));
       expected = [
@@ -420,7 +396,6 @@ let
       expr = (nixos { }).config.security.wrappers ? netns-netkit;
       expected = false;
     };
-    # The host side of the sandbox network comes with the sandbox, and only then
     testNetwork = {
       expr = {
         on =
@@ -436,7 +411,6 @@ let
         unmanaged = [ "interface-name:sbx-*" ];
       };
     };
-    # Named uplinks reach both units and the udev rule
     testUplinks =
       let
         c =
@@ -454,8 +428,6 @@ let
           udev = true;
         };
       };
-    # agent-sandbox.hooks: their config and the wrapper with the union of their capabilities, setgid sandbox-hooks, only
-    # with hooks and a sandbox user, the group with a sandbox user alone; store paths and capabilities that exist alone
     testHooks =
       let
         hook = lib.getExe pkgs.hello;
@@ -485,7 +457,6 @@ let
             system.config.environment.etc ? "agent-sandbox/hooks.json"
             || system.config.security.wrappers ? sandbox-hooks;
           noUser = (with' (nixos { }) { stop = [ { path = hook; } ]; }).security.wrappers ? sandbox-hooks;
-          # The group with the sandbox, hooks or not, for files a hook reads
           group = system.config.users.groups ? sandbox-hooks;
           noUserGroup = (nixos { }).config.users.groups ? sandbox-hooks;
           config = builtins.fromJSON (
@@ -550,8 +521,6 @@ let
           unknownCap = true;
         };
       };
-    # The launchers get --hooks only with start hooks, and run the stop hooks when any hooks are there; a launcher's
-    # permissions.network.hooks reach its helper's --net, of that launcher alone
     testLauncherHooks =
       let
         hook = lib.getExe pkgs.hello;
@@ -567,7 +536,6 @@ let
             roots = l: lib.concatMapStrings (r: r.text or "") l.build.storeRoots;
             pick = sandbox: l: {
               start = lib.hasInfix "'--hooks=" (roots l);
-              # The hooks get the sandbox's name
               named = lib.hasInfix ''/sandbox-hooks","name":"${sandbox}"}'' (roots l);
               stop = l.build.launcherConfig.hooks;
               net = lib.hasInfix (builtins.unsafeDiscardStringContext ''"hooks":["${hook}"]'') (roots l);
@@ -605,7 +573,6 @@ let
             start = both true true;
           };
       };
-    # permissions.network.hooks reach the helper in the order of their names, whatever order they were written in
     testNetworkHooksOrder =
       let
         first = lib.getExe pkgs.hello;
@@ -627,7 +594,6 @@ let
         ) c.build.storeRoots;
         expected = true;
       };
-    # systemd-networkd leaves the netkit primaries alone
     testNetworkd = {
       expr = {
         networkd =
@@ -660,7 +626,6 @@ let
         "agent-sandbox: the sandbox network needs Linux 6.8 or later, this machine has ${pkgs.linuxPackages_6_6.kernel.version}."
       ];
     };
-    # hardware.graphics only while a launcher has the gpu feature on, the default one or another
     testGraphicsAssertion =
       let
         without =
@@ -689,7 +654,6 @@ let
           none = [ ];
         };
       };
-    # cuda only beside gpu, on the default launcher and on another; off, it needs nothing
     testCudaAssertion =
       let
         failed = cfg: map (a: a.message) (failedAssertions (nixos (lib.recursiveUpdate enabled cfg)));
@@ -731,7 +695,7 @@ let
         "agent-sandbox: alice enables a sandbox but has no subordinate uid and gid range, which the sandbox maps into its user namespace. Set users.users.alice.autoSubUidGidRange, or subUidRanges and subGidRanges."
       ];
     };
-    # The module mkForces them, so only a higher priority gets past it
+    # The module mkForces both, so only a higher priority gets past it.
     testNetnsAssertionNetwork = {
       expr = lib.length (
         failedAssertions (nixos (enabled // { sandbox.bubblewrap.network = lib.mkOverride 10 false; }))
@@ -768,8 +732,6 @@ let
         ''agent-sandbox.claude-desktop: launchers.work.nameservers must be IP addresses: "9.9.9.9", "256.1.1.1", "10.0.0.1\nsearch evil", "fd00::/64"''
       ];
     };
-    # A launcher with permissions.network.enable off: its netns without a netkit pair (no --net for the bwrap of nixpak) and no DNS
-    # followed (the launcher config), the default launcher with both, the assertions holding
     testNetworkOff =
       let
         sys = nixos (lib.recursiveUpdate enabled { launchers.work.permissions.network.enable = false; });
@@ -797,7 +759,6 @@ let
           failed = [ ];
         };
       };
-    # No standing port grant without a network
     testNetworkOffPortGrant = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -835,9 +796,7 @@ let
         "claude-desktop-work-sandboxed"
       ];
     };
-    # S14: no bind reaches a launcher's state or the runtime dir
-    # A directory an app keeps in the home, bound read-only from the host: the host's alone, so not among the
-    # directories the state script works in (and binds read-write, confine.sh); read-write it is
+    # A read-only bind holds files of the host, which the state script leaves alone.
     testReadOnlyHomeBind = {
       expr =
         map
@@ -862,6 +821,7 @@ let
         ]
       ];
     };
+    # S14
     testStateBinds = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -870,7 +830,7 @@ let
               permissions.binds."/srv/local".src = "/home/alice/.local/";
               permissions.binds."/srv/run".src = "/run/user/1000";
               permissions.binds."/srv/sock".src = "/run/user/1000/agent-sandbox/claude-desktop-permissions-control.sock";
-              # Another socket there is the user's call
+              # Any other socket in the runtime dir is the call of the user.
               permissions.binds."/srv/agent".src = "/run/user/1000/ssh-agent.sock";
               launchers.work.permissions.binds."/srv/other".src = "/home/alice/.local/share/claude-desktop/home";
               launchers.work.permissions.binds."/srv/store".src =
@@ -893,30 +853,24 @@ let
             ''launchers.work.permissions.binds."/srv/store" binds /home/alice/.local/share/claude-desktop-work/nix-store.id''
           ];
     };
-    # L10: no bind's source lies where the sandbox can put a link, which bwrap would follow at the next launch
+    # L10
     testNestedBinds = {
       expr = map (a: a.message) (
         failedAssertions (
           nixos (
             lib.recursiveUpdate enabled {
-              # Beneath a read-write bind, under its own path and under another, read-only or not
               permissions.binds."/srv/project/vendor" = { };
               permissions.binds."/srv/elsewhere" = {
                 src = "/srv/project/secrets/";
                 rw = true;
               };
-              # Beneath the sandbox's home and its scratchpad, which it writes as well
               permissions.binds."/srv/own".src = "/home/alice/.local/share/claude-desktop/home/notes";
               permissions.binds."/srv/scratch".src = "/home/alice/.local/share/claude-desktop/tmp-scratchpad/x";
-              # A device beneath a read-write bind, and one that isn't
               permissions.devices = {
                 "/srv/project/dev/node" = { };
                 "/dev/fuse" = { };
-                # Not bound
                 "/srv/project/dev/off".enable = false;
               };
-              # Fine: beneath a read-only bind, the same source as a read-write one, one that merely starts like it,
-              # beneath one that is off, and beneath another launcher's read-write bind
               permissions.binds."/srv/docs/api" = { };
               permissions.binds."/srv/again".src = "/srv/project";
               permissions.binds."/srv/project-old" = { };
@@ -950,8 +904,6 @@ let
         "agent-sandbox.claude-desktop: units starting with claude-desktop- are the module's own: claude-desktop-store-gc.timer"
       ];
     };
-    # The timers' frequencies: the defaults on the default launcher, on work a calendar spec of its own and the prune's
-    # timer left out (the GC's path unit and both services stay), a value of two lines refused
     testTimerFrequencies =
       let
         c =
@@ -999,8 +951,6 @@ let
       expr = map (a: a.message) (failedAssertions (nixos (enabled // { launchers.Work = { }; })));
       expected = [ "agent-sandbox.claude-desktop: launcher name Work must match [a-z][a-z0-9-]*" ];
     };
-    # At the cap on a launcher name's length, and past it. The cap is the Go tests' on the sandbox's name, which bind
-    # the sockets at it, less the app's name and its -, so the module's has to agree
     testLauncherNameMax = {
       expr = failedAssertions (
         nixos (enabled // { launchers.${lib.fixedWidthString launcherNameMax "a" "w"} = { }; })
@@ -1017,9 +967,7 @@ let
           "agent-sandbox.claude-desktop: launcher name ${name} must be at most ${toString launcherNameMax} characters, so the socket paths its sandbox's name claude-desktop-<name> goes into fit a socket's 107 bytes and its NUL; the longest is the broker's, /run/user/<uid>/agent-sandbox/claude-desktop-<name>-permissions/request.sock"
         ];
       };
-    # The sockets bound by a path the sandbox's name is in, for a launcher name at the cap and the longest runtime dir
-    # (/run/user/4294967294): the broker's two, the launcher's warning socket, and the varlink socket of the sandbox's
-    # journald namespaces, which the NixOS module starts. None past a socket path's 107 bytes, the longest at them
+    # 4294967294, the largest valid uid, gives the longest runtime dir.
     testLauncherNameSockets =
       let
         name = lib.fixedWidthString launcherNameMax "a" "w";
@@ -1035,7 +983,6 @@ let
           sockets = lib.sort (a: b: a > b) (
             map lib.stringLength (
               [
-                # The app's unit, as the module names it (appUnit in its lib.nix)
                 "${runtime}/claude-desktop-${name}-app.service.warn"
                 "${runtime}/${cfg.permissions.dir}-control.sock"
                 "${runtime}/${cfg.permissions.dir}/request.sock"
@@ -1058,8 +1005,6 @@ let
           ];
         };
       };
-    # The cap as the Go side has it: the module's (lib.nix), the tests that bind the warning socket and the broker's at
-    # it, and the helpers' check of a sandbox name
     testSandboxNameMaxAgrees = {
       expr = {
         module = (import ../home/sandbox/lib.nix {
@@ -1087,11 +1032,6 @@ let
         helpers = [ (toString (sandboxNameMax - 1)) ];
       };
     };
-    # A second app next to Claude Desktop: no assertion fails, and each of the four sandboxes (two apps, each with its
-    # default launcher and a launcher work) has a state dir, units, a slice, journal namespaces, an app ID, an app pid
-    # and a name for the helpers of its own. The NixOS module runs every sandbox's journal namespaces, and netns-netkit's
-    # primaries, which it names by a hash of the sandbox's name (cmd/netns-netkit/addr.go, primaryName), differ: the two
-    # default launchers no longer both give the helpers an empty name
     testSecondApp =
       let
         sys = withStandIn "stand-in";
@@ -1116,9 +1056,8 @@ let
           "appPid"
           "storeRootsLink"
         ];
-        # As primaryName has it for alice's uid, 1000: rs in base 36
+        # rs is 1000, the uid of alice, in base 36.
         primary = name: "sbx-rs-${builtins.substring 0 8 (builtins.hashString "sha256" name)}";
-        # The --net of nixpak's bwrap, which gives netns-netkit the name
         netName =
           l:
           let
@@ -1169,9 +1108,6 @@ let
           };
         };
       };
-    # Paseo next to Claude Desktop, each with a launcher work: no assertion fails, the four sandboxes' names and ids
-    # differ, Paseo's launchers have their app IDs, its own words and no app arguments (the argv trap), and its broker
-    # calls the agent Paseo
     testPaseo =
       let
         hm = paseoSystem.config.home-manager.users.alice.agent-sandbox;
@@ -1228,9 +1164,6 @@ let
           agent = "Paseo";
         };
       };
-    # The state step's paths: in the sandbox's home by default, with no host bind for any of it (the default launcher
-    # too, unlike Claude Desktop's), and a bound source where the consumer binds ~/.paseo or ~/.codex, which the step
-    # then works in; ~/.claude.json bound as a file is left alone
     testPaseoState =
       let
         vars = l: {
@@ -1272,7 +1205,6 @@ let
             homeDirs = [ h ];
             binds = [ ];
           };
-          # A read-write ~/.paseo is Paseo's own home on both sides: its config.json still gets the dictation default
           bound = {
             PASEO_CONFIG = "/srv/paseo/config.json";
             CLAUDE_JSON = "";
@@ -1286,7 +1218,6 @@ let
               "/home/alice/.paseo"
             ];
           };
-          # A read-only one is the host's: never among the directories the step writes
           readOnly = {
             PASEO_CONFIG = "${h}/.paseo/config.json";
             CLAUDE_JSON = "";
@@ -1299,8 +1230,6 @@ let
           };
         };
       };
-    # The agents' MCP servers: the broker's and programs.mcp.servers; the doc bound for Claude Code's managed memory and
-    # Codex's system config in the files
     testPaseoMcp =
       let
         p =
@@ -1334,15 +1263,12 @@ let
           codex = true;
         };
       };
-    # With claudeCode.environmentImport off, the managed memory isn't mounted
     testPaseoEnvironmentImportOff = {
       expr =
         (withPaseoCfg { claudeCode.environmentImport = false; } { })
         .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/claude-code/CLAUDE.md".enable;
       expected = false;
     };
-    # What Paseo refuses: a remote MCP server or one named paseo, the server Paseo gives every agent, on each launcher;
-    # app arguments, which make Paseo run as its CLI; APPIMAGE and PASEO_DESKTOP_WINDOW_CONTROLS
     testPaseoAssertions = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -1369,16 +1295,14 @@ let
         "agent-sandbox.paseo: launchers.work.mcpServers.paseo has the name of the server Paseo gives its agents itself; rename the server"
         "agent-sandbox.paseo: launchers.work.env must not set PASEO_DESKTOP_WINDOW_CONTROLS (Paseo throws at startup when packaged) or APPIMAGE (electron-updater would update the app)"
         "agent-sandbox.paseo: launchers.work.mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
-        # Claude Desktop's, on the same servers
+        # programs.mcp reaches Claude Desktop too.
         "agent-sandbox.claude-desktop: mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
         "agent-sandbox.claude-desktop: launchers.work.mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
       ];
     };
-    # The plugins each launcher gets: at their store paths, a package or a path in the store alike, the switch as it
-    # lands, the file of them in the sandbox's closure, the record in the home; none without plugins
     testPaseoPlugins =
       let
-        # What plugins.nix writes as JSON, as the file can't be read at evaluation; paseo-home.sh reads the file
+        # The file of them can't be read at evaluation, so this rebuilds what it holds.
         entries =
           l:
           lib.mapAttrs (_: p: {
@@ -1411,8 +1335,6 @@ let
           record = "/home/alice/.local/share/paseo-work/home/.local/state/agent-sandbox/paseo-plugins.json";
         };
       };
-    # The initial settings each launcher gets: the file of them in the sandbox's closure and the state script's
-    # variables; work, which sets none, an empty object
     testPaseoInitialSettings =
       let
         initial = l: l.build.stateVars.PASEO_INITIAL;
@@ -1440,8 +1362,6 @@ let
           workInClosure = true;
         };
       };
-    # Initial settings that would put the daemon's password in the store, or plugins past their option, on the default
-    # launcher and another
     testPaseoInitialSettingsAssertions = {
       expr = map (a: a.message) (
         failedAssertions (withPaseo {
@@ -1458,7 +1378,6 @@ let
         "agent-sandbox.paseo: launchers.work.initialSettings must not set plugins, which the option plugins sets"
       ];
     };
-    # A plugin ID Paseo's config refuses, on the default launcher and another
     testPaseoPluginAssertions = {
       expr = map (a: a.message) (
         failedAssertions (withPaseo {
@@ -1471,31 +1390,24 @@ let
         "agent-sandbox.paseo: launchers.work.plugins.1st: a Paseo plugin ID is a lowercase letter, then lowercase letters, digits and -"
       ];
     };
-    # A launcher whose sandbox name another app's default launcher has: refused, as their units, state dirs and the
-    # helpers' names would be one
     testSandboxNameCollision = {
       expr = map (a: a.message) (failedAssertions (withStandIn "claude-desktop-work"));
       expected = [
         "agent-sandbox: two sandboxes share a name, which their units, state dirs and the helpers' names would share too: claude-desktop-work. A launcher's name joins its app's with a -, so rename the launcher"
       ];
     };
-    # An app ID one sandbox of another app has, here the stand-in's as Claude Desktop's launcher work's: refused, as
-    # the launcher's re-entry and the broker find a sandbox by it
     testAppIdCollision = {
       expr = map (a: a.message) (failedAssertions (withStandInCfg { appId = "com.anthropic.Claude.work"; } { }));
       expected = [
         "agent-sandbox: two sandboxes share an app ID, by which the launcher and the permissions broker find a running sandbox: com.anthropic.Claude.work. A named launcher's is its app's with .<name>"
       ];
     };
-    # An app's name that no sandbox name may start with
     testAppName = {
       expr = map (a: a.message) (failedAssertions (withStandInCfg { name = "Stand-in"; } { }));
       expected = [
         "agent-sandbox: the app's name Stand-in must match [a-z][a-z0-9-]* and be at most ${toString sandboxNameMax} characters, as the names of its sandboxes start with it"
       ];
     };
-    # What the split rests on: no app's sandbox binds another app's state, either way, and the broker of each denies
-    # every app's state dirs
     testCrossAppState =
       let
         sys = withStandInCfg { } {
@@ -1536,7 +1448,7 @@ let
             ];
         };
       };
-    # The broker's exclusive locks lie in the runtime dir every launcher shares, so a bind of them is refused with it
+    # Every broker takes its exclusive locks there.
     testLockDirBind = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -1557,8 +1469,6 @@ let
         "agent-sandbox.claude-desktop: the sandbox always gets its own netns with a netkit pair; launchers.work.sandbox must not change bubblewrap.network or pasta"
       ];
     };
-    # The proxy's rules: the portal's, and with the tray feature its item's name and the watcher's; a launcher's own
-    # pid, and the user's merged in
     testDbusDefaults = {
       expr =
         let
@@ -1592,7 +1502,6 @@ let
         workPortal = 5;
       };
     };
-    # nixpak's own D-Bus rules would be argv the proxy refuses, and a name the proxy refuses fails at launch
     testDbusAssertions = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -1628,8 +1537,6 @@ let
         "agent-sandbox.claude-desktop: launchers.work.sandbox must not set dbus.policies, dbus.rules or dbus.args, which the D-Bus proxy doesn't take; its rules go in launchers.work.permissions.bus"
       ];
     };
-    # The proxy's rule syntax and caps, at eval: a rule it refuses or a config past its caps fails here, not at launch.
-    # 64 rules a list and 64 names may be
     testDbusRuleAssertions = {
       expr = map (a: lib.head (lib.splitString "; it has" a.message)) (
         failedAssertions (
@@ -1688,10 +1595,9 @@ let
                 "org.test.ManyVersions".versions = lib.genAttrs (map (i: "org.test.I${toString i}@/") (
                   lib.range 1 65
                 )) (_: 1);
-                # Over 64 KiB in one rule
                 "org.test.Big".call = [ "@/${lib.strings.replicate (64 * 1024) "a"}" ];
               };
-              # With the portal's, 65 names; the default launcher's 64 above and its own
+              # 65 names with the portal.
               launchers.work.permissions.bus = lib.genAttrs (map (i: "org.test.N${toString i}") (lib.range 1 64)) (
                 _: { policy = "see"; }
               );
@@ -1711,7 +1617,6 @@ let
           "agent-sandbox.claude-desktop: launchers.work.permissions.bus: at most 64 names and 65536 bytes of JSON, the D-Bus proxy's caps"
         ];
     };
-    # Each app gets a pid of its own, so their tray items don't clash on the session bus
     testLauncherTrays = {
       expr = failedAssertions (
         nixos (
@@ -1723,7 +1628,7 @@ let
       );
       expected = [ ];
     };
-    # Its own binds only: ~/.claude lives in its home
+    # ~/.claude of work lives in its home, unbound.
     testLauncherMcpRoots = {
       expr = alice.agent-sandbox.claude-desktop.launchers.work.mcpServers.filesystem.args;
       expected = [ "/srv/work" ];
@@ -1736,7 +1641,6 @@ let
         "/srv/project"
       ];
     };
-    # The sandbox's own, then programs.mcp.servers, in every launcher. Disabled ones left out
     testMcpServers = {
       expr = map (l: lib.attrNames l.build.mcpServers) [
         aliceMcp.agent-sandbox.claude-desktop
@@ -1749,8 +1653,6 @@ let
         "secret"
       ];
     };
-    # Only a launcher with the broker gets its MCP server, given the host commands' declarations (checked in the
-    # closure: without run)
     testPermissionsMcp = {
       expr =
         map
@@ -1776,9 +1678,6 @@ let
         }
       ];
     };
-    # Standing grants only with the broker, of a host command or host socket it has or a port, never of folders; a port's
-    # params as the broker takes them, and no host socket or command named after the port capability. Each names its
-    # entry; one that is off is left alone
     testStandingGrants = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -1803,7 +1702,6 @@ let
                   };
                   none = { };
                   agent = { };
-                  # Not given: nothing of it is checked
                   off = {
                     enable = false;
                     capability = "nothing";
@@ -1876,8 +1774,6 @@ let
         "agent-sandbox.claude-desktop: launchers.work.permissions: port is a capability built into the broker, not a host command or host socket name"
       ];
     };
-    # What the broker's config gets of the attrsets: the folders by path and the standing grants by name, in that order
-    # and without the ones that are off, a grant's capability its name unless it says another
     testBrokerConfig =
       let
         c =
@@ -1942,8 +1838,6 @@ let
           ];
         };
       };
-    # Host sockets the broker would refuse, caught at eval: a bad name or one host commands have, neither or both of a
-    # path and an instances glob, a D-Bus bus, $XDG_RUNTIME_DIR as a whole and the launchers' own sockets
     testSocketAssertions = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -2091,7 +1985,6 @@ let
         "vm: a name of at most 80 letters, digits and - that no host commands have, and a path or one described string bounding argument with instances"
       ];
     };
-    # Host commands the broker would refuse, caught at eval
     testCommandAssertions = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -2128,7 +2021,6 @@ let
                     run = [ "/bin/true" ];
                   };
                 };
-                # Without the user's words: no title, a command without its phrase, one on two lines, one too long
                 commands.mute = {
                   description = "for Claude only";
                   commands.a = {
@@ -2150,8 +2042,7 @@ let
                     consent = lib.concatStrings (lib.replicate 80 "x");
                     run = [ "/bin/true" ];
                   };
-                  # Characters, not bytes, as the broker counts: Danish of 46 (49 bytes) and 80 (87 bytes), CJK of 80
-                  # (240 bytes), all fine; CJK of 81 and Danish of 81 too long
+                  # The broker counts characters. In bytes, the Danish one at the cap is 87 and the CJK one 240.
                   commands.e = {
                     description = "Danish";
                     consent = "Læs og ret filer på din virtuelle maskine, Åse";
@@ -2196,8 +2087,7 @@ let
         "agent-sandbox.claude-desktop: launchers.work.permissions.commands.vm.commands.shot: a name of letters, digits and - (vm_shot at most 64 characters), every argument described, none named reason, lease or as a bounding one, and a result of text or image/*"
       ];
     };
-    # S14 by every spelling: a bind's source is read as written, so it has to be the one spelling of its path, and
-    # /proc and /var/run name every path of the host again. One trailing slash aside
+    # S14
     testBindSpellings = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -2212,9 +2102,7 @@ let
               permissions.binds."/srv/g".src = "/var/run/user/1000";
               permissions.binds."/srv/h".src = "/proc/self/root/run/user/1000";
               permissions.binds."/srv/i".src = "/proc";
-              # Clean but for its slash, and nothing no sandbox may reach
               permissions.binds."/srv/ok".src = "/srv/ok/";
-              # Not bound
               permissions.binds."/srv/off" = {
                 src = "/run/user//";
                 enable = false;
@@ -2249,7 +2137,7 @@ let
               ''"/srv/i" binds /proc''
             ];
     };
-    # S14 for devices, bound read-write from their own path: none that a bind's source may not be
+    # S14
     testStateDevices = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -2261,7 +2149,6 @@ let
                 "/home/alice/.local/share/claude-desktop-work" = { };
                 "/dev/../run/user/1000" = { };
                 "/proc/1/root" = { };
-                # Not bound
                 "/run/user/1001".enable = false;
               };
             }
@@ -2275,8 +2162,7 @@ let
         ''agent-sandbox.claude-desktop: permissions.devices."/run/user/1000", which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those''
       ];
     };
-    # A schema keyword the broker doesn't read (its schema package decodes leniently) would load and restrict nothing:
-    # refused wherever a schema goes, as is a schema without a type of the broker's. Every keyword it has passes
+    # The schema package of the broker decodes leniently, so a keyword it doesn't read would load and restrict nothing.
     testSchemaKeywords = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -2292,7 +2178,6 @@ let
                     description = "the VM";
                     const = "win11";
                   };
-                  # No type: the broker refuses the schema
                   bounding.disk.description = "the disk";
                   commands.type = {
                     description = "typing";
@@ -2394,10 +2279,6 @@ let
           "agent-sandbox.claude-desktop: launchers.work.permissions.commands.vm.commands.type: a name of letters, digits and - (vm_type at most 64 characters), every argument described, none named reason, lease or as a bounding one, and a result of text or image/*"
         ];
     };
-    # Host sockets the eval check took and the daemon refuses at its start, or reads as another path: ~ alone, a
-    # variable past the leading one (the daemon expands any its environment has), no description, and an instances
-    # glob that isn't one * without ? or [
-    # A host socket opened by a host command capability's grants: in the broker's config, and the assertions on it
     testSocketGrantedBy =
       let
         vmCommands = extra: {
@@ -2542,9 +2423,6 @@ let
         "variables: $XDG_RUNTIME_DIR/x/$XDG_RUNTIME_DIR/bus is refused: a clean path, and nothing that is or could match a D-Bus bus, the systemd user manager, /proc, /var/run, $XDG_RUNTIME_DIR as a whole or the launchers' own sockets"
       ];
     };
-    # Host commands the daemon refuses at its start (checkBounding, hostcmd's Check), caught at eval: instances on two
-    # bounding arguments, on one that isn't a string, as a glob it doesn't take or on a free argument, no description,
-    # nothing to run
     testCommandAgreement = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -2616,9 +2494,6 @@ let
         "two: at most one bounding argument with instances, a glob with one * and no ? or [, on a string"
       ];
     };
-    # Standing grants the daemon refuses at its start (checkStanding), caught at eval: a parameter the capability
-    # doesn't take, a value its bounding argument doesn't (type, enum, bounds, length; a pattern is the daemon's to
-    # match), params that are no object, and one given twice, under two names
     testStandingGrantParams = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -2669,7 +2544,7 @@ let
                       label = "æøå!";
                     };
                   };
-                  # A bounding argument left out is a value of its own
+                  # A bounding argument left out is a value of its own.
                   vm = { };
                   agent = { };
                   vm-host = {
@@ -2700,7 +2575,6 @@ let
                     capability = "agent";
                     params.socket = "other";
                   };
-                  # The same grant under another name, twice over
                   agent-again.capability = "agent";
                   port = {
                     params = {
@@ -2715,7 +2589,6 @@ let
                       protocol = "tcp";
                     };
                   };
-                  # Off: the same grant once more, and not counted
                   port-off = {
                     enable = false;
                     capability = "port";
@@ -2745,12 +2618,6 @@ let
         '': port, port-again are the same grant, port {"port":3000,"protocol":"tcp"}, which the broker takes only once''
       ];
     };
-    # The module's features: all off unless turned on, except notifications and open-uri, which follow
-    # permissions.network.enable unless set. What each adds while it is on: notifications the portal's Notification and
-    # open-uri its OpenURI, each the only rule in the proxy config that names its interface; kvm its device, audio the
-    # two sockets and /etc/alsa, gpu nixpak's gpu, the drivers among the store roots, NVIDIA's nodes and /etc/egl, cuda
-    # /dev/nvidia-uvm, the tray its bus entries (without a network too), keep-awake its two calls. Also what the
-    # Permissions window and environment.md list of them. An entry a feature adds is turned off like any other
     testFeatures =
       let
         of =
@@ -2777,7 +2644,6 @@ let
         every = lib.genAttrs [ "audio" "cuda" "gpu" "keep-awake" "kvm" "tray" ] (_: {
           enable = true;
         });
-        # No feature on
         none = {
           on = [ ];
           devices = [ ];
@@ -2933,9 +2799,6 @@ let
           };
         };
       };
-    # A feature of the consumer's: its body is definitions of the launcher's permissions options, merged in while it
-    # is on (a mkForce inside it kept, an entry of every kind), and nothing of it while it is off; the launcher it is
-    # on alone. The broker's overview lists the ones that are on, by name, with description and note
     testOwnFeatures =
       let
         notes = on: {
@@ -2944,7 +2807,7 @@ let
           note = "Read-only.";
           permissions = {
             binds."/srv/notes" = { };
-            # Over the launcher's own read-write bind of it
+            # Wins over the read-write bind the launcher sets itself.
             binds."/srv/project".rw = lib.mkForce false;
             devices."/dev/fuse" = { };
             bus."org.test.Notes".policy = "see";
@@ -3063,9 +2926,6 @@ let
           };
         };
       };
-    # A feature that is on needs a name the window and environment.md can show, a description, and both on one line;
-    # one that is off needs none. What a feature adds is checked as what the launcher sets itself: here a bind of
-    # the runtime dir
     testFeatureAssertions = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -3091,7 +2951,6 @@ let
                   description = "the runtime dir";
                   permissions.binds."/srv/run".src = "/run/user/1000";
                 };
-                # Off: nothing of it is checked or added
                 off = {
                   description = "";
                   permissions.binds."/srv/off-run".src = "/run/user/1000";
@@ -3142,8 +3001,6 @@ let
         "filesystem"
       ];
     };
-    # A launcher's own definitions over the filled ones, field by field: a server of programs.mcp.servers and one of the
-    # sandbox's switched off on work, a field of each changed, the rest as filled; the default launcher left alone
     testMcpServersOverride =
       let
         a = withMcpCfg aliceMcp.programs.mcp {
@@ -3161,7 +3018,7 @@ let
         expr = {
           default = lib.attrNames cd.build.mcpServers;
           work = lib.attrNames work;
-          # The wrapper for its env file, with the launcher's args in it
+          # The wrapper for the env file holds the args, so new args make a new command.
           secret = work.secret.command != cd.build.mcpServers.secret.command;
           filesystem = {
             inherit (work.filesystem) args env;
@@ -3187,8 +3044,6 @@ let
           };
         };
       };
-    # What the app can't start: a remote server, unless switched off, and an entry without a command, such as a
-    # misspelled name; one of programs.mcp.servers named as one of the sandbox's own
     testMcpServersAssertion = {
       expr = map (a: a.message) (
         lib.filter (a: !a.assertion)
@@ -3230,13 +3085,12 @@ let
     broker = self.packages.${pkgs.stdenv.hostPlatform.system}.permissions-broker;
     requestSend = self.packages.${pkgs.stdenv.hostPlatform.system}.request-send;
   };
-  # The VM test's parts as vm-<part>, and vm, which builds them all
   vmParts = import ./vm {
     inherit pkgs aliceModule dbusProxy;
     paseoModule = self.homeModules.paseo;
     broker = self.packages.${pkgs.stdenv.hostPlatform.system}.permissions-broker;
   };
-  # The host side of the sandbox network, on machines of its own
+  # The uplink test runs on machines of its own.
   vmAll = vmParts // {
     uplink = import ./uplink.nix {
       inherit pkgs;
@@ -3246,7 +3100,6 @@ let
   vmChecks = lib.mapAttrs' (part: lib.nameValuePair "vm-${part}") vmAll // {
     vm = pkgs.linkFarm "vm-tests" vmAll;
   };
-  # vm-loop at 100 launches, for CI: the flake check's 20 keep a local run short
   vmLoopFull =
     (import ./vm {
       inherit pkgs aliceModule dbusProxy;
@@ -3271,8 +3124,7 @@ in
       request-send
       ;
 
-    # S12 over the Go sources of every binary (nix/checks/execsites), which no package's own build holds together: no
-    # exec with capabilities in a sandbox namespace resolves where the sandbox swaps directories
+    # S12. No package build holds the sources of every binary, so this check reads them all.
     host-execs =
       pkgs.runCommand "host-execs-check"
         {
@@ -3291,13 +3143,11 @@ in
         ''
           export HOME=$TMPDIR GOPROXY=off GOTOOLCHAIN=local
           cd $src
-          # The standard library alone: no module to fetch
+          # The test needs the standard library alone, so nothing is fetched.
           go test ./nix/checks/execsites/
           touch $out
         '';
 
-    # The state script's home step, unconfined, for alice with her home in the build's own directory: an app's config
-    # it can't merge (truncated) left as it was with a warning, the step going on; Claude Desktop's merged otherwise
     state-merge =
       let
         users =
@@ -3327,8 +3177,6 @@ in
           touch $out
         '';
 
-    # The user units' build taking a calendar spec of the user's and refusing one systemd can't parse, by the timer and
-    # the spec
     timer-calendar =
       let
         units =
@@ -3349,8 +3197,8 @@ in
           touch $out
         '';
 
-    # nix-unit evaluates this flake again inside the build, which can't fetch, so every input (theirs too) comes from
-    # the store
+    # nix-unit evaluates the flake again inside the build, which can't fetch, so every input, nested ones too, comes
+    # from the store.
     claude-desktop-eval =
       let
         overrides =
@@ -3371,7 +3219,7 @@ in
         export HOME=$PWD
         unset NIX_STORE
         export NIX_STORE_DIR=${builtins.storeDir} NIX_REMOTE=$HOME/storedata
-        # The stack nix gives its evaluator and nix-unit doesn't; 8 MiB overflows
+        # nix gives its evaluator this stack and nix-unit doesn't; 8 MiB overflows.
         ulimit -s 61440
         nix-unit --extra-experimental-features flakes ${
           lib.escapeShellArgs (overrides "" (removeAttrs inputs [ "self" ]))
@@ -3379,8 +3227,7 @@ in
         touch $out
       '';
 
-    # Builds the sandboxed app (the patched asar and the scripts check themselves while building)
-    # and checks what the sandbox gets from the config
+    # The patched asar and the scripts check themselves while they build.
     claude-desktop =
       pkgs.runCommand "claude-desktop-check"
         {
@@ -3399,7 +3246,7 @@ in
         ''
           paths=$closure/store-paths
           doc=$(grep -- '-sandbox-environment\.md$' "$paths")
-          # The static part is linked, so the sandbox needs it in its store. All of it, markers dropped
+          # environment.md imports its static part, so the sandbox needs that in its store.
           import=$(grep -oxP '@\K/nix/store/[^/]+-claude-desktop-environment/environment\.md' "$doc") || { echo "environment.md lacks the import" >&2; exit 1; }
           grep -qxF -- "''${import%/*}" "$paths" || { echo "$import is not in the closure" >&2; exit 1; }
           grep -qxF '# Your environment' "$import" && grep -qxF '## The Claude Desktop sandbox' "$import" || { echo "$import is not the module's environment.md" >&2; exit 1; }
@@ -3431,39 +3278,36 @@ in
           ! grep -F /srv/hidden "$doc" || { echo "environment.md lists the non-MCP ro bind" >&2; exit 1; }
           grep -qE '^coreutils, .*, nix, systemd\.$' "$doc" || { echo "environment.md lacks the PATH packages" >&2; exit 1; }
 
-          # nixpak's launcher starts our D-Bus proxy: the dbusProxy wrapper in its config runs the module's dbus-proxy,
-          # and xdg-dbus-proxy isn't in the closure
           configs=$(grep -E -- '-nixpak-config\.json$' "$paths") || { echo "no nixpak launcher config" >&2; exit 1; }
           for c in $configs; do
             exe=$(jq -er '.dbusProxy.exe' "$c") || { echo "$c starts no D-Bus proxy" >&2; exit 1; }
-            # In nixpak's bwrap, our wrapper, which logs the proxy into the host side's journal namespace
+            # The wrapper of the module, under the name of xdg-dbus-proxy.
             inner=$(grep -oE '/nix/store/[^ ]+-xdg-dbus-proxy/bin/xdg-dbus-proxy' "$exe") || { echo "$exe runs no proxy wrapper" >&2; exit 1; }
             grep -qF -- '--identifier=dbus-proxy -- ${dbusProxy}/bin/dbus-proxy "$@"' "$inner" ||
               { echo "$inner doesn't run ${dbusProxy} through systemd-cat" >&2; exit 1; }
           done
           ! grep -qxF -- "${pkgs.xdg-dbus-proxy}" "$paths" || { echo "xdg-dbus-proxy is in the closure" >&2; exit 1; }
-          # nixpak's launcher is the one nixpak-launcher-reaper.patch made: its reaper has Start (a Go binary keeps its
-          # functions' names, stripped too), and no other launcher is in either closure
+          # A Go binary keeps the names of its functions, stripped too.
           for c in "$paths" "$workClosure/store-paths"; do
             nl=$(grep -E -- '-nixpak-launcher-[^/]*$' "$c")
             [[ $(wc -l <<<"$nl") == 1 ]] || { echo "nixpak launchers in the closure: $nl" >&2; exit 1; }
             grep -qaF 'main.(*ChildReaper).Start' "$nl/bin/launcher" || { echo "$nl is nixpak's launcher without the reaper patch" >&2; exit 1; }
           done
 
-          # The tray icon by the colour scheme, also on GNOME (an asar stores its files as they are)
+          # An asar stores its files as they are, so grep reads the code.
           asar=$(grep -- '-claude-desktop-app\.asar$' "$paths")
           ! grep -qaE '\(\)==="gnome"\|\|[A-Za-z0-9_$.]+\.shouldUseDarkColors\?"TrayIconLinux-Dark\.png"' "$asar" ||
             { echo "the asar picks the white tray icon on GNOME" >&2; exit 1; }
           grep -qaE '[A-Za-z0-9_$]\.shouldUseDarkColors\?"TrayIconLinux-Dark\.png":"TrayIconLinux\.png"' "$asar" ||
             { echo "the asar lost the tray icon's colour scheme check" >&2; exit 1; }
 
-          # app-pid.sh drops the FHS env's ambient capabilities on the way to the app, also when it can't set the pid:
-          # here, in a user namespace of its own with every capability ambient, but none over the build's pid ns
+          # Every capability ambient but none over the pid ns of the build: app-pid.sh can't set the pid, and must
+          # still drop them.
           appPid=$(grep -- '-claude-desktop-app-pid$' "$paths")/bin/claude-desktop-app-pid
           caps=$(unshare --user --map-user=1000 --keep-caps "$appPid" grep -E '^Cap(Eff|Amb):' /proc/self/status)
           [[ $(grep -c ':\s*0*$' <<<"$caps") == 2 ]] || { echo "the app keeps capabilities: $caps" >&2; exit 1; }
-          # And when it can, in a pid ns that user namespace owns: the app at its pid, and neither it nor the shell
-          # that started it and waits for it (app-run.sh, its parent) with a capability left (L4)
+          # In a pid ns that user namespace owns, it sets the pid. Neither the app nor $PPID, the shell that waits for
+          # it, keeps a capability (L4).
           got=$(unshare --user --map-user=1000 --keep-caps --pid --fork --mount --mount-proc "$appPid" \
             bash -c 'echo "pid $$"; grep -HE "^Cap(Inh|Prm|Eff|Amb):" /proc/self/status "/proc/$PPID/status"' 2>/dev/null)
           [[ $(head -n1 <<<"$got") == "pid 100" ]] || { echo "the app isn't at its pid: $got" >&2; exit 1; }
@@ -3471,17 +3315,16 @@ in
             { echo "the app or the script that waits for it keeps capabilities: $got" >&2; exit 1; }
 
           args=$(grep -- '-bwrap-args\.json$' "$paths")
-          # The args as consecutive elements of bwrap's argv
           has() { jq -e '. as $a | $ARGS.positional as $p | any(range(length); $a[.:. + ($p | length)] == $p)' --args -- "$@" <"$args" >/dev/null; }
           need() { has "$@" || { echo "bwrap args lack: $*" >&2; exit 1; }; }
           need --unshare-net
-          # nixpak adds it when pasta (the netns setup's slot) is off, and it wins over --unshare-net
+          # nixpak adds it when pasta, the slot of the netns setup, is off, and it wins over --unshare-net.
           ! has --share-net || { echo "bwrap args share the host's network" >&2; exit 1; }
           need --bind-try /srv/project /srv/project
           need --ro-bind-try /srv/docs /srv/docs
           need --ro-bind-try /srv/hidden /srv/hidden
           need --bind-try /home/alice/.local/share/claude-desktop/nix /nix
-          # The store dir on its own, after /nix, so the sandbox can't rename it
+          # The store is bound on its own after /nix, so the sandbox can't rename it.
           need --bind-try /home/alice/.local/share/claude-desktop/nix/store /nix/store
           jq -e 'index("/nix") < index("/nix/store")' "$args" >/dev/null || { echo "bwrap args bind /nix/store before /nix" >&2; exit 1; }
           need --bind-try /srv/claude /home/alice/.claude
@@ -3492,16 +3335,15 @@ in
           for d in /dev/kvm /dev/nvidiactl; do
             (( $(jq --arg d "$d" '[.[] | select(. == $d)] | length' "$args") == 2 )) || { echo "bwrap args bind $d twice" >&2; exit 1; }
           done
-          # The gpu feature: nixpak's gpu, /dev/dri and the drivers at /run/opengl-driver
           need --dev-bind-try /dev/dri /dev/dri
           jq -e '. as $a | any(range(length); $a[.] == "--ro-bind-try" and ($a[. + 1] | type == "string" and endswith("-graphics-drivers")) and $a[. + 2] == "/run/opengl-driver")' \
             "$args" >/dev/null || { echo "bwrap args lack the graphics drivers at /run/opengl-driver" >&2; exit 1; }
-          # and the host's /etc/egl, whose link to NVIDIA's external platforms resolves to those drivers in the sandbox
+          # The link in /etc/egl resolves to the drivers in the sandbox.
           egl=$(jq -r '. as $a | range(length) | select($a[.] == "--ro-bind-try" and $a[. + 2] == "/etc/egl") | $a[. + 1]' "$args")
           [[ $egl == /nix/store/*-etc/egl ]] || { echo "bwrap args lack /etc/egl from the store: $egl" >&2; exit 1; }
           [[ $(readlink "$egl/egl_external_platform.d") == /run/opengl-driver/share/egl/egl_external_platform.d/ ]] ||
             { echo "$egl/egl_external_platform.d doesn't link to /run/opengl-driver" >&2; exit 1; }
-          # After the /tmp tmpfs, the uid filled in by nixpak's launcher
+          # The launcher of nixpak fills in the uid.
           has --tmpfs /tmp || { echo "bwrap args lack the /tmp tmpfs" >&2; exit 1; }
           jq -e '. as $a | (index("--tmpfs") + 1) as $t | any(range($t; length); $a[.:. + 3] == ["--dev-bind-try",
             "/home/alice/.local/share/claude-desktop/tmp-scratchpad", {type: "concat", a: "/tmp/claude-", b: {type: "uid"}}])' \
@@ -3517,9 +3359,7 @@ in
           grep -qxF -- "${pkgs.hello}" "$paths" || { echo "what the file references is not in the closure" >&2; exit 1; }
           ! grep -qF /srv/off "$fhs" || { echo "the FHS env binds the disabled file" >&2; exit 1; }
 
-          # The work launcher: its own state dir, app ID and MAC, ~/.claude in its home, its own .desktop file
           [[ $(ls $work/bin) == claude-desktop-work ]] || { echo "work has more than its wrapper: $(ls $work/bin)" >&2; exit 1; }
-          # A launcher's config, which its wrapper runs the Go launcher with
           configOf() {
             local w
             w=$(readlink -f "$1")
@@ -3531,8 +3371,6 @@ in
           }
           wcfg=$(configOf $work/bin/claude-desktop-work)
           dcfg0=$(configOf ${sandboxed}/bin/claude-desktop)
-          # The launchers' slices: the app as a unit of the launcher's in its own, the broker and its calls as units of
-          # their own there. The app's unit runs nixpak's launcher, waiting for the app's ready line, with a splash
           jq -e '.appId == "com.anthropic.Claude.work" and .sandbox == "claude-desktop-work" and .app == "Claude"
             and .homeDirs == ["/home/alice/.local/share/claude-desktop-work/home"]
             and .storeRootsLink == "claude-desktop-work-store-roots" and .slice == "claude\\x2ddesktop\\x2dwork.slice"
@@ -3544,11 +3382,8 @@ in
             and any(.splash[]; test("^--logo=/nix/store/[^/]+-orbit-landskab-farve\\.svg$"))
             and any(.splash[]; test("^--logo-dark=/nix/store/[^/]+-orbit-landskab-farve-negativ\\.svg$"))' \
             "$dcfg0" >/dev/null || { echo "the default launcher's config: $(<"$dcfg0")" >&2; exit 1; }
-          # The asar prints the ready line once one of its windows is visible, loaded or shown
           grep -qaF '!w.isVisible()||(d=!0,o("agent-sandbox: ready"+String.fromCharCode(10)))};require("electron").app.on("browser-window-created"' "$asar" ||
             { echo "the asar lacks the ready line" >&2; exit 1; }
-          # Its app.relaunch, run against a fake app: it starts nothing and answers true, and the app exits with the
-          # relaunch status at the quit event, however it goes down, but not before it asked
           relaunch=$(grep -aoP '\(\(\)=>\{const a=require\("electron"\)\.app;let f=!1;a\.relaunch=.*?\}\)\(\);' "$asar") ||
             { echo "the asar lacks the relaunch hook" >&2; exit 1; }
           HOOK=$relaunch node -e '
@@ -3565,8 +3400,6 @@ in
             app.emit("quit");
             assert.deepStrictEqual(exits, [0, 75], "the quit event after a relaunch");
           ' || { echo "the relaunch hook does not exit with the relaunch status" >&2; exit 1; }
-          # The sandbox's systemd --user's units: its timers and path unit wanted, the units option's too, none of
-          # systemd's own sockets
           units=$(grep -- '-claude-desktop-user-units$' "$paths")
           for u in timers.target.wants/claude-desktop-store-gc.timer timers.target.wants/claude-desktop-scratchpad-prune.timer \
             paths.target.wants/claude-desktop-store-gc.path default.target \
@@ -3574,22 +3407,19 @@ in
             [[ -e $units/$u ]] || { echo "the user units lack $u: $(ls -R "$units")" >&2; exit 1; }
           done
           [[ ! -e $units/sockets.target.wants ]] || { echo "the user units want systemd's sockets" >&2; exit 1; }
-          # What the launcher writes in its home, confined to the directories in HOME_DIRS
           workState=$(grep -- '-claude-desktop-work-state-inner$' "$workClosure/store-paths")/bin/claude-desktop-work-state-inner
           for line in \
             "readonly DOT_CLAUDE=/home/alice/.local/share/claude-desktop-work/home/.claude" \
             "readonly CONFIG=/home/alice/.local/share/claude-desktop-work/home/.config/Claude/claude_desktop_config.json"; do
             grep -qxF -- "$line" "$workState" || { echo "work's state script lacks: $line" >&2; exit 1; }
           done
-          # The permissions MCP server's host commands: what the sandbox may call, not what runs on the host
+          # The MCP server lists what the sandbox may call. What runs on the host stays out.
           workMcp=$(grep -oP '^readonly MCP_SERVERS=\K\S+' "$workState")
           jq -e '.[0].name == "vm" and .[0].commands.shot.result == "image/png" and (.[0].commands.shot | has("run") or has("consent") | not) and (.[0] | has("consent") | not)' \
             "$(jq -r '.permissions.args[2]' "$workMcp")" >/dev/null || { echo "work's MCP host commands are off" >&2; exit 1; }
-          # The default launcher's ~/.claude is bound from /srv/claude, its ~/.config/Claude from the host's
           jq -e '.homeDirs == ["/home/alice/.local/share/claude-desktop/home", "/srv/claude", "/home/alice/.config/Claude"]' \
             "$dcfg0" >/dev/null || { echo "the default launcher's homeDirs are wrong" >&2; exit 1; }
-          # The name netns-netkit derives the addresses from
-          # nixpak's bwrap, the launcher's mode subid, whose --net names it; the FHS env's, mode parent, has no --net
+          # Of the two bwraps, the one of nixpak runs in mode subid and carries --net; the one of the FHS env has none.
           name() {
             local b
             for b in $(grep -- '-bwrap$' "$1"); do
@@ -3610,10 +3440,9 @@ in
             grep -qxF -- "$line" "$doc" || { echo "work's environment.md lacks: $line" >&2; exit 1; }
           done
           ! grep -qF -e /srv/project -e /home/alice/.claude "$doc" || { echo "work's environment.md has the default launcher's binds" >&2; exit 1; }
-          # On work, only the two features that are on with the network
+          # Both follow the network, which work has.
           [[ $(awk '/^## / { on = $0 == "## Features"; next } on && /^- /' "$doc" | grep -oP '^- `\K[^`]+' | paste -sd' ') == "notifications open-uri" ]] ||
             { echo "work's environment.md lists other features than notifications and open-uri" >&2; exit 1; }
-          # Every launcher has the stores: the core's, the app's, its own
           fhs=$(grep -P -- '-claude-desktop-[^/]+-bwrap$' "$workClosure/store-paths")
           store=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/core\.memo$)' "$fhs") || { echo "work's FHS env lacks the core's store" >&2; exit 1; }
           appStore=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/app\.memo$)' "$fhs") || { echo "work's FHS env lacks the app's store" >&2; exit 1; }
@@ -3623,7 +3452,7 @@ in
           for line in '-- nix-store/pragmas --' 'filter=topic=agent-sandbox component=nix environment.container=agent-sandbox' 'topic=agent-sandbox # The agent sandbox: sandboxes for AI agents on NixOS (orbit-online/agent-sandbox), what they let through, what they keep, how they run things'; do
             grep -qxF -- "$line" "$store" || { echo "$store lacks: $line" >&2; exit 1; }
           done
-          # Neither injects nor types what the launcher's injects: memo takes an attribute from the last store that types it
+          # memo takes an attribute from the last store that types it, so only the launcher store may type environment.
           ! grep -qxF -e '-- store/values/dynamic --' -e '-- store/values/static --' -e 'environment.container=string' -e 'environment.app=string' "$store" "$appStore" ||
             { echo "a shared store injects or types environment" >&2; exit 1; }
           grep -qxF 'filter=topic=agent-sandbox aspect=build environment.app=claude-desktop' "$appStore" || { echo "$appStore lacks its build memo" >&2; exit 1; }
@@ -3631,16 +3460,12 @@ in
           for line in 'environment.container=string' 'environment.app=string' 'environment.container=agent-sandbox' 'environment.app=claude-desktop' 'filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox' '- `/srv/work` (rw, MCP)'; do
             grep -qxF -- "$line" "$launcherStore" || { echo "$launcherStore lacks: $line" >&2; exit 1; }
           done
-          # The core's store, which every app shares: nothing of an app's in it
           ! grep -qi -e claude-desktop -e 'claude desktop' -e '@app@' "$store" || { echo "$store names an app" >&2; exit 1; }
-          # work has the permissions broker: its grant directory read-only at /run/permissions, its config, the daemon
-          # started by the wrapper; the default launcher has none of it
           workArgs=$(grep -- '-bwrap-args\.json$' "$workClosure/store-paths")
           jq -e 'any(.[]; . == "/run/permissions")' "$workArgs" >/dev/null &&
             jq -e '. as $a | any(range(length); $a[.] == "--ro-bind-try" and $a[. + 2] == "/run/permissions")' "$workArgs" >/dev/null ||
             { echo "work's bwrap args lack the read-only /run/permissions" >&2; exit 1; }
           ! jq -e 'any(.[]; . == "/run/permissions")' "$args" >/dev/null || { echo "the default launcher binds /run/permissions" >&2; exit 1; }
-          # Without the gpu feature: no /dev/dri, NVIDIA node, drivers or /etc/egl, and no drivers in the closure
           ! jq -e 'any(.[]; type == "string" and (. == "/dev/dri" or startswith("/dev/nvidia") or . == "/run/opengl-driver" or . == "/etc/egl"))' "$workArgs" >/dev/null ||
             { echo "work's bwrap args bind the GPU without the gpu feature" >&2; exit 1; }
           ! grep -q -- '-graphics-drivers$' "$workClosure/store-paths" || { echo "work's closure has the graphics drivers" >&2; exit 1; }
@@ -3673,12 +3498,10 @@ in
               and .versions == {"org.freedesktop.portal.FileChooser@/org/freedesktop/portal/desktop": 1} and (has("policy") | not))
             and any(.overview.implicit[]; . == "Sockets: Wayland")
             and all(.overview.implicit[]; startswith("GPU") | not)' "$pcfg" >/dev/null || { echo "work's broker config: $(<"$pcfg")" >&2; exit 1; }
-          # No live D-Bus layer: no proxy takes rules from the broker, and no system-bus proxy or /run/dbus
           for a in "$args" "$workArgs"; do
             ! jq -e 'any(.[]; . == "/run/dbus")' "$a" >/dev/null || { echo "$a binds /run/dbus" >&2; exit 1; }
           done
-          # The proxy's argv: the bus address, the socket, the module's config and --filter (nixpak adds --fd=3); work's
-          # config, without a tray, the portal's rules, as its overview shows them
+          # nixpak adds --fd=3 at launch.
           for c in "$paths" "$workClosure/store-paths"; do
             a=$(grep -- '-xdg-dbus-proxy-args\.json$' "$c")
             jq -e 'length == 4 and (.[2] | test("^--config=/nix/store/[^/]+-dbus-proxy(-work)?\\.json$")) and .[3] == "--filter"' "$a" >/dev/null ||
@@ -3690,10 +3513,6 @@ in
             { echo "work's overview doesn't show its D-Bus config" >&2; exit 1; }
           jq -e 'has("dbus") or has("dbusControl") | not' "$pcfg" >/dev/null ||
             { echo "work's broker config has D-Bus capabilities: $(<"$pcfg")" >&2; exit 1; }
-          # Each launcher's app ID names its .desktop file, the only one it installs, its StartupWMClass and its
-          # windows' app ID, which Electron takes from desktopName (an asar stores its files as they are): the
-          # portal names the app's notifications by the ID in /.flatpak-info, and gnome-shell drops them unless
-          # <ID>.desktop exists
           same_id() {
             local pkg=$1 bin=$2 c=$3 id=$4 apps
             jq -e --arg id "$id" '.appId == $id' "$(configOf "$pkg/bin/$bin")" >/dev/null || { echo "$bin's appId isn't $id" >&2; exit 1; }
@@ -3705,26 +3524,22 @@ in
             grep -qaF "\"desktopName\": \"$id.desktop\"" "$(grep -- '-claude-desktop-app\.asar$' "$c")" ||
               { echo "$bin's asar lacks the desktopName $id.desktop" >&2; exit 1; }
           }
-          # The default launcher's package: its wrapper alone in bin, none of nixpak's, and the app's icons
           [[ $(ls ${sandboxed}/bin) == claude-desktop ]] || { echo "the default launcher's bin: $(ls ${sandboxed}/bin)" >&2; exit 1; }
           [[ -e ${sandboxed}/share/icons/hicolor/256x256/apps/claude-desktop.png ]] || { echo "the default launcher lacks the icons" >&2; exit 1; }
           [[ ! -e $work/share/icons ]] || { echo "work installs the icons" >&2; exit 1; }
           same_id ${sandboxed} claude-desktop "$paths" com.anthropic.Claude
           same_id $work claude-desktop-work "$workClosure/store-paths" com.anthropic.Claude.work
-          # The default launcher keeps the claude:// handler and upstream's actions, and lacks the Permissions action
           d=${sandboxed}/share/applications/com.anthropic.Claude.desktop
           for line in 'Name=Claude' 'Exec=claude-desktop %U' 'Name=New chat' 'Name=New shell'; do
             grep -qxF -- "$line" "$d" || { echo "$d lacks: $line" >&2; exit 1; }
           done
           grep -qx 'MimeType=x-scheme-handler/claude;x-scheme-handler/agent;' "$d" ||
             { echo "$d lacks the claude:// or agent:// handler" >&2; exit 1; }
-          # The wrapper's prelude: the new-agent link as a new Claude Code session, everything else as it came
           got=$(bash -c "$prelude"'
           printf "%s\n" "$@"' _ 'agent://new?q=a%20b&x=1' 'agent://new/?q=c' 'agent://other?q=d' claude://claude.ai/new --shell)
           [[ $got == $'claude://code/new?q=a%20b&x=1\nclaude://code/new?q=c\nagent://other?q=d\nclaude://claude.ai/new\n--shell' ]] ||
             { echo "the prelude gave: $got" >&2; exit 1; }
           ! grep -q '^Name=Permissions$' "$d" || { echo "the default launcher has the Permissions action" >&2; exit 1; }
-          # Its actions run the launcher by name, as its Exec does: a cached .desktop file keeps running the current one
           grep -qx 'Exec=/nix/store/[^ ]*/bin/xdg-terminal-exec claude-desktop --shell' "$d" ||
             { echo "$d's shell action doesn't run claude-desktop by name" >&2; exit 1; }
           ! grep -q '^Exec=/nix/store/[^ ]*/bin/claude-desktop' "$d" || { echo "$d runs a store path" >&2; exit 1; }
@@ -3741,10 +3556,6 @@ in
 
     request-send-module = requestSend.check;
 
-    # The stand-in app built next to Claude Desktop: its launchers' packages hold their wrapper alone and a .desktop
-    # file the core wrote, none of the stub's (which lack Actions=, two of them), the default one the icons; its
-    # environment doc, rendered from the stores, has every memo, its own start memo first; the stores hold each memo
-    # once, the core's store nothing of an app's
     stand-in =
       let
         si = (withStandInCfg { } { }).config.home-manager.users.alice.agent-sandbox.stand-in;
@@ -3761,7 +3572,6 @@ in
         ''
           [[ $(ls $default/bin) == stand-in && $(ls $work/bin) == stand-in-work ]] ||
             { echo "bin: $(ls $default/bin) $(ls $work/bin)" >&2; exit 1; }
-          # The app's prelude, ahead of the launcher with the arguments it rewrote
           grep -A1 -xF 'set -- --prelude "$@"' $default/bin/stand-in | grep -q '^exec .* start --config=' ||
             { echo "the wrapper doesn't run the prelude ahead of the launcher: $(<$default/bin/stand-in)" >&2; exit 1; }
           [[ $(ls $default/share/applications) == org.example.StandIn.desktop ]] ||
@@ -3780,7 +3590,6 @@ in
           for line in 'Name=Stand-in (work)' 'Exec=stand-in-work %U' 'Exec=stand-in-work --other' StartupWMClass=org.example.StandIn.work; do
             grep -qxF -- "$line" "$d" || { echo "$d lacks: $line" >&2; exit 1; }
           done
-          # The doc: imported by the one bound at the stand-in's path, the core's part filled in for it
           grep -qxF "@$file" $doc || { echo "$doc doesn't import $file" >&2; exit 1; }
           for line in '# Your environment' '## The stand-in' '`.stand-in` in the home.' \
             'Never widen the sandbox (binds, D-Bus rules, sockets, env, tokens) without'; do
@@ -3789,7 +3598,6 @@ in
           grep -qxF '## Stand-in notes' "$file" && grep -qxF '## Home' "$file" || { echo "$file lacks the sections that load by topic" >&2; exit 1; }
           [[ $(grep -m1 '^## ' "$file") == '## The stand-in' ]] || { echo "$file doesn't open with the stand-in's start memo" >&2; exit 1; }
           ! grep -qi -e claude-desktop -e 'claude desktop' "$file" || { echo "$file names Claude Desktop" >&2; exit 1; }
-          # Each section once across the stores, the core's naming no app
           (( $(cat $coreStore $appStore | grep -cxF -- '-- home-survives/pragmas --') == 1 )) || { echo "Home isn't in one store" >&2; exit 1; }
           grep -qxF -- '-- home-survives/pragmas --' $coreStore || { echo "the core's store lacks Home" >&2; exit 1; }
           grep -qxF -- '-- stand-in-notes/pragmas --' $appStore || { echo "the stand-in's store lacks its notes" >&2; exit 1; }
@@ -3799,16 +3607,10 @@ in
           touch $out
         '';
 
-    # Paseo built next to Claude Desktop, with the broker on and a launcher work: the app root (its version the
-    # package's, each launcher's app ID, index.js against a fake Electron), the launch command, the wrapper's prelude,
-    # the .desktop files, the doc bound where Claude Code reads it and Codex's system config, the state script's paths,
-    # its home step run for alice with her home in the build's directory (paseo-home.sh), Paseo's defaults for a fresh
-    # home as v0.18.0's source has them, and no agent CLI on the default PATH
     paseo =
       let
         work = paseo.launchers.work;
         vars = paseo.build.stateVars;
-        # The same Paseo for alice with her home where the build may write
         inBuild =
           (paseoSystem.extendModules { modules = [ { users.users.alice.home = lib.mkForce "/build/alice"; } ]; })
           .config.home-manager.users.alice.agent-sandbox.paseo;
@@ -3846,7 +3648,6 @@ in
         }
         ''
           fail() { echo "paseo: $*" >&2; exit 1; }
-          # The app root
           jq -e '. == {name: "paseo-sandbox", version: env.paseoVersion, main: "index.js", desktopName: "sh.paseo.Paseo.desktop"}' \
             $root/package.json >/dev/null || fail "the app root's package.json: $(<$root/package.json)"
           jq -e '.desktopName == "sh.paseo.Paseo.work.desktop"' $workRoot/package.json >/dev/null || fail "work's desktopName"
@@ -3863,8 +3664,6 @@ in
           EOF
           node $appRootTest approot
 
-          # The launch: Paseo's packaged Electron on the app root, no argument but --no-sandbox; the doc bound for
-          # Claude Code, directly and through its managed memory file
           init=$(grep -- '-paseo-init$' $appClosure/store-paths)
           grep -qF "$paseoPkg/libexec/paseo-desktop/paseo-electron $root --no-sandbox" $init || fail "$init doesn't run the app root"
           grep -qF -- "--ro-bind $doc /etc/claude/environment.md" $app/bin/paseo || fail "the doc isn't at /etc/claude/environment.md"
@@ -3876,7 +3675,6 @@ in
           done
           ! grep -qi 'claude desktop' $file || fail "$file names Claude Desktop"
 
-          # The .desktop files and the wrappers
           [[ $(ls $default/bin) == paseo && $(ls $workPkg/bin) == paseo-work ]] || fail "bin: $(ls $default/bin) $(ls $workPkg/bin)"
           d=$default/share/applications/sh.paseo.Paseo.desktop
           for line in Name=Paseo 'Exec=paseo %U' StartupWMClass=sh.paseo.Paseo 'MimeType=x-scheme-handler/paseo;x-scheme-handler/agent;' Icon=paseo-desktop \
@@ -3890,7 +3688,6 @@ in
           done
           ! grep -q '^MimeType=' $d && [[ ! -e $workPkg/share/icons ]] || fail "work handles paseo:// or installs the icons"
 
-          # The state script's paths
           inner=$(grep -- '-paseo-state-inner$' $stateClosure/store-paths)/bin/paseo-state-inner
           h=/home/alice/.local/share/paseo/home
           for line in "readonly PASEO_CONFIG=$h/.paseo/config.json" "readonly CLAUDE_JSON=$h/.claude.json" \
@@ -3900,7 +3697,6 @@ in
           ! grep -qi codex $inner || fail "$inner writes something of Codex's"
           jq -e 'keys == ["permissions"]' $SERVERS >/dev/null || fail "the servers: $(<$SERVERS)"
 
-          # Codex's system config, bound where Codex reads it: the servers and the doc, whole and without frontmatter
           grep -qF -- "--ro-bind $codexConfig /etc/codex/config.toml" $app/bin/paseo || fail "no /etc/codex/config.toml"
           python3 -c '
           import sys, tomllib
@@ -3912,16 +3708,15 @@ in
           assert "\n## Binds\n" in d and "\n## Paseo\n" in d and "\n## PATH\n" in d, "a part missing"
           ' $codexConfig || fail "Codex's config: $(<$codexConfig)"
 
-          # The wrapper's prelude: a relative directory made absolute, everything else as it came
           mkdir -p cwd/proj && cd cwd
           got=$(bash -c "$prelude"'
           printf "%s\n" "$@"' _ proj . /abs paseo://h/s/agent/a --shell file-or-nothing)
           [[ $got == "$PWD/proj"$'\n'"$PWD"$'\n/abs\npaseo://h/s/agent/a\n--shell\nfile-or-nothing' ]] || fail "the prelude gave: $got"
           cd ..
 
-          # Paseo's defaults for a fresh home, as v0.18.0 writes them: ours stand in for them. Compared with the literal
-          # handed to PersistedConfigSchema.parse, not with what Paseo writes (the schema's output, which may add
-          # defaults); the two are equal at v0.18.0
+          # config-defaults.json stands in for the defaults Paseo writes to a fresh home. It is compared with the
+          # literal that the source hands to PersistedConfigSchema.parse; what Paseo writes is that literal after the
+          # schema.
           node -e '
             const src = require("fs").readFileSync(process.argv[1], "utf8");
             const m = src.match(/DEFAULT_PERSISTED_CONFIG = PersistedConfigSchema\.parse\((\{[\s\S]*?\n\})\) as PersistedConfig;/);
@@ -3932,7 +3727,7 @@ in
 
           INNER=$(grep -oP '^readonly COMMAND=\K\S+' $buildState/bin/paseo-state) bash $homeTest
 
-          # No agent CLI on the default PATH: the consumer adds them
+          # The consumer adds the agent CLIs.
           path=$(awk '/^## / { on = $0 == "## PATH"; next } on' $doc)
           grep -qF 'coreutils' <<<"$path" || fail "the doc's PATH section: $path"
           ! grep -qiE 'claude-code|codex' <<<"$path" || fail "PATH holds an agent CLI: $path"

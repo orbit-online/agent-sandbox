@@ -1,13 +1,5 @@
-// The Paseo app root's index.js (nix/home/paseo) against a fake Electron, in node: node paseo-app-root.js DIR, DIR
-// holding index.js with its require of Paseo's main.js pointed at ./stub-main.js. Checks the ready line (once, only
-// for a window visible once loaded or when shown), that main.js can't set the desktop name, that a second
-// instance's command line reaches main.js without the app root, the rest kept, and new-agent links
-// (agent://new?q=PROMPT; paseo://new left alone): out of the command line main.js gets, the first instance's and a
-// second one's, asked only once a window is up, a Start button for each provider ready and enabled, the agent started with the one picked through a
-// fake of Paseo's CLI (the executable index.js runs it as) and opened through open-url, nothing on Cancel, an error for
-// an empty or too long prompt, no provider ready and a failing CLI (without Chromium's log lines), and a link after --
-// (the CLI's argument) or of another path left alone. Notices on the notify socket: each queued into its agent with
-// send, a malformed one dropped
+// node paseo-app-root.js DIR: runs DIR/index.js, the app root of Paseo with its main.js pointed at ./stub-main.js,
+// against a fake Electron.
 "use strict";
 const assert = require("node:assert/strict");
 const EventEmitter = require("node:events");
@@ -18,11 +10,9 @@ const dir = path.resolve(process.argv[2]);
 const fs = require("node:fs");
 const os = require("node:os");
 
-// Paseo's CLI as index.js runs it, process.argv[0]: logs its arguments, working directory and PASEO_DESKTOP_CLI, and
-// answers provider ls, run and daemon status as Paseo's does with --json, after main.js's log lines; run fails while the file fail exists, after
-// a log line of Chromium's, and provider ls lists no provider ready while the file none exists
+// A fake of the Paseo CLI, which index.js runs as process.argv[0].
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "paseo-app-root-"));
-// The home the CLI runs in: the build's, /homeless-shelter, doesn't exist
+// The HOME of the build, /homeless-shelter, doesn't exist.
 process.env.HOME = tmp;
 const cliLog = path.join(tmp, "cli.log");
 const cliFail = path.join(tmp, "fail");
@@ -35,7 +25,7 @@ const fs = require("node:fs");
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(cliLog)}, JSON.stringify({ args, cwd: process.cwd(), cli: process.env.PASEO_DESKTOP_CLI }) + "\\n");
 const rest = args.slice(2);
-// main.js's log lines ahead of the CLI's output, as Paseo 0.18.0 prints them
+// main.js logs ahead of the output of the CLI.
 console.log("15:44:55.667 \u203a [desktop] app startup { version: '0.18.0', platform: 'linux' }");
 console.log("15:44:55.669 \u203a [linux-sandbox] { enabled: false, reason: 'Chromium default' }");
 const providers = [
@@ -67,7 +57,6 @@ process.env.AGENT_SANDBOX_NOTIFY = notifySocket;
 app.setDesktopName = (name) => {
   app.desktopName = name;
 };
-// The dialogs asked, each answered by the next of answers (the index of a button)
 const asked = [];
 const answers = [];
 const dialog = {
@@ -137,8 +126,6 @@ app.emit("second-instance", {}, ["/x/Paseo", dir, "paseo://h/s/agent/a"], "/cwd"
 assert.deepEqual(global.secondArgv, ["/x/Paseo", "paseo://h/s/agent/a"]);
 
 
-// The first instance's link, asked once the window showed: a Start for each provider ready, Start with Codex runs the
-// CLI with it and opens the agent
 answers.push(1);
 await waitFor("the first link wasn't asked", () => asked.length >= 1);
 assert.equal(asked[0].type, "question");
@@ -159,7 +146,6 @@ assert.deepEqual(
 );
 assert.ok(cliCalls().every((c) => c.cwd === tmp && c.cli === "1"), "the CLI ran elsewhere or as the app");
 
-// A second instance's link: asked, main.js not told; Cancel starts nothing
 global.secondArgv = null;
 answers.push(2);
 app.emit("second-instance", {}, ["/x/Paseo", dir, "agent://new?q=second"], "/cwd");
@@ -170,14 +156,12 @@ assert.equal(global.secondArgv, null, "main.js got a second instance with a link
 assert.deepEqual(cliCalls().slice(3).map((c) => c.args[2]), ["provider"], "Cancel ran the CLI");
 assert.equal(opened.length, 1);
 
-// An empty or too long prompt: an error, never asked
 app.emit("second-instance", {}, ["/x/Paseo", "agent://new?q=%20"], "/cwd");
 app.emit("second-instance", {}, ["/x/Paseo", "agent://new?q=" + "x".repeat(4001)], "/cwd");
 await waitFor("no errors for bad prompts", () => asked.length === 4);
 assert.deepEqual(asked.slice(2).map((a) => a.type), ["error", "error"]);
 assert.equal(cliCalls().length, 4);
 
-// No provider ready and enabled: an error, never asked
 fs.writeFileSync(cliNone, "");
 app.emit("second-instance", {}, ["/x/Paseo", "agent://new?q=none"], "/cwd");
 await waitFor("no error without a provider", () => asked.length === 5);
@@ -186,7 +170,6 @@ assert.match(asked[4].message, /no provider ready/);
 assert.equal(cliCalls().length, 5, "ran more than provider ls");
 fs.rmSync(cliNone);
 
-// The CLI failing: its error shown, nothing opened
 fs.writeFileSync(cliFail, "");
 answers.push(0);
 app.emit("second-instance", {}, ["/x/Paseo", "agent://new?q=third"], "/cwd");
@@ -196,7 +179,6 @@ assert.equal(asked[6].type, "error");
 assert.equal(asked[6].detail, "paseo run failed: daemon not running");
 assert.equal(opened.length, 1);
 
-// A link as the CLI's argument, after --, and one of another path: main.js's as they are
 app.emit("second-instance", {}, ["/x/Paseo", dir, "run", "--", "agent://new?q=x"], "/cwd");
 assert.deepEqual(global.secondArgv, ["/x/Paseo", "run", "--", "agent://new?q=x"]);
 app.emit("second-instance", {}, ["/x/Paseo", "agent://new/other?q=x"], "/cwd");
@@ -206,8 +188,6 @@ assert.deepEqual(global.secondArgv, ["/x/Paseo", "paseo://new?q=x"]);
 await settle();
 assert.equal(asked.length, 7, "asked for a link that isn't one");
 
-// Notices: two on one connection queued into their agents in order, each wrapped; a malformed one (markup in the
-// content, a session that isn't an agent ID, not JSON) never reaches the CLI
 const agent = (n) => `${n}0000000-0000-4000-8000-000000000000`;
 const before = cliCalls().length;
 await new Promise((resolve, reject) => {

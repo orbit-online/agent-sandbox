@@ -1,6 +1,3 @@
-# The default launcher: its launch, D-Bus, links planted in its state, subordinate ids, the scratchpad, store GC, the
-# theme, re-entries and --shell, the network on its netkit pair, /etc and the store, netns-netkit's refusals; a launcher
-# without a network
 {
   pkgs,
   gdbus,
@@ -15,7 +12,7 @@
   ...
 }:
 ''
-  # The host's loopback is the route_localnet case below: from the sandbox, 127.0.0.1 is its own lo
+  # No 127.0.0.1: in the sandbox it is its own lo. The route_localnet case below covers the loopback of the host.
   host_only = ["${workstationIP}:80", "10.99.0.1:80"]
   with subtest("host-only targets answer on the host"):
       workstation.succeed("ip link add dummy0 type dummy && ip addr add 10.99.0.1/24 dev dummy0 && ip link set dummy0 up")
@@ -26,18 +23,16 @@
   with subtest("setcap wrapper"):
       workstation.succeed(f"getcap {netkit} | grep -q cap_net_admin,cap_bpf=ep")
       assert workstation.succeed(f"stat -c '%A %U %G' {netkit}").strip() == "-r-x--s--x root sandbox-uplink"
-      # System users can't run it, only group users
       status, out = as_user("nobody", f"{netkit} up --name=claude-desktop 1")
       assert status != 0 and "Only members of group users may run netns-netkit" in out, f"nobody ran the wrapper: {status} {out}"
 
-  # alice's own files, which links the sandbox planted in its state point at
-  # c parses as a keyfile, so gsettings would carry its group into the sandbox's
+  # c parses as a keyfile, so gsettings would carry its group into the keyfile of the sandbox.
   victims = {"a": "secret-a", "b": "secret-b", "c": "[secret-c]", "json": '{"secret": 1}'}
   planted = {
       "${sandboxHome}/.config/user-dirs.dirs": "a",
       "${sandboxHome}/.config/resolv.conf": "new",
       "${sandboxHome}/.config/glib-2.0/settings/keyfile": "c",
-      # The default launcher binds ~/.config/Claude from the host
+      # The default launcher binds ~/.config/Claude from the host.
       "/home/alice/.config/Claude/claude_desktop_config.json": "json",
       "/home/alice/.config/Claude/claude_desktop_config.json.tmp": "b",
   }
@@ -50,8 +45,6 @@
       assert workstation.succeed("ls -A /home/alice/victim-store") == "", "the store sync wrote to the host"
 
   with subtest("the launcher doesn't follow links the sandbox planted in its state"):
-      # As the sandbox could leave them between launches. Its store dir as a link would have nixpak bind what it
-      # points to on the host
       for name, content in victims.items():
           as_alice(f"/run/current-system/sw/bin/sh -c {shlex.quote(f'echo {shlex.quote(content)} >/home/alice/victim-{name}')}")
       as_alice("/run/current-system/sw/bin/mkdir -p /home/alice/victim-store ${stateDir}/nix ${sandboxHome}/.config/glib-2.0/settings /home/alice/.config/Claude")
@@ -68,8 +61,6 @@
 
   with subtest("launch"):
       start_portal()
-      # A bind that isn't optional, with its source missing, refused before the app's unit starts, so the caller
-      # sees it. The launch syncs the store first. RuntimeMaxSec: a launcher hanging there
       status, out = workstation.execute(
           "systemd-run --user -M alice@ --wait --pipe --quiet -p RuntimeMaxSec=600"
           " -- /etc/profiles/per-user/alice/bin/claude-desktop 2>&1"
@@ -79,9 +70,7 @@
       app_pid, app_netns, app_mntns, app_pidns, app_caps, app_bus = launch()
       workstation.succeed("test -L /home/alice/.local/share/claude-desktop/nix/var/nix/gcroots/claude-desktop")
       workstation.succeed("test -d /home/alice/.claude")
-      # The proxy let it own the tray item's name with its pid in it, which app-pid.sh set
       assert app_bus == "1", f"the app (pid {app_pid}) didn't get StatusNotifierItem-{app_pid}-1: {app_bus}"
-      # app-pid.sh dropped the FHS env's CAP_CHECKPOINT_RESTORE
       assert app_caps == "0000000000000000", f"the app has capabilities {app_caps}"
       assert app_netns != as_alice("/run/current-system/sw/bin/readlink /proc/self/ns/net").strip(), "the app runs in the host's netns"
 
@@ -92,8 +81,6 @@
               f"{gdbus} call --session --dest {dest} --object-path {path} --method {method} {q}"
           ) + " 2>&1")
 
-      # Notifications go through the portal (libnotify with NOTIFY_FORCE_PORTAL, as the app's Electron), never to
-      # the notification server, where the sandbox could replace or close the permissions broker's
       in_sandbox("notify-send hello-portal")
       workstation.wait_until_succeeds("grep -q hello-portal /run/user/1000/fake-portal-notifications", timeout=30)
       status, out = bus_call("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
@@ -104,7 +91,6 @@
                        " --method org.freedesktop.DBus.GetNameOwner org.freedesktop.Notifications").split("'")[1]
       status, out = bus_call("org.kde.klipper", "/klipper", "org.kde.klipper.klipper.getClipboardContents")
       assert status != 0 and "secret" not in out, f"the clipboard by its name: {status} {out}"
-      # The notification server's own connection, by its unique name: the rules of the names it holds apply
       status, out = bus_call(shell, "/klipper", "org.kde.klipper.klipper.getClipboardContents")
       assert status != 0 and "secret" not in out, f"the clipboard through {shell}: {status} {out}"
       status, out = bus_call("org.freedesktop.Notifications", "/klipper", "org.kde.klipper.klipper.getClipboardContents")
@@ -123,27 +109,25 @@
       assert f"StatusNotifierItem-{app_pid}-1" in items, items
       status, out = bus_call("org.kde.StatusNotifierWatcher", "/kded", "org.kde.kded6.unloadModule", "x")
       assert status != 0 and "true" not in out, f"kded's other object: {status} {out}"
-      # Links go to the host's browser through the portal's OpenURI, which names the app by the caller's process: the
-      # proxy's, in nixpak's wrapper with the app's /.flatpak-info
+      # The portal names the app by the process that calls it: the proxy, which runs in the nixpak wrapper with the
+      # /.flatpak-info of the app.
       in_sandbox("xdg-open https://example.test/from-the-sandbox")
       workstation.wait_until_succeeds("grep -q from-the-sandbox /run/user/1000/fake-portal-uris", timeout=30)
       opened = json.loads(workstation.succeed("grep from-the-sandbox /run/user/1000/fake-portal-uris"))
       assert opened["app"] == "com.anthropic.Claude", f"the portal saw the caller as {opened}"
-      # Also by name without PATH, from the FHS env's /usr/bin, where a launch with the default path finds it
+      # A launch with the default path finds xdg-open in /usr/bin of the FHS env.
       in_sandbox("env -u PATH xdg-open https://example.test/no-path")
       workstation.wait_until_succeeds("grep -q no-path /run/user/1000/fake-portal-uris", timeout=30)
-      # A method of an allowed name that no rule lists
+      # No rule lists SchemeSupported.
       status, out = bus_call("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
                              "org.freedesktop.portal.OpenURI.SchemeSupported", "https", "@a{sv} {}")
       assert status != 0 and "AccessDenied" in out, f"OpenURI.SchemeSupported: {status} {out}"
       workstation.fail("grep -q scheme /run/user/1000/fake-portal-uris")
-      # A name without rules is hidden: no owner, not listed
       status, out = bus_call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.GetNameOwner",
                              "org.kde.klipper")
       assert status != 0 and "NameHasNoOwner" in out, f"GetNameOwner org.kde.klipper: {status} {out}"
       status, out = bus_call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames")
       assert status == 0 and "org.freedesktop.portal.Desktop" in out and "org.kde.klipper" not in out, f"ListNames: {out}"
-      # The proxy nixpak started is ours: its wrapper runs bin/xdg-dbus-proxy, which execs dbus-proxy through systemd-cat
       proxies = workstation.succeed("pgrep -u alice -x dbus-proxy").split()
       assert len(proxies) == 1, f"proxies: {proxies}"
       exe = workstation.succeed(f"readlink /proc/{proxies[0]}/exe").strip()
@@ -152,17 +136,13 @@
   with subtest("the launcher's journal namespaces: the host side's by name and priority, which the sandbox reads but can't write to, and the sandbox's"):
       def host_journal(ns, args):
           return workstation.succeed(f"journalctl --namespace={ns} --no-pager -o cat {args}")
-      # The refusals above, as warnings, on the host side
       workstation.wait_until_succeeds(
           "journalctl --namespace=claude-desktop --no-pager -o cat -t dbus-proxy -p warning | grep -q member=getClipboardContents",
           timeout=30)
       assert "time=" not in host_journal("claude-desktop", "-t dbus-proxy -p warning"), "slog's time in the journal"
-      # What supervise pumps (nixpak, bwrap, the app, its ready line among it), in the sandbox's; supervise's
-      # own messages, under the same name, on the host side
+      # supervise logs under the same name as what it pumps from the app, so only the namespace tells them apart.
       assert "agent-sandbox: ready" in host_journal("claude-desktop_sandbox", "-t claude-desktop")
       assert "agent-sandbox: ready" not in host_journal("claude-desktop", "")
-      # The start's steps, which the splash follows: bwrap's helper's and the proxy's, on the host side, and supervise's
-      # durations to each, which the next start estimates from. Steps in the durations came through supervise's follow
       launcher = host_journal("claude-desktop", "-t claude-desktop")
       timeline = host_journal("claude-desktop", "-o short-precise -t claude-desktop -t dbus-proxy -g 'Step|Started|Listening'")
       for step in ["sandbox", "network"]:
@@ -175,14 +155,12 @@
       in_sandbox("logger -t probe-in hello-from-inside")
       in_sandbox("systemd-cat -t probe-cat echo hello-from-cat")
       workstation.wait_until_succeeds(sandbox_cmd("journalctl --no-pager -o cat -t probe-in -t probe-cat") + " | grep -c hello-from | grep -qx 2", timeout=30)
-      # Nothing of the sandbox's reaches the host side's namespace
       status, out = workstation.execute(sandbox_cmd("systemd-cat --namespace=claude-desktop echo forged") + " 2>&1")
       assert status != 0, out
       assert "forged" not in host_journal("claude-desktop", "")
       assert not host_journal("claude-desktop", "-t probe-in").strip()
-      # The proxy's refusals, from inside: the host side's namespace, read through the user's journal file's ACL
+      # The sandbox reads the namespace of the host side through the ACL of the user journal file.
       assert "member=getClipboardContents" in in_sandbox("journalctl --namespace=claude-desktop --no-pager -o cat -t dbus-proxy -p warning")
-      # Only the launcher's namespaces: the main journal's files aren't there
       out = sorted(in_sandbox("ls /var/log/journal").split())
       assert len(out) == 2 and out[1] == out[0] + ".claude-desktop", out
       cgroup = workstation.succeed(
@@ -199,8 +177,8 @@
       theme = workstation.succeed("cat ${sandboxHome}/.config/glib-2.0/settings/keyfile")
       assert "secret" not in theme and "gtk-theme" in theme, theme
       workstation.succeed("grep -qx 'XDG_DOWNLOAD_DIR=\"$HOME/Downloads\"' ${sandboxHome}/.config/user-dirs.dirs")
-      # The sandbox can't rename its store dir, where host-side processes that join its mount namespace run
-      # binaries from: it's a mount of its own
+      # Host-side processes that join the mount namespace run binaries from /nix/store. A mount of its own makes a
+      # rename fail with EBUSY.
       status, out = workstation.execute(sandbox_cmd("mv /nix/store /nix/store.moved") + " 2>&1")
       assert status != 0 and "busy" in out, f"{status} {out}"
 
@@ -211,40 +189,36 @@
 
   with subtest("subordinate ids"):
       info = bwrap_info()
-      # alice's auto range (65536 ids), her uid and gid (1000, 100) as themselves
+      # The auto range of alice, 65536 ids, with her own uid and gid mapped to themselves.
       for kind, own in [("uid", 1000), ("gid", 100)]:
           start = int(workstation.succeed(f"grep ^alice: /etc/sub{kind}").split(":")[1])
           got = workstation.succeed(f"grep . /proc/{info['child-pid']}/{kind}_map").split()
           want = [str(n) for n in [0, start, own, own, own, 1, own + 1, start + own + 1, 65535 - own]]
           assert got == want, f"{kind}_map {got}, want {want}"
-      # The FHS env's userns: all of the outer one's ids as themselves
       got = in_sandbox("grep . /proc/self/uid_map").split()
       assert got == ["0", "0", "1000", "1000", "1000", "1", "1001", "1001", "64535"], got
       assert in_sandbox("id -u").strip() == "1000"
       got = in_sandbox("cat /etc/subuid /etc/subgid")
       assert got == "alice:0:1000\nalice:1001:64535\nalice:0:100\nalice:101:65435\n", repr(got)
-      # Through the shims and the broker: from /etc/subuid, and as podman maps a container's root to the user
+      # The second maps as podman does for the root of a container.
       got = in_sandbox("unshare --user --map-auto grep . /proc/self/uid_map").split()
       assert got == ["0", "0", "1000"], got
       out = in_sandbox("unshare --user --map-root-user --map-users=1:1001:10 grep . /proc/self/uid_map")
       assert out.split() == ["0", "1000", "1", "1", "1001", "10"], out
-      # Tools that run shadow's by path get the shims too
+      # Tools that run newuidmap by path get the shim too.
       shim = in_sandbox("readlink -f /usr/bin/newuidmap").strip()
       assert shim.endswith("/bin/subid-broker"), shim
       in_sandbox("touch /tmp/claude-1000/owner")
       assert workstation.succeed(f"stat -c %U:%G {scratchpad}/owner").strip() == "alice:users"
-      # The app shares the netns's userns but has no capabilities in it
       status, out = workstation.execute(sandbox_cmd("ip link add probe0 type dummy") + " 2>&1")
       assert status != 0 and "Operation not permitted" in out, f"{status} {out}"
-      # The broker only serves clients in a sandbox
       sock = workstation.succeed("ls /run/user/1000/agent-sandbox/subid-broker-*.sock").strip()
-      # The sleep's output elsewhere and killed after: execute waits for whatever holds the pipe
+      # execute waits for whatever holds its pipe, so the sleep writes elsewhere and gets killed.
       status, out = as_user("alice", "sh -c " + shlex.quote(
           f"unshare --user sleep 30 >/dev/null 2>&1 & sleep 1; SUBID_BROKER_SOCKET={sock}"
           f" {shim.removesuffix('subid-broker')}newuidmap $! 0 1000 1; s=$?; kill $!; exit $s"
       ))
       assert status != 0 and "Client isn't in a sandbox" in out, f"{status} {out}"
-      # A unit of its own in the launcher's slice, bound to the app's
       broker = workstation.succeed("pgrep -u alice subid-broker").split()[0]
       assert workstation.succeed(f"cat /proc/{broker}/cgroup").strip().endswith(
           "/claude\\x2ddesktop.slice/claude-desktop-subid.service"), broker
@@ -265,15 +239,14 @@
   gc_dir = "${stateDir}/nix/var/claude-desktop"
   with subtest("the sandbox's systemd --user: beside the app, its timers, and the store GC its path unit starts"):
       assert in_sandbox("systemctl --user is-system-running").strip() == "running"
-      # In user/, not the app's cgroup, and the app kept its pid
       assert in_sandbox("cat /sys/fs/cgroup/user/init.scope/cgroup.procs").strip()
       assert "100" in in_sandbox("cat /sys/fs/cgroup/app/cgroup.procs").split()
       timers = in_sandbox("systemctl --user list-timers --all --no-legend")
       assert "claude-desktop-store-gc.timer" in timers and "claude-desktop-scratchpad-prune.timer" in timers, timers
-      # The launch moved the GC root; the path unit collects at once and the run removes the marker
+      # The launch moved the GC root, so the path unit collects at once.
       workstation.wait_until_succeeds(f"test ! -e {gc_dir}/gc-pending", timeout=120)
       assert "nix-store --gc" in in_sandbox("journalctl --no-pager -o cat -t claude-desktop-store-gc")
-      # On the host it would collect the host's store
+      # On the host it would collect the store of the host.
       gc = in_sandbox("readlink -f /run/current-system/sw/bin/claude-desktop-store-gc").strip()
       status, out = as_user("alice", gc)
       assert status != 0 and "Only runs inside the claude-desktop sandbox" in out, f"{status} {out}"
@@ -281,7 +254,7 @@
   keyfile = "${sandboxHome}/.config/glib-2.0/settings/keyfile"
   with subtest("GTK theme follows the portal's color scheme"):
       workstation.succeed(f"grep -qx \"gtk-theme='Adwaita-dark'\" {keyfile}")
-      # The watcher writes while the sandbox runs, which swaps the keyfile for a link to one of alice's files
+      # The watcher writes while the sandbox runs, so the sandbox can plant a link in between.
       in_sandbox("ln -sfn /home/alice/victim-c /home/alice/.config/glib-2.0/settings/keyfile")
       as_alice(
           "${gdbus} call --session --dest org.freedesktop.portal.Desktop"
@@ -313,7 +286,6 @@
   with subtest("--shell joins the app's namespaces"):
       out = sandbox_shell("readlink /proc/self/ns/net /proc/self/ns/mnt")
       assert out.split() == [app_netns, app_mntns], f"shell in {out.split()}, app in {[app_netns, app_mntns]}"
-      # no_new_privs, as everything bwrap starts: file capabilities on what it execs count for nothing
       out = sandbox_shell("grep NoNewPrivs /proc/self/status")
       assert out.split() == ["NoNewPrivs:", "1"], out
       assert in_sandbox("grep NoNewPrivs /proc/self/status").split() == ["NoNewPrivs:", "1"]
@@ -324,20 +296,17 @@
           ("TERM=xterm-ghostty TERMINFO=/etc", "xterm-ghostty /etc"),
           ("TERM=konsole-256color", "konsole-256color -"),
       ]:
-          # No ''${...}: systemd-run would expand it
+          # No ''${...}: systemd-run would expand it.
           out = sandbox_shell('[ -v TERMINFO ] && t=$TERMINFO || t=-; echo "$TERM $t $COLORTERM"', env).strip()
           assert out == want, f"{env}: {out!r}, want {want!r}"
 
   with subtest("--shell on a terminal: the shell can't type into it for whoever reads it next (TIOCSTI)"):
-      # --shell stays in the caller's session, on its terminal, where bwrap gives the app a session of its own: the
-      # shell could push input into the terminal's queue, which the caller's shell reads once this one ends
-      # (CVE-2017-5226 in bwrap). The launcher doesn't stop that, the kernel does: without CAP_SYS_ADMIN, TIOCSTI
-      # fails unless dev.tty.legacy_tiocsti is on, and NixOS builds its kernels with it off. The control: with it on,
-      # the same call succeeds, so the terminal is the shell's own and nothing else stands in the way
+      # The kernel refuses TIOCSTI without CAP_SYS_ADMIN unless dev.tty.legacy_tiocsti is on (CVE-2017-5226 in bwrap).
+      # The control: with it on, the same call succeeds, so nothing else stands in the way.
       def tiocsti():
           push = "import fcntl, termios; fcntl.ioctl(0, termios.TIOCSTI, b'x')"
           out = as_alice("/run/current-system/sw/bin/sh -c " + shlex.quote(
-              # exit: the end of script's input doesn't reach a shell that reads its terminal raw
+              # exit: a shell that reads its terminal raw never sees the end of the input of script.
               f"echo {shlex.quote(f'python3 -c {shlex.quote(push)} 2>/dev/null; echo pushed=$?; exit')}"
               " | timeout 60 /run/current-system/sw/bin/script -qec"
               " '/etc/profiles/per-user/alice/bin/claude-desktop --shell' /dev/null"
@@ -351,20 +320,18 @@
       workstation.succeed("sysctl -q -w dev.tty.legacy_tiocsti=0")
 
   with subtest("the host's runtime dir stays out of the sandbox: the launcher's files, the broker's sockets, nixpak's instance info"):
-      # What the launcher hands itself there (the unit's environment, why it didn't start, the activation token, the
-      # warnings' socket) and what the launcher and the broker take as the sandbox's identity (S14) are the host's
+      # The launcher hands itself files there, and the launcher and the broker take the identity of the sandbox from
+      # there (S14).
       workstation.succeed("test -d /run/user/1000/agent-sandbox -a -d /run/user/1000/.flatpak -a -S /run/user/1000/bus")
       inside = in_sandbox("ls -A /run/user/1000").split()
       assert "nixpak-bus" in inside and not {"agent-sandbox", ".flatpak", "bus"} & set(inside), inside
       owner = workstation.succeed("stat -c '%a %U' /run/user/1000/agent-sandbox").strip()
       assert owner == "700 alice", owner
-      # The unit's environment is gone once supervise read it, and a start that worked leaves no result
       left = workstation.succeed("ls /run/user/1000/agent-sandbox").split()
       assert not [f for f in left if f.endswith((".vars", ".error", ".activate"))], left
 
   with subtest("nothing in the sandbox holds a capability once the app runs: not the script that set its pid either"):
-      # app-pid.sh set the app's pid with the FHS env's CAP_CHECKPOINT_RESTORE and is gone: app-run.sh, which it
-      # became without the capability, waits for the app, and the systemd --user it started holds none (L4)
+      # app-pid.sh execs into app-run.sh without CAP_CHECKPOINT_RESTORE (L4).
       held = in_sandbox("sh -c " + shlex.quote(
           "grep -HE '^Cap(Inh|Prm|Eff|Amb):' /proc/[0-9]*/status | grep -v ':[[:space:]]*0*$' || true"
       ))
@@ -374,12 +341,12 @@
       assert "systemd --user" in scripts, scripts
 
   with subtest("re-entries find the app past a process at its pid in a pid ns of the sandbox's own"):
-      # As anything in the sandbox can: a user and pid ns of its own, a process at the app's pid there, the
-      # unshare gone, so it hangs off the FHS env's init, nearer to the sandbox's pid 1 than the app. The
-      # pid is set from inside that ns, by a child: the unshare's own shell is still in the FHS env's
+      # A process at the pid of the app in a nested pid ns. With the unshare gone, it hangs off the init of the FHS
+      # env, nearer to pid 1 than the app. A child sets ns_last_pid: the shell of unshare is still in the pid ns of the
+      # FHS env.
       nest = ("unshare -Urpm sh -c 'sleep infinity & mount -t proc proc /proc;"
               " sh -c \"echo 99 >/proc/sys/kernel/ns_last_pid\"; sleep infinity &'; exec sleep infinity")
-      # SIGKILL: the nested pid ns's init, a sleep, ignores SIGTERM, which would hold the stop for its 90 s timeout
+      # The init of the nested pid ns, a sleep, ignores SIGTERM, which would hold the stop for its 90 s timeout.
       workstation.succeed(
           "systemd-run --user -M alice@ --unit nest -p KillSignal=SIGKILL"
           " -- /etc/profiles/per-user/alice/bin/claude-desktop --exec sh -c "
@@ -396,11 +363,10 @@
   import ipaddress, struct, time
   sandbox_pid = bwrap_info()["child-pid"]
   ns = f"nsenter -t {sandbox_pid} -n"
-  # sbx-, alice's uid in base 36, and a hash of the sandbox's name, claude-desktop
+  # sbx-, uid 1000 in base 36, and a hash of the name claude-desktop.
   primary = "sbx-rs-0470e756"
   pins = "/run/sandbox-uplink/1000-claude-desktop"
 
-  # An address as the registration map keys it, for bpftool
   def key(a):
       b = ipaddress.ip_address(a)
       b = ipaddress.IPv6Address(f"::ffff:{a}") if b.version == 4 else b
@@ -409,9 +375,7 @@
   def reaches(host, port, run=sandbox_cmd):
       return workstation.execute(run(tcp_connect(host, port)))[0] == 0
 
-  # Captures on dev (in the netns netns enters) what filt matches, from when tcpdump has its filter attached. count()
-  # returns how many packets it got so far, of those what read matches; calling it stops the capture first. Both wait a
-  # second for what is still on its way
+  # count() reads the capture so far, and a call stops it first.
   class capture:
       def __init__(self, dev, filt, netns=""):
           self.unit = f"cap-{dev}"
@@ -437,7 +401,7 @@
   with subtest("the netkit pair: eth0 with the sandbox's addresses and routes, its programs and maps pinned, registered"):
       workstation.succeed(sandbox_cmd("grep -qx 'nameserver ${routerIP}' /etc/resolv.conf"))
       links = in_sandbox("ip -o link show")
-      # mesh-1000: the hooks', below
+      # mesh-1000 comes from the start hooks.
       assert [l.split(":")[1].strip().split("@")[0] for l in links.splitlines()] == ["lo", "eth0", "mesh-1000"], links
       assert "netkit" in in_sandbox("ip -d link show eth0")
       sb4 = in_sandbox("ip -4 -o addr show dev eth0").split()[3]
@@ -446,7 +410,6 @@
       assert sb6.startswith("fd") and sb6.endswith("/128"), sb6
       sb4, sb6 = sb4.split("/")[0], sb6.split("/")[0]
       assert "default dev eth0" in in_sandbox("ip -4 route") and "default dev eth0" in in_sandbox("ip -6 route")
-      # The primary in the host, routed to, forwarding on, its programs from the pins
       assert "netkit" in workstation.succeed(f"ip -d link show {primary}")
       for a in [sb4, sb6]:
           assert f"dev {primary}" in workstation.succeed(f"ip route get {a}")
@@ -457,7 +420,6 @@
       assert workstation.succeed("stat -c '%a %U %G' /run/sandbox-uplink").strip() == "1770 sandbox-uplink sandbox-uplink"
       for a in [sb4, sb6]:
           workstation.succeed(f"bpftool map lookup pinned /run/sandbox-uplink/sandboxes key {key(a)}")
-      # alice can't reach the pins herself, only through the wrapper
       assert as_user("alice", f"ls {pins}")[0] != 0
 
   hooks = "/run/wrappers/bin/sandbox-hooks"
@@ -481,10 +443,9 @@
           got, fields = hook_status(path)
           for cap in ["CapInh", "CapPrm", "CapEff", "CapAmb"]:
               assert fields[cap] == [caps], f"{path} {cap}: {got}"
-          # sandbox-hooks as its real gid too, which bash keeps (it drops an effective gid other than the real one)
+          # The real gid too: bash drops an effective gid that differs from the real one.
           assert fields["Gid"] == [hook_gid] * 4, got
           assert "args=start 1000 claude-desktop" in got and "pwd=/" in got and not [l for l in got if l.startswith("env=")], got
-      # The sandbox holds nothing over it
       status, out = workstation.execute(sandbox_cmd("ip link set mesh-1000 down") + " 2>&1")
       assert status != 0 and "Operation not permitted" in out, out
 
@@ -514,7 +475,6 @@
           assert status == 1 and error in out, f"{args}: {status} {out}"
       status, out = as_user("nobody", f"{hooks} stop --name=claude-desktop")
       assert status == 1 and "Only members of group users may run sandbox-hooks" in out, out
-      # A config or hook that isn't root's
       cfg = "/etc/agent-sandbox/hooks.json"
       orig = workstation.succeed(f"readlink {cfg}").strip()
       hook = workstation.succeed(f"${pkgs.jq}/bin/jq -r '.start[0].path' {cfg}").strip()
@@ -545,8 +505,8 @@
       assert workstation.succeed(f"cat {conf}") == want
 
   with subtest("split DNS stays out: the uplink no default route of resolved leaves no server"):
-      # DefaultRoute of a link emits no PropertiesChanged (it is EmitsChangedSignal("false"), as Manager.Domains is),
-      # so the DNS of the link changes alongside it to have the launcher read again
+      # DefaultRoute emits no PropertiesChanged (EmitsChangedSignal("false"), as Manager.Domains does), so the DNS
+      # of the link changes with it to make the launcher read again.
       workstation.succeed("resolvectl default-route eth1 no")
       workstation.succeed("resolvectl dns eth1 ${routerIP6}")
       workstation.wait_until_succeeds(f"test ! -s {conf}", timeout=10)
@@ -559,7 +519,6 @@
   with subtest("the sandbox reaches the LAN and the internet stand-in, IPv4 and IPv6, and nothing of the host's"):
       for host in ["${routerIP}", "${routerIP6}", "${internet4}", "${internet6}"]:
           assert reaches(host, 443), host
-      # A container behind a bridge of the host's: its listener answers the host
       workstation.succeed(
           "ip link add br0 type bridge && ip addr add 10.98.0.1/24 dev br0 && ip link set br0 up",
           "ip netns add ctr && ip link add vb0 type veth peer vb1 && ip link set vb0 master br0 && ip link set vb0 up",
@@ -570,13 +529,12 @@
       )
       workstation.wait_until_succeeds("curl -sf -m3 http://10.98.0.2/", timeout=30)
       stop = capture("br0", f"host {sb4}")
-      # What peer passes into the host stack arrives on the primary
+      # What the peer program passes into the host stack shows on the primary.
       stop_local = capture(primary, f"src host {sb4} or src host {sb6}")
       for host, port in [("${workstationIP}", 80), ("10.99.0.1", 80), ("10.98.0.2", 80), ("10.98.0.1", 80)]:
           assert not reaches(host, port), f"{host}:{port}"
       assert stop() == 0, "the sandbox reached the bridge"
-      # 127.0.0.1 routed out of the sandbox, route_localnet on both sides (as kube-proxy sets it): the host's
-      # loopback service still out of reach
+      # kube-proxy turns route_localnet on.
       workstation.succeed(
           f"sysctl -w net.ipv4.conf.all.route_localnet=1 net.ipv4.conf.{primary}.route_localnet=1",
           f"{ns} ip route del table local local 127.0.0.1 dev lo",
@@ -585,7 +543,8 @@
           f"{ns} ip route add 127.0.0.1/32 dev eth0 src {sb4}",
       )
       workstation.fail(f"{ns} curl -sf -m3 http://127.0.0.1:80/")
-      # The positive control: a reply on a flow of a granted port, the one thing peer passes into the host stack
+      # The positive control: a reply on a flow of a granted port, the one thing the peer program passes into the host
+      # stack.
       srv = ("import socket; s = socket.create_server(('::', 8090), family=socket.AF_INET6, dualstack_ipv6=True);"
              " c = s.accept()[0]; c.recv(1024); c.sendall(b'HTTP/1.0 200 OK\\r\\n\\r\\n'); c.close()")
       in_sandbox(f"sh -c {shlex.quote(f'setsid python3 -c {shlex.quote(srv)} >/dev/null 2>&1 </dev/null &')}")
@@ -600,7 +559,7 @@
       assert stop_local("not src port 8090") == 0, "the sandbox reached the host stack"
       workstation.succeed(
           f"{ns} ip route del 127.0.0.1/32 dev eth0",
-          # lo coming up puts its local routes back
+          # lo coming up puts its local routes back.
           f"{ns} ip link set lo down",
           f"{ns} ip link set lo up",
           f"{ns} sysctl -w net.ipv4.conf.all.route_localnet=0 net.ipv4.conf.eth0.route_localnet=0",
@@ -609,8 +568,8 @@
 
   with subtest("a source other than the sandbox's own goes nowhere"):
       workstation.succeed(f"{ns} ip addr add 169.254.103.250/32 dev eth0", f"{ns} ip addr add fd00::bad/128 dev eth0 nodad")
-      # Echo requests: einat maps a leaked spoofed source to the address of the host like a legitimate one, so only the
-      # count tells them apart
+      # einat maps a leaked spoofed source to the address of the host like a legitimate one, so only the count tells
+      # them apart.
       stop = capture("eth1", "icmp[icmptype] == icmp-echo or (icmp6 and ip6[40] == 128)")
       workstation.succeed(f"{ns} ping -c1 -W2 -I {sb4} ${internet4}", f"{ns} ping -c1 -W2 -I {sb6} ${internet6}")
       legit = stop.count()
@@ -623,11 +582,8 @@
       workstation.succeed(f"{ns} ip addr del 169.254.103.250/32 dev eth0", f"{ns} ip addr del fd00::bad/128 dev eth0")
 
   with subtest("the sandbox holds no CAP_NET_RAW or CAP_NET_ADMIN over its netns: no AF_PACKET socket, eth0 left alone"):
-      # The assumption past the eBPF checks (models/README.md): a packet socket on eth0 could send what the programs
-      # parse differently from the host stack (PACKET_VNET_HDR checksum offsets). A nested user namespace has every
-      # capability, but over no netns of its own: eth0 is in the one of the sandbox
       packet = "python3 -c " + shlex.quote("import socket; s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW); s.bind(('eth0', 0)); print('bound')")
-      # The positive control: root of the host in the sandbox netns
+      # The positive control: root of the host in the sandbox netns.
       assert workstation.succeed(f"{ns} ${pkgs.python3}/bin/{packet}").strip() == "bound"
       for cmd in [packet, f"unshare --user --map-root-user {packet}", f"unshare --user --map-auto --map-root-user {packet}",
                   "ip link set eth0 down", "unshare --user --map-root-user ip link set eth0 down"]:
@@ -636,12 +592,12 @@
       assert ",UP," in in_sandbox("ip -o link show eth0")
 
   with subtest("a VLAN device on eth0 gets nothing out"):
-      # As root in the sandbox netns, as the sandbox holds no CAP_NET_ADMIN over it. netkit offloads the tag to the skb.
-      # A MAC of its own (eth0 has none, which a VLAN device can't come up with) and no ARP, which peer drops
+      # As root: the sandbox holds no CAP_NET_ADMIN over its netns. netkit offloads the tag to the skb.
+      # eth0 has no MAC, and a VLAN device can't come up without one. ARP off, as the peer program drops it.
       workstation.succeed(f"{ns} ip link add link eth0 name eth0.5 address 02:00:00:00:00:05 type vlan id 5",
                           f"{ns} ip link set eth0.5 arp off up",
                           f"{ns} ip route add ${internet4}/32 dev eth0.5 src {sb4}")
-      # icmp first: vlan shifts the offsets of what follows it
+      # icmp first: vlan shifts the offsets of what follows it.
       stop = capture("eth1", "icmp or vlan")
       tagged = capture("eth0", "vlan", ns)
       workstation.fail(f"{ns} ping -c1 -W2 ${internet4}")
@@ -655,7 +611,7 @@
       routes = [f"{h}/32 via ${routerIP}" if "." in h else f"{h}/128 via ${routerIP6}" for h in metadata]
       workstation.succeed(*[f"ip route add {r}" for r in routes],
                           *[f"curl -sf -m3 -o /dev/null 'http://{h if ':' not in h else '[' + h + ']'}:443/'" for h in metadata])
-      # The internet stand-in in the same capture, the positive control
+      # The internet stand-in is the positive control.
       stop = capture("eth1", " or ".join(f"host {h}" for h in metadata + ["${internet4}", "${internet6}"]))
       for host in ["${internet4}", "${internet6}"]:
           assert reaches(host, 443), host
@@ -669,11 +625,11 @@
   with subtest("a full-tunnel VPN: the sandbox leaves through the uplink, nothing of it into the VPN's device"):
       workstation.succeed("ip link add vpn0 type dummy && ip link set vpn0 up")
       shapes = {
-          # wg-quick: a table of its own, main's default suppressed
+          # wg-quick: a table of its own, the default of main suppressed.
           "wg-quick": [f"ip {f} {c}" for f in ["-4", "-6"] for c in [
               "route add default dev vpn0 table 51820", "rule add not fwmark 51820 table 51820",
               "rule add table main suppress_prefixlength 0"]],
-          # NetworkManager, OpenVPN: two halves of the address space in main
+          # NetworkManager, OpenVPN: two halves of the address space in main.
           "split": ["ip route add 0.0.0.0/1 dev vpn0", "ip route add 128.0.0.0/1 dev vpn0",
                     "ip -6 route add ::/1 dev vpn0", "ip -6 route add 8000::/1 dev vpn0"],
       }
@@ -685,7 +641,6 @@
       }
       for shape, cmds in shapes.items():
           workstation.succeed(*cmds)
-          # The host's own traffic goes into the VPN
           for host in ["${internet4}", "${internet6}"]:
               assert "dev vpn0" in workstation.succeed(f"ip route get {host}"), f"{shape}: {host}"
           stop = capture("vpn0", f"host {sb4} or host {sb6}")
@@ -696,7 +651,7 @@
       workstation.succeed("ip link del vpn0")
 
   with subtest("another NIC, an einat uplink without the default route: its subnets out of reach, though the host reaches them"):
-      # eth0, QEMU's user network: 10.0.2.0/24 on-link, its router at 10.0.2.2 (no global IPv6 address there)
+      # eth0 is the QEMU user network, its router at 10.0.2.2, without a global IPv6 address.
       other = ["10.0.2.2"]
       for a in other:
           assert "dev eth0" in workstation.succeed(f"ip route get {a}"), a
@@ -705,7 +660,7 @@
       stop = capture("eth0", "tcp port 80")
       for a in other:
           assert not reaches(a, 80), a
-          # The positive control: a SYN of the host itself, from a port einat doesn't map to (61000-63999)
+          # The positive control: a SYN of the host itself, from a port einat doesn't map to (61000-63999).
           workstation.execute(f"curl -s -m3 --local-port 40080 -o /dev/null http://{a}:80/")
       assert stop("port 40080") > 0, "the SYN of the host didn't leave eth0"
       assert stop("not port 40080") == 0, "the sandbox reached the subnet of eth0"
@@ -720,13 +675,13 @@
       in_sandbox(f"python3 -c {shlex.quote(burst.format(net=net))}")
       after = neighbours()
       print(f"neighbours on eth1: {before}, after 1000 random addresses {after}")
-      # NEIGH_BURST (64) and NEIGH_RATE (16 a second) while it sends
+      # NEIGH_BURST (64) and NEIGH_RATE (16 a second) while it sends.
       assert before < after <= before + 100, (before, after)
       workstation.succeed("ping -c1 -W2 ${routerIP}", "ping -6 -c1 -W2 ${routerIP6}")
       assert reaches("${internet6}", 443) and reaches("${routerIP6}", 443)
 
   with subtest("IPv6 in the sandbox only while the host has an IPv6 default route: without, a dual-stack name over IPv4 at once"):
-      # Taking eth0 down drops the default route of its router advertisements, which dhcpcd would put back
+      # Taking eth0 down drops the default route of its router advertisements, which dhcpcd would put back.
       workstation.succeed("ip link set eth0 down", "ip -6 route del default via ${routerIP6} dev eth1")
       assert workstation.succeed("ip -6 route show default").strip() == ""
       workstation.wait_until_succeeds(f"out=$({sandbox_cmd('ip -6 route show default')}) && test -z \"$out\"", timeout=10)
@@ -736,7 +691,7 @@
                "except OSError as e: r = type(e).__name__\n"
                "print(r, time.monotonic() - t)")
       run = lambda host: in_sandbox(f"python3 -c {shlex.quote(timed)} {host}").split()
-      # IPv6 fails at once (no route), and dual.test (A and AAAA) connects over IPv4 without waiting for it
+      # dual.test has A and AAAA records.
       result, took = run("${internet6}")
       assert result != "connected" and float(took) < 2, (result, took)
       result, took = run("dual.test")
@@ -755,10 +710,9 @@
       assert curl("alice", sb4) and curl("alice", f"[{sb6}]")
       flows = lambda: json.loads(workstation.succeed(f"bpftool -j map dump pinned {pins}/flows"))
       assert flows(), "no flow recorded"
-      # Another user on the host, root too, doesn't reach it
       for user in ["bob", "root"]:
           assert not curl(user, sb4) and not curl(user, f"[{sb6}]"), user
-      # Forwarded by the host from a container: no socket on it, so the `primary` program drops it, granted port or not
+      # A packet the host forwards has no socket, so the primary program drops it, granted port or not.
       workstation.succeed("sysctl -w net.ipv4.conf.br0.forwarding=1")
       stop = capture("eth0", "host 10.98.0.2", ns)
       routed = capture(primary, "src host 10.98.0.2 and tcp[tcpflags] & tcp-syn != 0")
@@ -766,21 +720,20 @@
       assert routed() > 0, "the forwarded SYN didn't reach the primary"
       assert stop() == 0, "a forwarded packet reached the sandbox"
       workstation.succeed("sysctl -w net.ipv4.conf.br0.forwarding=0")
-      # Another user's grant reaches only their own sandbox, which bob has none of
+      # bob has no sandbox of that name.
       status, out = as_bob(f"{netkit} grant --name=claude-desktop tcp 8080")
       assert status != 0 and "does the sandbox run?" in out, out
 
   with subtest("port forwarding: a SYN of the sandbox on a flow gets nowhere with its TCP flags outside the linear part"):
-      # A connection of alice held open, so its flow stays
+      # Keeps the flow alive.
       hold = ("import socket, time; c = socket.create_connection(('{a}', 8080), 3); print(*c.getsockname(), flush=True);"
               " time.sleep(120)")
       workstation.succeed(f"systemd-run --unit=hold-8080 -p User=alice -p StandardOutput=file:/tmp/hold-8080 "
                           f"${pkgs.python3}/bin/python3 -c {shlex.quote(hold.format(a=sb4))}")
       workstation.wait_until_succeeds("test -s /tmp/hold-8080", timeout=10)
       host, host_port = workstation.succeed("cat /tmp/hold-8080").split()
-      # From the sandbox address and port 8080 to it, as root in the sandbox netns over AF_PACKET with a vnet header:
-      # a SYN past a page whose hdr_len puts the ports in the linear part and the flags not (af_packet.c packet_snd),
-      # then the positive control, a linear ACK
+      # A SYN past a page, whose hdr_len puts the ports in the linear part and the flags not (af_packet.c packet_snd),
+      # as root in the sandbox netns. Then the positive control, a linear ACK.
       frames = ("import socket, struct, sys\n"
                 "src, dst, sport, dport = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])\n"
                 "def frame(flags, payload, linear):\n"
@@ -821,14 +774,14 @@
       assert not curl("alice", sb4)
 
   with subtest("port forwarding: a UDP flow idle for 2 minutes carries no reply, only packets of the host renew it, and a port no longer granted none"):
-      # Replies at once, 4 and 12 seconds later
+      # Replies at once, 4 and 12 seconds later.
       echo = ("import socket, threading; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('0.0.0.0', 5300));"
               " [(s.sendto(b'now', a), threading.Timer(4, s.sendto, (b's1', a)).start(), threading.Timer(12, s.sendto, (b's2', a)).start())"
               " for d, a in iter(lambda: s.recvfrom(64), None)]")
       in_sandbox(f"sh -c {shlex.quote(f'setsid python3 -c {shlex.quote(echo)} >/dev/null 2>&1 </dev/null &')}")
       status, out = as_user("alice", f"{netkit} grant --name=claude-desktop udp 5300")
       assert status == 0, out
-      # A connected socket: only its datagrams start a flow
+      # Only the datagrams of a connected socket start a flow.
       ask = ("import socket; c = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); c.settimeout(15); c.bind(('0.0.0.0', {port}));"
              f" c.connect(('{sb4}', 5300)); c.send(b'x')\n"
              "while True:\n"
@@ -849,15 +802,14 @@
           workstation.succeed(f"bpftool map update pinned {pins}/flows key hex {' '.join(k[2:] for k in flow_key)} value hex {value}")
       ask_unit(40001)
       assert answers(40001) == ["now", "s1", "s2", "timeout"], answers(40001)
-      # Last seen 121 seconds ago (CLOCK_BOOTTIME, as bpf_ktime_get_boot_ns), once the first reply passed
+      # Last seen 121 seconds ago (CLOCK_BOOTTIME, as bpf_ktime_get_boot_ns), once the first reply passed.
       ask_unit(40002)
       last_seen(40002, 121)
       assert answers(40002) == ["now", "timeout"], answers(40002)
-      # 114 seconds ago: s1 passes at 118, and doesn't renew the flow, so s2 at 126 doesn't
+      # 114 seconds ago: s1 passes at 118 and doesn't renew the flow, so s2 at 126 doesn't pass.
       ask_unit(40003)
       last_seen(40003, 114)
       assert answers(40003) == ["now", "s1", "timeout"], answers(40003)
-      # The port gone from the ports map, the flow left: no reply
       ask_unit(40004)
       port_key = " ".join(f"{x:02x}" for x in struct.pack("=I", 17 << 16 | 5300))
       workstation.succeed(f"bpftool map delete pinned {pins}/ports key hex {port_key}")
@@ -868,10 +820,9 @@
   with subtest("port forwarding: a UDP flow outliving its socket: a socket of bob bound to its port after gets nothing"):
       status, out = as_user("alice", f"{netkit} grant --name=claude-desktop udp 5300")
       assert status == 0, out
-      # What the sandbox sends, and what of it reaches the host
       sent = capture("eth0", "udp src port 5300", ns)
       passed = capture(primary, "udp src port 5300")
-      # alice gets the first reply and closes; the sandbox sends again 4 and 12 seconds later
+      # alice gets the first reply and closes. The sandbox sends again 4 and 12 seconds later.
       once = ("import socket; c = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); c.settimeout(5); c.bind(('0.0.0.0', 40005));"
               f" c.connect(('{sb4}', 5300)); c.send(b'x'); print(c.recv(9).decode())")
       status, out = as_user("alice", f"{py} -c {shlex.quote(once)}")
@@ -889,7 +840,6 @@
       assert status == 0, out
 
   with subtest("port forwarding: a sandbox address spoofed from a bridge (rp_filter off) gets no answer of alice in"):
-      # A UDP listener and a TCP one of alice on the host, answering whoever sends
       listen = ("import socket, threading; u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.bind(('0.0.0.0', 5301));"
                 " t = socket.create_server(('0.0.0.0', 8081)); threading.Thread(target=lambda: [t.accept() for _ in iter(int, 1)], daemon=True).start();"
                 " [u.sendto(b'answer', a) for d, a in iter(lambda: u.recvfrom(64), None)]")
@@ -937,10 +887,10 @@
   with subtest("A host GC leaves the sandbox's store paths and /etc alone"):
       root = "/run/user/1000/agent-sandbox/claude-desktop-store-roots"
       workstation.succeed(f"nix-store -q --roots $(readlink -e {root}) | grep -q '^{root} '")
-      # hosts and resolv.conf are links in the FHS env's rootfs, so nixpak's binds of the host's go unused
+      # hosts and resolv.conf are links in the rootfs of the FHS env, so the nixpak binds of the host files go unused.
       for f in ["hosts", "resolv.conf"]:
           assert not in_sandbox(f"readlink -f /etc/{f}").startswith("/.host-etc/"), f
-      # The rest by the root of their mount: the host's own files only where activation writes them
+      # By the root of each mount: of the /etc of the host, only what activation writes.
       mounts = {f[4]: f[3] for f in map(str.split, in_sandbox("cat /proc/self/mountinfo").splitlines())}
       from_host = {
           m for m, r in mounts.items()
@@ -958,23 +908,22 @@
       bob_in_alice_ns = spawn("bob-in-alice-ns", "bob", netns_pid=sandbox_pid)
       for pid, error in [
           (sandbox_pid, "belongs to uid 1000, not 1001"),
-          # Only the process check stops these two: the netns is bob's
+          # Only the process check stops these two: the netns is bob's.
           (alice_in_bob_ns, "belongs to uid 1000, not 1001"),
-          # Only the owner check: the process is bob's
+          # Only the owner check: the process is bob's.
           (bob_in_alice_ns, "is owned by uid 1000, not 1001"),
           ("$$", "shares the caller's network namespace"),
       ]:
           status, out = as_bob(f"sh -c {shlex.quote(f'exec {netkit} up --name=claude-desktop {pid}')}")
           assert status != 0 and error in out, f"netns-netkit up {pid}: {status} {out}"
-      # A network namespace owned by a user namespace of alice's, below one root made and mapped her uid into: the
-      # immediate owner is hers, but she holds no capability there. The kernel's ptrace check on /proc/<pid>/ns/net
-      # already refuses alice the process that made it, so the target is one of hers in the host's user namespace
-      # that root put in that netns
+      # The netns is owned by a user namespace of alice, below one root made and mapped her uid into, so she holds no
+      # capability there. The ptrace check of the kernel on /proc/<pid>/ns/net already refuses her the process that
+      # made it, so the target is one of hers in the host user namespace that root put in that netns.
       setup = ("u=/run/current-system/sw/bin; $u/unshare --user $u/sleep infinity & p=$!; $u/sleep 1;"
                " echo '1000 1000 1' >/proc/$p/uid_map; echo '100 100 1' >/proc/$p/gid_map;"
                " exec $u/nsenter -t $p -U --setuid 1000 --setgid 100 $u/unshare --user --net --map-root-user \"$@\"")
       under_root = spawn("alice-under-root", "root", f"/run/current-system/sw/bin/sh -c {shlex.quote(setup)} sh")
-      # spawn's wait also matches nsenter, which has sleep among its arguments: wait for the exec into sleep
+      # The wait of spawn also matches nsenter, which has sleep among its arguments, so wait for the exec into sleep.
       workstation.wait_until_succeeds(
           f"[ \"$(head -zn1 /proc/{under_root}/cmdline | tr -d '\\0')\" = /run/current-system/sw/bin/sleep ]",
           timeout=30,
@@ -983,11 +932,10 @@
       status, out = as_user("alice", f"{netkit} up --name=claude-desktop {alice_in_nested}")
       assert status != 0 and "is owned by uid 0, not 1000" in out, f"netns-netkit up {alice_in_nested}: {status} {out}"
       workstation.succeed("systemctl stop alice-in-nested alice-under-root")
-      # It holds the sandbox's netns
+      # It holds the netns of the sandbox.
       workstation.succeed("systemctl stop bob-in-alice-ns")
-      # bob's own: a pair, which sandbox-uplink removes, its pins and registration with it, once the netns is gone
-      # With 16 sandboxes of bob already, 15 registered (their dirs) and a primary an up killed before it pinned
-      # (bob is rt in base 36), it refuses another. sandbox-uplink deletes that primary after a grace of 30 seconds
+      # bob already runs 16 sandboxes: 15 registered and a primary of an up killed before it pinned (rt is 1001 in
+      # base 36). sandbox-uplink deletes that primary after a grace of 30 seconds.
       workstation.succeed("for i in $(seq 15); do mkdir /run/sandbox-uplink/1001-n$i; done",
                           "ip link add sbx-rt-0rphan00 type netkit")
       status, out = as_bob(f"{netkit} up --name=claude-desktop {bob_ns}")
@@ -1001,7 +949,7 @@
       assert status == 0, out
       workstation.succeed(f"nsenter -t {bob_ns} -n ip -d link show eth0 | grep -q netkit", "test -d /run/sandbox-uplink/1001-claude-desktop")
       bob4 = out.split()[-2]
-      # alice-in-bob-ns holds it too
+      # alice-in-bob-ns holds it too.
       workstation.succeed("systemctl stop bob-ns alice-in-bob-ns")
       workstation.wait_until_fails("test -e /run/sandbox-uplink/1001-claude-desktop", timeout=30)
       workstation.fail(f"bpftool map lookup pinned /run/sandbox-uplink/sandboxes key {key(bob4)}")
@@ -1016,13 +964,12 @@
       workstation.wait_until_fails("pgrep -u alice subid-broker", timeout=30)
       workstation.fail("ls /run/user/1000/agent-sandbox/subid-broker-*.sock")
       workstation.wait_until_fails("systemctl --user -M alice@ -q is-active claude-desktop-subid", timeout=30)
-      # The unit's ExecStopPost ended its network: the pins and registration gone, sandbox-uplink stopped so it isn't the one
+      # sandbox-uplink is stopped, so only the ExecStopPost of the unit can have removed these.
       workstation.wait_until_fails(f"test -e {pins}", timeout=30)
       workstation.fail(f"ip link show {primary}")
       for a in [sb4, sb6]:
           workstation.fail(f"bpftool map lookup pinned /run/sandbox-uplink/sandboxes key {key(a)}")
       workstation.succeed("systemctl start sandbox-uplink")
-      # And ran the stop hooks
       workstation.wait_until_succeeds("test -e /tmp/hook-stop-1000-claude-desktop", timeout=30)
       got, fields = hook_status("/tmp/hook-stop-1000-claude-desktop")
       assert "args=stop 1000 claude-desktop" in got and fields["CapEff"] == ["0000000000000000"], got
@@ -1039,21 +986,15 @@
       assert routes.strip() == "", routes
       for host in ["${routerIP}", "${internet4}", "${internet6}"]:
           workstation.fail(offline_cmd(tcp_connect(host, 443)))
-      # Nothing of it on the host: no primary, pins or ExecStopPost of netns-netkit
       workstation.fail("ip -o link show | grep sbx-")
       workstation.fail("test -e /run/sandbox-uplink/1000-claude-desktop-offline")
       stop = workstation.succeed("systemctl --user -M alice@ show -P ExecStopPost claude-desktop-offline-app")
       assert "netns-netkit" not in stop and "sandbox-hooks stop --name=claude-desktop-offline" in stop, stop
-      # The start hooks run without a network too
       assert workstation.succeed("cat /tmp/hook-nocaps-1000-claude-desktop-offline").startswith(
           "args=start 1000 claude-desktop-offline")
-      # An empty resolv.conf, without the warning about it
       workstation.fail(offline_cmd("test -s /etc/resolv.conf"))
       journal = workstation.succeed("journalctl --namespace=claude-desktop-offline --no-pager")
       assert "step=sandbox" in journal and "No DNS" not in journal, journal
-      # Without a network, the open-uri and notifications features are off unless set. The proxy then refuses the
-      # portal's OpenURI, through xdg-open (which says so) and as a direct call, and its AddNotification. The other
-      # rules of the portal stay
       status, out = workstation.execute(offline_cmd("xdg-open https://example.test/from-offline") + " 2>&1")
       assert status != 0 and "AccessDenied" in out and "open-uri feature" in out, f"xdg-open without open-uri: {status} {out}"
       def offline_portal(method, *args):

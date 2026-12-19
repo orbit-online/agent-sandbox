@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// The rules on sources that break them, one way each: what a later helper could look like
 func TestRulesCatch(t *testing.T) {
 	const head = "package p\nimport (\"os/exec\"; \"golang.org/x/sys/unix\")\nvar nsenter = \"nsenter\"\n"
 	sites := map[string]site{
