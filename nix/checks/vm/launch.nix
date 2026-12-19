@@ -67,9 +67,23 @@
       )
       assert status != 0 and "Bind source /srv/project is missing" in out, f"{status} {out}"
       workstation.succeed("mkdir /srv/project")
+      # A link the sandbox put in the middle of a bind's source, in its home: the attach refuses it, the launcher says
+      # why, and the app never runs.
+      as_alice("/run/current-system/sw/bin/ln -s /home/alice/victim-a ${sandboxHome}/inner")
+      status, out = workstation.execute(
+          "systemd-run --user -M alice@ --wait --pipe --quiet -p RuntimeMaxSec=600"
+          " -- /etc/profiles/per-user/alice/bin/claude-desktop 2>&1"
+      )
+      assert status != 0 and "didn't start" in out and "${sandboxHome}/inner is a link" in out, f"{status} {out}"
+      workstation.fail("test -e ${sandboxHome}/stub-app.log")
+      # One at the last name of the source is mounted as the link.
+      as_alice("/run/current-system/sw/bin/rm ${sandboxHome}/inner")
+      as_alice("/run/current-system/sw/bin/mkdir ${sandboxHome}/inner")
+      as_alice("/run/current-system/sw/bin/ln -s /home/alice/victim-a ${sandboxHome}/inner/x")
       app_pid, app_netns, app_mntns, app_pidns, app_caps, app_bus = launch()
       workstation.succeed("test -L /home/alice/.local/share/claude-desktop/nix/var/nix/gcroots/claude-desktop")
       workstation.succeed("test -d /home/alice/.claude")
+      assert in_sandbox(f"readlink /proc/{app_pid}/cwd").strip() == "/home/alice", "the app doesn't start in its home"
       assert app_bus == "1", f"the app (pid {app_pid}) didn't get StatusNotifierItem-{app_pid}-1: {app_bus}"
       assert app_caps == "0000000000000000", f"the app has capabilities {app_caps}"
       assert app_netns != as_alice("/run/current-system/sw/bin/readlink /proc/self/ns/net").strip(), "the app runs in the host's netns"
@@ -186,6 +200,37 @@
       in_sandbox("touch /tmp/claude-1000/probe")
       workstation.succeed(f"test -e {scratchpad}/probe")
       assert workstation.succeed(f"stat -c %a {scratchpad}").strip() == "700"
+
+  with subtest("the root is read-only, the mounts on it aren't"):
+      status, out = workstation.execute(sandbox_cmd("mkdir /probe") + " 2>&1")
+      assert status != 0 and "Read-only file system" in out, f"{status} {out}"
+      out = sandbox_shell("mkdir /probe 2>&1; echo $?")
+      assert "Read-only file system" in out and out.split()[-1] != "0", out
+      # The kernel locks the read-only flag of a mount in a nested user namespace.
+      status, out = workstation.execute(
+          sandbox_cmd("unshare --user --map-root-user --mount mount -o remount,bind,rw /") + " 2>&1"
+      )
+      assert status != 0, out
+      for d in ["/tmp", "/etc", "/run", "/var", "/home/alice", "/tmp/claude-1000", "/nix/var"]:
+          in_sandbox(f"touch {d}/rw-probe")
+          in_sandbox(f"rm {d}/rw-probe")
+      # Made on the root only to hold a mount.
+      for d in ["/home", "/srv"]:
+          status, out = workstation.execute(sandbox_cmd(f"mkdir {d}/probe") + " 2>&1")
+          assert status != 0 and "Read-only file system" in out, f"{d}: {status} {out}"
+
+  with subtest("the launcher's mounts land where the config says, across kinds and below the tmpfs of /tmp and /etc"):
+      assert in_sandbox("cat /tmp/agent-sandbox-test/t") == "tmp"
+      assert in_sandbox("cat /etc/agent-sandbox-test.d/token") == "token"
+      # Links at the last name of a source are mounted as links, resolved where the sandbox reads them: there the
+      # host's files they name aren't.
+      assert in_sandbox("readlink /srv/linked") == "/srv/fixture/linked\n"
+      assert in_sandbox("readlink /srv/inner") == "/home/alice/victim-a\n"
+      workstation.fail(sandbox_cmd("test -e /srv/linked/f"), sandbox_cmd("test -e /srv/inner"))
+      in_sandbox("touch /srv/ro/rw/rw-probe")
+      workstation.succeed("test -e /srv/fixture/rw/rw-probe")
+      status, out = workstation.execute(sandbox_cmd("touch /srv/ro/probe") + " 2>&1")
+      assert status != 0 and "Read-only file system" in out, f"{status} {out}"
 
   with subtest("subordinate ids"):
       info = bwrap_info()

@@ -159,10 +159,25 @@ let
           package = stub;
           features.tray.enable = true;
           permissions.network.hooks.mesh = meshAddr;
-          # Missing until the launch part creates it.
-          permissions.binds."/srv/project" = { };
-          # The FHS env takes /etc from elsewhere than the binds of nixpak, so one file goes there and one in the home.
-          # Each references a store path the sandbox lacks otherwise.
+          permissions.binds = {
+            # Missing until the launch part creates it.
+            "/srv/project" = { };
+            # The attach across kinds, from the fixtures below: below the /tmp and /etc tmpfs, rw below ro, a link of the
+            # host. And one in the home, missing until the launch part plants links there.
+            "/tmp/agent-sandbox-test".src = "/srv/fixture/tmp";
+            "/etc/agent-sandbox-test.d/token".src = "/srv/fixture/token";
+            "/srv/ro".src = "/srv/fixture/ro";
+            "/srv/ro/rw" = {
+              src = "/srv/fixture/rw";
+              rw = true;
+            };
+            "/srv/linked".src = "/srv/fixture-link";
+            "/srv/inner" = {
+              src = "${sandboxHome}/inner/x";
+              optional = true;
+            };
+          };
+          # One file in /etc and one in the home, each referencing a store path the sandbox lacks otherwise.
           files =
             lib.genAttrs [ "/etc/agent-sandbox-test/hello" "/home/alice/.config/agent-sandbox-test/hello" ]
               (_: {
@@ -232,6 +247,14 @@ let
       # The test instrumentation sets 2, which panics on the OOM of a cgroup too, and the scope subtest makes one.
       boot.kernel.sysctl."vm.panic_on_oom" = 0;
       users.users.alice.linger = true;
+      systemd.tmpfiles.rules = [
+        "f /srv/fixture/tmp/t 0644 alice users - tmp"
+        "f /srv/fixture/token 0600 alice users - token"
+        "d /srv/fixture/ro/rw 0755 alice users -"
+        "d /srv/fixture/rw 0755 alice users -"
+        "f /srv/fixture/linked/f 0644 alice users - linked"
+        "L /srv/fixture-link - - - - /srv/fixture/linked"
+      ];
       specialisation = {
         slice-changed.configuration.home-manager.users.alice.systemd.user.slices."claude\\x2ddesktop".Slice.CPUWeight =
           lib.mkForce 70;
@@ -389,8 +412,10 @@ let
         workstation.wait_until_succeeds("test -S /run/user/1000/test-echo.sock", timeout=30)
 
     def make_folders():
-        workstation.succeed("mkdir -p /srv/notes && echo notes > /srv/notes/file && chown -R alice /srv/notes")
-        workstation.succeed("mkdir -p /srv/mounted/sub && mount -t tmpfs none /srv/mounted/sub && chown -R alice /srv/mounted")
+        workstation.succeed("mkdir -p /srv/notes && echo notes > /srv/notes/file && ln -sfn file /srv/notes/link"
+                            " && chown -hR alice /srv/notes")
+        workstation.succeed("mkdir -p /srv/mounted/sub && mount -t tmpfs none /srv/mounted/sub"
+                            " && echo inner > /srv/mounted/sub/file && chown -R alice /srv/mounted")
 
     start_all()
     router.wait_for_unit("dnsmasq.service")

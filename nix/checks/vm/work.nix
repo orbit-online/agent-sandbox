@@ -311,16 +311,24 @@
       granted("echo", "echo", {}, "/run/permissions/sockets/echo")
       out = in_work(f"sh -c {shlex.quote('echo ping | timeout 10 ' + connect)}")
       assert out.strip() == "ping", f"granted again: {out!r}"
-      # The mount beneath /srv/mounted would come along unchecked.
       granted("notes", "folders/folder", {"path": "/srv/notes"}, "/run/permissions/")
       workstation.wait_until_succeeds(work_cmd("sh -c 'cat /run/permissions/*/file'") + " | grep -qx notes", timeout=60)
-      granted("mounted", "folders/folder", {"path": "/srv/mounted"}, '"isError":true')
-      status, _ = workstation.execute(work_cmd("sh -c 'touch /run/permissions/*/new'"))
-      assert status != 0, "the read-only folder grant is writable"
-      grants = [l for l in in_work("cat /proc/self/mountinfo").splitlines() if " /run/permissions/" in l]
-      assert len(grants) == 1, f"one folder mounted, not the one with a mount beneath it: {grants}"
-      opts = grants[0].split()[5].split(",")
-      assert {"ro", "nodev", "nosuid"} <= set(opts), grants[0]
+      # The mount inside /srv/mounted comes along, read-only as the folder.
+      granted("mounted", "folders/folder", {"path": "/srv/mounted"}, "/run/permissions/")
+      workstation.wait_until_succeeds(work_cmd("sh -c 'cat /run/permissions/*/sub/file'") + " | grep -qx inner", timeout=60)
+      grants = [l.split() for l in in_work("cat /proc/self/mountinfo").splitlines() if " /run/permissions/" in l]
+      assert len(grants) == 3, f"two folders and the mount inside one: {grants}"
+      for g in grants:
+          assert {"ro", "nodev", "nosuid"} <= set(g[5].split(",")), g
+          out = in_work(f"sh -c 'touch {g[4]}/new 2>&1; true'")
+          assert "Read-only file system" in out, f"writing to {g[4]}: {out!r}"
+      # Granted after the attach, beside the attached mounts, on a root that stays read-only.
+      points = {l.split()[4]: l.split()[5].split(",") for l in in_work("cat /proc/self/mountinfo").splitlines()}
+      assert "ro" in points["/"] and "rw" in points["/home/alice"], points
+      # A path that is a link is granted as the link, which the sandbox resolves itself.
+      granted("link", "folders/folder", {"path": "/srv/notes/link"}, "/run/permissions/")
+      out = in_work("sh -c 'for p in /run/permissions/*; do [ -L $p ] && readlink $p && cat $p; done; true'")
+      assert out == "file\n", f"the granted link: {out!r}"
 
       work6 = in_work("ip -6 -o addr show dev eth0 scope global").split()[3].split("/")[0]
       for p in (8001, 8081):
@@ -364,7 +372,7 @@
       revoked = ("journalctl _UID=1000 SYSLOG_IDENTIFIER=permissions-broker -o cat"
                  " | grep -c 'Revoked the ports' || true")
       revoked_before = int(workstation.succeed(revoked))
-      folder = grants[0].split()[4]
+      folder = next(g[4] for g in grants if not g[4].endswith("/sub"))
       hold("crashed")
       stop_post = workstation.succeed("systemctl --user -M alice@ show -P ExecStopPost claude-desktop-work-permissions")
       assert " cleanup " in stop_post, f"ExecStopPost {stop_post!r}"
