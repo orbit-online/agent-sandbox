@@ -21,6 +21,14 @@ let
     ''
     + generated
   );
+  # The state root lies in the home of the user on the host, which a sandbox under a name and home of its own keeps out
+  # of view
+  shownSource =
+    src:
+    if sl.holds sl.stateRoot src then
+      "from `${lib.removePrefix "${sl.stateRoot}/" src}` in the state root"
+    else
+      "from `${src}`";
   mounts =
     lib.concatMapStrings
         (
@@ -30,7 +38,7 @@ let
               [ (if m.rw then "rw" else "ro") ]
               ++ lib.optional (m.type != "bind") m.type
               ++ (config.build.environmentMount m).tags
-              ++ lib.optional (m.type == "bind" && m.src != m.path) "from `${m.src}`"
+              ++ lib.optional (m.type == "bind" && m.src != m.path) (shownSource m.src)
             )
           })\n"
         )

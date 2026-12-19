@@ -53,6 +53,7 @@ func newWorld(t *testing.T) *world {
 		Home:           filepath.Join(dir, "state/home"),
 		Etc:            filepath.Join(dir, "state/etc"),
 		Shell:          "/bin/sh",
+		User:           account{Name: "user", Home: "/home/user"},
 		HomeDirs:       []string{filepath.Join(dir, "state/home")},
 		StoreRoots:     "/nix/store/roots",
 		StoreRootsLink: "store-roots",

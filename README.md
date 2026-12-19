@@ -59,14 +59,26 @@ The launch mounts the cgroup of the sandbox at `/sys/fs/cgroup` on top of either
 
 The identity the sandbox shows is five more entries, in `/etc`: `hostname` holds the name of the sandbox,
 `claude-desktop[-<name>]`, and `hosts` names it; `machine-id` is an id the launcher makes once and keeps in the state
-dir; `passwd` and `group`, which the launcher writes before every launch, hold root, your account (its name, uid,
-primary group and home as on the host), nobody and your groups. Give one another source to change it, for example
-every account of the host:
+dir; `passwd` and `group`, which the launcher writes before every launch, hold root, your account (its uid and
+primary group as on the host, its name and home those of `user.name` and `user.home`), nobody and your groups. Give
+one another source to change it, for example every account of the host:
 
 ```nix
 permissions.mounts."/etc/passwd".src = "/etc/passwd";
 permissions.mounts."/etc/group".src = "/etc/group";
 ```
+
+`user.name` and `user.home` are yours by default. Set them for a sandbox that doesn't show them; `USER`, `HOME`, the
+mount of the home and the directory the app starts in follow, and a group named after you takes the new name:
+
+```nix
+user = {
+  name = "user";
+  home = "/home/user";
+};
+```
+
+A bind at a path in your home on the host keeps that path in the sandbox.
 
 The launcher reads `/etc/hostname` and `/etc/machine-id` from the sources their mounts give them, following no link,
 so an override counts: it sets the hostname of the sandbox to the first line of the one, and names the journal folder

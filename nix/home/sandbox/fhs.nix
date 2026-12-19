@@ -2,7 +2,6 @@
   lib,
   pkgs,
   config,
-  hm,
   osConfig,
   sl,
   launcherName,
@@ -140,7 +139,7 @@ in
       }
     ];
     build.fhsBwrapArgs = [
-      "--chdir ${hm.home.homeDirectory}"
+      "--chdir ${config.user.home}"
       # For app-pid.sh, which drops it before anything else runs
       "--cap-add CAP_CHECKPOINT_RESTORE"
       # Written by the bwrap of the launcher, mode parent
@@ -168,7 +167,7 @@ in
         profile = args.profile or "" + builtins.readFile ./fhs-profile.sh;
         extraBuildCommands = args.extraBuildCommands or "" + ''
           # A link wins over the bind of the pasta module of nixpak, and a bind would break once the host replaces the file
-          ln -s ${sl.sandboxResolvConf} $out/etc/resolv.conf
+          ln -s ${config.user.home}/.config/resolv.conf $out/etc/resolv.conf
           # The shims of subid-broker, for tools that run them by path: setuid can't work under no_new_privs
           for f in {bin,sbin}/new{u,g}idmap; do
             ln -sf ${sl.packages.subid-broker}/bin/''${f#*/} $out/usr/$f

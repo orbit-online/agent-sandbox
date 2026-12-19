@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  hm,
   sl,
   launcherName,
   ...
@@ -17,6 +18,26 @@ in
       default = (sl.idsOf launcherName).stateDir;
       defaultText = lib.literalExpression ''"''${config.xdg.dataHome}/agent-sandbox/<app>[-<name>]"'';
       description = "Where the launcher keeps its state on the host: its home, its Nix store, and what binds take from it.";
+    };
+    user = {
+      name = mkOption {
+        type = types.passwdEntry types.str;
+        default = hm.home.username;
+        defaultText = lib.literalExpression "config.home.username";
+        example = "user";
+        description = "The name of the user in the sandbox: the account in `/etc/passwd`, `USER`, and the group of the host named after the user, if there is one. The uid and gid stay those of the user on the host.";
+      };
+      home = mkOption {
+        type = types.passwdEntry types.str;
+        default = hm.home.homeDirectory;
+        defaultText = lib.literalExpression "config.home.homeDirectory";
+        example = "/home/user";
+        description = ''
+          The home of the user in the sandbox, a clean absolute path: where the home in the state dir is mounted, the
+          home in `/etc/passwd`, `HOME`, and where the app starts. The paths the app keeps in the home of the user on
+          the host, such as `~/.claude` of the default launcher of Claude Desktop, are bound below it.
+        '';
+      };
     };
     sandbox = mkOption {
       type = types.deferredModule;

@@ -21,7 +21,12 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/nofollow"
 )
 
-func writeIdentity(dir, shell string) error {
+type account struct {
+	Name string `json:"name"`
+	Home string `json:"home"`
+}
+
+func writeIdentity(dir, shell string, as account) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("Make %s: %w", dir, err)
 	}
@@ -44,7 +49,7 @@ func writeIdentity(dir, shell string) error {
 		}
 		groups = append(groups, g)
 	}
-	passwd, group := accounts(u, groups, shell)
+	passwd, group := accounts(u, groups, as, shell)
 	if err := replaceFile(filepath.Join(dir, "passwd"), passwd); err != nil {
 		return err
 	}
@@ -70,9 +75,9 @@ func newMachineID(path string) error {
 	return nil
 }
 
-func accounts(u *user.User, groups []*user.Group, shell string) (string, string) {
+func accounts(u *user.User, groups []*user.Group, as account, shell string) (string, string) {
 	passwd := fmt.Sprintf("root:x:0:0::/root:%s\n%s:x:%s:%s::%s:%s\nnobody:x:65534:65534::/var/empty:/run/current-system/sw/bin/nologin\n",
-		shell, u.Username, u.Uid, u.Gid, u.HomeDir, shell)
+		shell, as.Name, u.Uid, u.Gid, as.Home, shell)
 	group := "root:x:0:\n"
 	seen := map[string]bool{"0": true, "65534": true}
 	for _, g := range groups {
@@ -80,11 +85,15 @@ func accounts(u *user.User, groups []*user.Group, shell string) (string, string)
 			continue
 		}
 		seen[g.Gid] = true
-		members := u.Username
+		members := as.Name
 		if g.Gid == u.Gid {
 			members = ""
 		}
-		group += fmt.Sprintf("%s:x:%s:%s\n", g.Name, g.Gid, members)
+		name := g.Name
+		if name == u.Username {
+			name = as.Name
+		}
+		group += fmt.Sprintf("%s:x:%s:%s\n", name, g.Gid, members)
 	}
 	return passwd, group + "nogroup:x:65534:\n"
 }

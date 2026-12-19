@@ -43,7 +43,7 @@ rec {
   hostBindOf =
     lcfg: rel:
     let
-      b = lcfg.permissions.mounts."${hm.home.homeDirectory}/${rel}" or null;
+      b = lcfg.permissions.mounts."${lcfg.user.home}/${rel}" or null;
     in
     if b != null && b.enable && b.type == "bind" && b.rw then b.src else null;
   boundHomeDirsOf = lcfg: rels: lib.filter (d: d != null) (map (hostBindOf lcfg) rels);
@@ -56,7 +56,18 @@ rec {
   keepInHome =
     lcfg: launcherName: rels: bind: {
       permissions.mounts = lib.mkIf (launcherName == null) (
-        lib.genAttrs (map (r: "${hm.home.homeDirectory}/${r}") rels) (_: { rw = true; } // bind)
+        lib.listToAttrs (
+          map (
+            r:
+            lib.nameValuePair "${lcfg.user.home}/${r}" (
+              {
+                src = lib.mkDefault "${hm.home.homeDirectory}/${r}";
+                rw = true;
+              }
+              // bind
+            )
+          ) rels
+        )
       );
       build.homeDirs = boundHomeDirsOf lcfg rels;
     };
@@ -188,7 +199,6 @@ rec {
     "--hold=${lib.getExe' packages.subid-broker "sandbox-hold"}"
   ];
 
-  sandboxResolvConf = "${hm.home.homeDirectory}/.config/resolv.conf";
   nixRoot = "/nix-root";
   nixConf = pkgs.writeTextDir "nix.conf" ''
     experimental-features = nix-command flakes

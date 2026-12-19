@@ -85,6 +85,7 @@ type config struct {
 	Home           string       `json:"home"` // The sandbox's home on the host
 	Etc            string       `json:"etc"`  // Where the launcher writes the identity files the core mounts
 	Shell          string       `json:"shell"`
+	User           account      `json:"user"` // The user in the sandbox
 	HomeDirs       []string     `json:"homeDirs"`
 	Binds          []bindSource `json:"binds"`
 	State          string       `json:"state"` // <sandbox>-state

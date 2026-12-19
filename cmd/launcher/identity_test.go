@@ -10,27 +10,33 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/attach"
 )
 
-// root, the user with the uid, primary group and home of the host, nobody; each group of the user once, the primary one
-// without members, those of root and nobody not twice
+// root, the user with the uid and primary group of the host under the name and home of the sandbox, nobody; each group
+// of the user once, the primary one without members, those of root and nobody not twice, the one named after the user
+// renamed
 func TestAccounts(t *testing.T) {
 	u := &user.User{Username: "u", Uid: "1000", Gid: "100", HomeDir: "/home/u", Name: "Real Name"}
 	groups := []*user.Group{{Gid: "100", Name: "users"}, {Gid: "1", Name: "wheel"}, {Gid: "1", Name: "wheel"},
-		{Gid: "0", Name: "root"}, {Gid: "65534", Name: "nogroup"}}
-	passwd, group := accounts(u, groups, "/bin/sh")
-	wantPasswd := "root:x:0:0::/root:/bin/sh\nu:x:1000:100::/home/u:/bin/sh\n" +
-		"nobody:x:65534:65534::/var/empty:/run/current-system/sw/bin/nologin\n"
-	if passwd != wantPasswd {
-		t.Errorf("passwd:\n%s\nwant:\n%s", passwd, wantPasswd)
-	}
-	if want := "root:x:0:\nusers:x:100:\nwheel:x:1:u\nnogroup:x:65534:\n"; group != want {
-		t.Errorf("group:\n%s\nwant:\n%s", group, want)
+		{Gid: "1000", Name: "u"}, {Gid: "0", Name: "root"}, {Gid: "65534", Name: "nogroup"}}
+	for _, c := range []struct{ name, home, passwd, group string }{
+		{"u", "/home/u", "u:x:1000:100::/home/u:/bin/sh\n", "users:x:100:\nwheel:x:1:u\nu:x:1000:u\n"},
+		{"user", "/home/user", "user:x:1000:100::/home/user:/bin/sh\n", "users:x:100:\nwheel:x:1:user\nuser:x:1000:user\n"},
+	} {
+		passwd, group := accounts(u, groups, account{Name: c.name, Home: c.home}, "/bin/sh")
+		wantPasswd := "root:x:0:0::/root:/bin/sh\n" + c.passwd +
+			"nobody:x:65534:65534::/var/empty:/run/current-system/sw/bin/nologin\n"
+		if passwd != wantPasswd {
+			t.Errorf("passwd:\n%s\nwant:\n%s", passwd, wantPasswd)
+		}
+		if want := "root:x:0:\n" + c.group + "nogroup:x:65534:\n"; group != want {
+			t.Errorf("group:\n%s\nwant:\n%s", group, want)
+		}
 	}
 }
 
 // The machine id is a version 4 UUID, made once and kept; passwd and group are rewritten, as files of mode 644
 func TestWriteIdentity(t *testing.T) {
 	d := t.TempDir() + "/etc"
-	if err := writeIdentity(d, "/bin/sh"); err != nil {
+	if err := writeIdentity(d, "/bin/sh", account{Name: "user", Home: "/home/user"}); err != nil {
 		t.Fatal(err)
 	}
 	id, err := os.ReadFile(d + "/machine-id")
@@ -38,7 +44,7 @@ func TestWriteIdentity(t *testing.T) {
 		t.Fatalf("machine-id %q %v", id, err)
 	}
 	os.WriteFile(d+"/passwd", []byte("stale"), 0o600)
-	if err := writeIdentity(d, "/bin/sh"); err != nil {
+	if err := writeIdentity(d, "/bin/sh", account{Name: "user", Home: "/home/user"}); err != nil {
 		t.Fatal(err)
 	}
 	if again, _ := os.ReadFile(d + "/machine-id"); string(again) != string(id) {

@@ -2,7 +2,6 @@
   lib,
   pkgs,
   config,
-  hm,
   osConfig,
   inputs,
   sl,
@@ -79,6 +78,13 @@ let
     "/etc/passwd" = "${ids.etc}/passwd";
     "/etc/group" = "${ids.etc}/group";
   };
+  # The launch puts the value of a variable between double quotes in bash
+  quoted = lib.escape [
+    "\\"
+    "\""
+    "$"
+    "`"
+  ];
   devices = lib.attrNames (lib.filterAttrs (_: d: d.enable) config.permissions.devices);
   mounts = pkgs.writeText "${ids.sandbox}-mounts.json" (
     builtins.toJSON {
@@ -187,8 +193,6 @@ in
   config = {
     env =
       lib.genAttrs [
-        "HOME"
-        "USER"
         "LANG"
         "LC_ALL"
         "XDG_RUNTIME_DIR"
@@ -203,6 +207,8 @@ in
       // {
         # nixpak binds /etc/localtime as a file, so ICU can't read the zone name from the link target
         TZ.value = osConfig.time.timeZone;
+        HOME.value = quoted config.user.home;
+        USER.value = quoted config.user.name;
         SHELL = "/run/current-system/sw/bin/bash";
         NIXOS_OZONE_WL = "1";
         AGENT_SANDBOX_NOTIFY.value = "\${XDG_RUNTIME_DIR}/agent-sandbox-notify.sock";
@@ -217,7 +223,7 @@ in
         type = lib.mkDefault "tmpfs";
         rw = lib.mkDefault true;
       };
-      ${hm.home.homeDirectory} = {
+      ${config.user.home} = {
         src = ids.home;
         rw = true;
       };
@@ -226,7 +232,7 @@ in
     build.coreMounts = [
       "/sys"
       "/tmp"
-      hm.home.homeDirectory
+      config.user.home
     ]
     ++ lib.attrNames identity;
 
@@ -242,8 +248,13 @@ in
         COMMAND = lib.getExe stateInner;
       };
     };
-    build.assertions =
-      lib.optionals (launcherName != null) [
+    build.assertions = [
+      {
+        assertion = config.user.home != "/" && sl.cleanPath config.user.home;
+        message = "${ids.opt}user.home is ${config.user.home}, which isn't a clean absolute path below / (no ., .. or empty segments, no trailing slash)";
+      }
+    ]
+    ++ lib.optionals (launcherName != null) [
         {
           # File names, the app ID and the Name of the .desktop file take it as is
           assertion = builtins.match "[a-z][a-z0-9-]*" launcherName != null;

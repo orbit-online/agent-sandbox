@@ -112,6 +112,7 @@ in
     unit = ids.appUnit;
     inherit (ids) journal;
     inherit (config.build) sandboxJournal;
+    inherit (config) user;
     homeDirs = lib.unique config.build.homeDirs;
     shell = config.env.SHELL.value;
     # As the mount list: no missing is fail

@@ -1087,6 +1087,97 @@ let
           failed = [ ];
         };
       };
+    # The name and home of the user in the sandbox: the host ones by default, values a launcher sets otherwise, which
+    # the account, USER, HOME, the mount of the home, the start directory and the paths the app keeps in it follow
+    testUserIdentity =
+      let
+        sys = nixos (
+          lib.recursiveUpdate enabled {
+            user = {
+              name = "user";
+              home = "/home/user";
+            };
+            launchers.odd.user.name = "a$b\"c`d\\";
+            launchers.bad.user.home = "/home/user/";
+          }
+        );
+        cd = sys.config.home-manager.users.alice.agent-sandbox.claude-desktop;
+        state = "/home/alice/.local/share/agent-sandbox/claude-desktop";
+        of = l: {
+          inherit (l.build.launcherConfig) user;
+          env = lib.mapAttrs (_: v: v.value) { inherit (l.env) HOME USER; };
+          home = { inherit (l.permissions.mounts.${l.user.home}) type src rw; };
+          core = lib.elem l.user.home l.build.coreMounts;
+          chdir = lib.elem "--chdir ${l.user.home}" l.build.fhsBwrapArgs;
+          resolvConf = lib.hasInfix "ln -s ${l.user.home}/.config/resolv.conf $out/etc/resolv.conf" (
+            l.build.fhsEnvArgs { }
+          ).extraBuildCommands;
+          doc = lib.hasInfix "- `${l.user.home}` (rw, from `${l.build.launcherConfig.sandbox}/home` in the state root)\n" (
+            l.build.environment.generated
+          );
+        };
+      in
+      {
+        expr = {
+          default = of cd;
+          work = of cd.launchers.work;
+          odd = (of cd.launchers.odd).env.USER;
+          kept = lib.mapAttrs (_: m: m.src) (
+            lib.filterAttrs (p: _: lib.hasPrefix "/home/user/." p) cd.permissions.mounts
+          );
+          dotClaude = cd.build.stateVars.DOT_CLAUDE;
+          failed = map (a: a.message) (failedAssertions sys);
+        };
+        expected = {
+          default = {
+            user = {
+              name = "user";
+              home = "/home/user";
+            };
+            env = {
+              HOME = "/home/user";
+              USER = "user";
+            };
+            home = {
+              type = "bind";
+              src = "${state}/home";
+              rw = true;
+            };
+            core = true;
+            chdir = true;
+            resolvConf = true;
+            doc = true;
+          };
+          work = {
+            user = {
+              name = "alice";
+              home = "/home/alice";
+            };
+            env = {
+              HOME = "/home/alice";
+              USER = "alice";
+            };
+            home = {
+              type = "bind";
+              src = "${state}-work/home";
+              rw = true;
+            };
+            core = true;
+            chdir = true;
+            resolvConf = true;
+            doc = true;
+          };
+          odd = "a\\$b\\\"c\\`d\\\\";
+          kept = {
+            "/home/user/.claude" = "/home/alice/.claude";
+            "/home/user/.config/Claude" = "/home/alice/.config/Claude";
+          };
+          dotClaude = "/home/alice/.claude";
+          failed = [
+            "agent-sandbox.claude-desktop: launchers.bad.user.home is /home/user/, which isn't a clean absolute path below / (no ., .. or empty segments, no trailing slash)"
+          ];
+        };
+      };
     # host binds the sockets of the namespace on the host, sandbox mounts journal/ of the state dir and ships the units
     # of a journald, off neither; only host has a namespace on the host for what the sandbox writes
     testJournalModes =
@@ -3522,8 +3613,8 @@ in
             '- `/srv/project` (rw, MCP)' \
             '- `/srv/docs` (ro, MCP)' \
             '- `/home/alice/.claude` (rw, MCP, from `/srv/claude`)' \
-            '- `/nix` (rw, from `/home/alice/.local/share/agent-sandbox/claude-desktop/nix`)' \
-            '- `/nix/store` (rw, from `/home/alice/.local/share/agent-sandbox/claude-desktop/nix/store`)' \
+            '- `/nix` (rw, from `claude-desktop/nix` in the state root)' \
+            '- `/nix/store` (rw, from `claude-desktop/nix/store` in the state root)' \
             '- `/tmp/claude-<uid>` (rw, from `/tmp/agent-sandbox-alice-claude-desktop`)' \
             '- `/dev/kvm` (dev, if present)' \
             '- `/dev/nvidiactl` (dev, if present)' \

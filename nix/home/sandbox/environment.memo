@@ -121,17 +121,18 @@ filter=topic=agent-sandbox component=filesystem environment.container=agent-sand
 @heading=## Home
 -- home-launchers/instructions --
 The user can run several of these sandboxes side by side, each from its own
-launcher with a state dir of its own on the host:
-`~/.local/share/agent-sandbox/<app>` for the default one,
-`~/.local/share/agent-sandbox/<app>-<name>` for a named one. The binds show
-which one this is.
+launcher with a state dir of its own in the state root,
+`.local/share/agent-sandbox` in the home of the user on the host: `<app>`
+for the default one, `<app>-<name>` for a named one. The binds show which
+one this is.
 -- home-survives/pragmas --
 filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
 -- home-survives/annotations --
 @heading=## Home
 -- home-survives/instructions --
-`$HOME` is the host user's home path, but it's yours: on the host it's
-`home/` in the state dir, and it survives restarts and rebuilds. `/tmp` is
+`$HOME` is yours, at the path the launcher sets, by default the home path
+of the user on the host. On the host it's `home/` in the state dir, and it
+survives restarts and rebuilds. `/tmp` is
 a private tmpfs, gone on restart, except the binds below it, which survive.
 `/` is read-only: nothing new goes at the top level, nor in a top-level
 directory that only holds binds, such as `/home`. `/etc`, `/run` and `/var`
@@ -215,7 +216,8 @@ remove it.
 
 By default `/etc/passwd` and `/etc/group` hold root, the account of the
 user, nobody and the groups of the user: no other account of the host
-resolves here.
+resolves here. The account has the uid and gid of the user on the host and
+the name and home the launcher sets, by default those of the host.
 -- dbus-proxy/pragmas --
 filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox
 -- dbus-proxy/annotations --

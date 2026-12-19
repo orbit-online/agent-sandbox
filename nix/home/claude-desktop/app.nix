@@ -2,7 +2,6 @@
   lib,
   pkgs,
   config,
-  hm,
   inputs,
   sl,
   launcherName,
@@ -11,7 +10,6 @@
 let
   inherit (lib) mkOption types;
   ids = sl.idsOf launcherName;
-  home = hm.home.homeDirectory;
   claudeCode = sl.script "claude.sh" {
     runtimeInputs = [ pkgs.coreutils ];
     dir = ./.;
@@ -55,7 +53,7 @@ in
         lib.genAttrs config.build.coreMounts (_: {
           mcp = lib.mkDefault false;
         })
-        // lib.optionalAttrs (launcherName == null) { "${home}/.config/Claude".mcp = lib.mkDefault false; };
+        // lib.optionalAttrs (launcherName == null) { "${config.user.home}/.config/Claude".mcp = lib.mkDefault false; };
       build.environmentMount = b: {
         listed = b.rw || b.mcp;
         tags = lib.optional b.mcp "MCP";
