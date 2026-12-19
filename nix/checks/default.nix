@@ -4092,7 +4092,8 @@ in
           claudeMd=$(attached /etc/claude-code/CLAUDE.md) || fail "no /etc/claude-code/CLAUDE.md"
           [[ $(<$claudeMd) == '@/etc/claude/environment.md' ]] || fail "$claudeMd: $(<$claudeMd)"
           grep -qxF "@$file" $doc || fail "$doc doesn't import $file"
-          for line in '# Your environment' '## The Paseo sandbox' '## Paseo' 'launcher with a state dir of its own on the host:' '`~/.local/share/agent-sandbox/paseo` for the default one,'; do
+          for line in '# Your environment' '## The Paseo sandbox' '## Paseo' 'launcher with a state dir of its own in the state root,' \
+            '`.local/share/agent-sandbox` in the home of the user on the host: `paseo`'; do
             grep -qxF -- "$line" $file || fail "$file lacks: $line"
           done
           ! grep -qi 'claude desktop' $file || fail "$file names Claude Desktop"
