@@ -56,6 +56,24 @@ let
     # A function, so shellcheck sees the variables of the app used
     prelude = "app_home() {\n:\n${config.build.stateHome}}\n";
   };
+  stateDirs = map (s: s.stateDir) sl.allSandboxes;
+  ownParts = map (d: "${ids.stateDir}/${d}") [
+    "home"
+    "nix"
+    "tmp-scratchpad"
+  ];
+  mounts = pkgs.writeText "${ids.sandbox}-mounts.json" (
+    builtins.toJSON {
+      mounts = map (f: {
+        kind = "ro";
+        source = "${f.source}";
+        dest = f.path;
+      }) (sl.byDepth config.files);
+      inherit stateDirs;
+      own = ownParts;
+      inherit (sl) runtimeDir;
+    }
+  );
   # Shallowest first, so nested binds override their parents. nixpak mounts all rw binds before the ro ones
   binds =
     rw:
@@ -80,12 +98,6 @@ let
   # A source that is a link on the host to one of these isn't seen here.
   sourceRefusal =
     let
-      stateDirs = map (s: s.stateDir) sl.allSandboxes;
-      ownParts = map (d: "${ids.stateDir}/${d}") [
-        "home"
-        "nix"
-        "tmp-scratchpad"
-      ];
       runtime =
         src:
         lib.elem src [
@@ -195,6 +207,7 @@ in
     ++ map (e: "/etc/${e}") sl.hostEtc;
 
     build.devices = devices;
+    build.mounts = mounts;
     build.homeDirs = lib.mkBefore [ ids.home ];
     build.storeRoots = lib.optional config.features.gpu.enable graphicsDrivers;
     build.state = sl.script "confine.sh" {

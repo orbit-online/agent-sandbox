@@ -23,8 +23,8 @@ Usage:
   launcher store-sync --config=<file>
   launcher theme --config=<file> [<scheme>]
   launcher bwrap --mode=<mode> --bwrap=<exe> --newuidmap=<exe> --newgidmap=<exe> [--subid-broker=<exe>]
-                 [--permissions-broker=<exe>] [--hold=<exe>] [--net=<json>] [--hooks=<json>] [--units=<json>]
-                 [--] [<arg>...]
+                 [--mounts=<file>] [--permissions-broker=<exe>] [--hold=<exe>] [--net=<json>] [--hooks=<json>]
+                 [--units=<json>] [--] [<arg>...]
   launcher bwrap-helper <spec>
 
 start is the launcher on the host's PATH. A first argument --permissions opens
@@ -58,6 +58,8 @@ Options:
   --newuidmap=<exe>    newuidmap (on the host the security wrapper, inside the
   --newgidmap=<exe>    subid-broker's shims), newgidmap the same
   --subid-broker=<exe>        subid-broker, for mode subid
+  --mounts=<file>      The mounts subid-broker attaches where the FHS env's
+                       bwrap holds its child, for mode subid
   --permissions-broker=<exe>  The permissions broker, which shares
                               /run/permissions in mode parent
   --hold=<exe>         subid-broker's sandbox-hold, for mode parent: bwrap's
@@ -181,6 +183,7 @@ func runTool(opts docopt.Opts) error {
 	o.newuidmap, _ = opts.String("--newuidmap")
 	o.newgidmap, _ = opts.String("--newgidmap")
 	o.subidBroker, _ = opts.String("--subid-broker")
+	o.mounts, _ = opts.String("--mounts")
 	o.permissionsBroker, _ = opts.String("--permissions-broker")
 	o.hold, _ = opts.String("--hold")
 	if n, _ := opts.String("--net"); n != "" {

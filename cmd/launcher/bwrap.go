@@ -25,10 +25,10 @@ const (
 )
 
 type bwrapOpts struct {
-	mode, bwrap, newuidmap, newgidmap, subidBroker, permissionsBroker, hold string
-	net                                                                     *netSetup
-	hooks                                                                   *sandboxHooks
-	units                                                                   *hostUnits
+	mode, bwrap, newuidmap, newgidmap, subidBroker, mounts, permissionsBroker, hold string
+	net                                                                             *netSetup
+	hooks                                                                           *sandboxHooks
+	units                                                                           *hostUnits
 }
 
 type helperSpec struct {
@@ -90,11 +90,11 @@ func runBwrap(o bwrapOpts, args []string) error {
 				pass = append(pass, args[i])
 			}
 		}
-		if o.units == nil {
-			return errors.New("Mode subid needs --units")
+		if o.units == nil || o.mounts == "" {
+			return errors.New("Mode subid needs --units and --mounts")
 		}
 		hostLog(o.units)
-		sock, err := startSubidBroker(o.units, o.subidBroker)
+		sock, err := startSubidBroker(o.units, o.subidBroker, o.mounts)
 		if err != nil {
 			return err
 		}
@@ -206,12 +206,12 @@ func readSubid(path, user string, own int) ([]int, error) {
 }
 
 // subid-broker gets the pid of this process, which becomes bwrap, and ends with it
-func startSubidBroker(u *hostUnits, broker string) (string, error) {
+func startSubidBroker(u *hostUnits, broker, mounts string) (string, error) {
 	sock := filepath.Join(runtimeDir(), fmt.Sprintf("subid-broker-%d.sock", os.Getpid()))
 	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
 		return "", err
 	}
-	if err := u.start("subid", u.Journal, "subid-broker", nil, broker, sock, strconv.Itoa(os.Getpid())); err != nil {
+	if err := u.start("subid", u.Journal, "subid-broker", nil, broker, sock, strconv.Itoa(os.Getpid()), mounts); err != nil {
 		return "", err
 	}
 	for range 50 {

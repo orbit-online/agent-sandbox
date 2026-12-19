@@ -127,7 +127,9 @@ filter=topic=agent-sandbox component=filesystem environment.container=agent-sand
 `home/` in the state dir, and it survives restarts and rebuilds. `/tmp` is
 a private tmpfs, gone on restart, except Claude Code's temp dir
 `/tmp/claude-<uid>`. That one, with the session scratchpads in it, is bound
-from `tmp-scratchpad/` in the state dir and survives.
+from `tmp-scratchpad/` in the state dir and survives. `/` is read-only:
+nothing new goes at the top level. `/etc`, `/run` and `/var` take writes
+and lose them on restart, as `/tmp` does.
 -- home-rewrites/pragmas --
 filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox
 -- home-rewrites/annotations --
@@ -398,6 +400,7 @@ The sandbox:
   each show an entry, and `systemd-cat --namespace=<the host side's> true`
   fails.
 - `/tmp` is a tmpfs, with Claude Code's temp dir bound on top.
+- `/` is mounted read-only, and `mkdir /probe` fails.
 - The host (its `127.0.0.1` and LAN address) is out of reach, the LAN and
   the internet aren't: with a checkout of orbit-online/agent-sandbox bound,
   run its `scripts/nettest.sh`, with HOST:PORT pairs only when the user

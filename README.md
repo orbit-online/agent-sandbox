@@ -357,7 +357,8 @@ Everything the sandbox keeps lives in `~/.local/share/claude-desktop` on the
 host: `home/` (the sandbox's `$HOME`), `nix/` (its store, at `/nix`) and
 `tmp-scratchpad/` (Claude Code's temp dir with the session scratchpads, at
 `/tmp/claude-<uid>`, so they survive restarts). The rest of `/tmp` is a
-tmpfs.
+tmpfs, as are `/etc`, `/run` and `/var`: what the sandbox writes there is
+gone on restart. `/` itself is read-only.
 
 The sandbox's store paths are bound from the host's store, so the launcher
 roots them there too, at `$XDG_RUNTIME_DIR/agent-sandbox/claude-desktop-store-roots`: a GC

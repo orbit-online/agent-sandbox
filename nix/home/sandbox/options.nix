@@ -114,7 +114,7 @@ in
       );
       default = { };
       example = lib.literalExpression ''{ "/etc/foo/config.json".source = (pkgs.formats.json { }).generate "config.json" { }; }'';
-      description = "Files from the Nix store mounted read-only in the sandbox, keyed by the path in the sandbox.";
+      description = "Files from the Nix store mounted read-only in the sandbox, keyed by the path in the sandbox. The launch fails on a link before the last name of that path; a link at the last name gets the file on top of it.";
     };
     env = mkOption {
       type =

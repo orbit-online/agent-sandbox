@@ -15,12 +15,22 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/orbit-online/agent-sandbox/internal/attach"
 	"github.com/orbit-online/agent-sandbox/internal/proc"
 )
+
+var noMounts = &attach.List{RuntimeDir: "agent-sandbox"}
 
 // Re-executed as the processes authorize and authorizeHold inspect. wait: blocks until stdin closes. nest: also starts a wait child
 // in a user namespace of its own and prints its pid
 func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && os.Args[1] == "attach" {
+		if err := attach.Helper(os.Stdin); err != nil {
+			os.Stderr.WriteString(err.Error() + "\n")
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	switch os.Getenv("SUBID_BROKER_TEST") {
 	case "wait":
 		io.Copy(io.Discard, os.Stdin)
@@ -152,7 +162,7 @@ func TestAuthorize(t *testing.T) {
 
 func TestServeEndsWithPid(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "sock")
-	if err := serve(sock, 1<<22); err == nil || !strings.Contains(err.Error(), "Open pidfd") {
+	if err := serve(sock, 1<<22, noMounts); err == nil || !strings.Contains(err.Error(), "Open pidfd") {
 		t.Errorf("Gone pid: %v", err)
 	}
 	cmd, stdin, err := start()
@@ -160,7 +170,7 @@ func TestServeEndsWithPid(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error)
-	go func() { done <- serve(sock, cmd.Process.Pid) }()
+	go func() { done <- serve(sock, cmd.Process.Pid, noMounts) }()
 	for i := 0; ; i++ {
 		if _, err := os.Stat(sock); err == nil {
 			break
@@ -191,7 +201,7 @@ func TestServeEndsWithPid(t *testing.T) {
 }
 
 // A sandbox's processes, as the hold sees them (README.md, Namespaces): bwrap on the host; its child m1 in U1, init of
-// a pid namespace of its own; m2 in U2 below it, with a mount namespace of its own, as the FHS env's bwrap child; u2
+// a pid namespace and in a uts namespace of its own; m2 in U2 below it, with a mount namespace of its own, as the FHS env's bwrap child; u2
 // in U2 beside it in M1's mount namespace (m1's own, with its /proc); m3 in a user and mount namespace of m2's own, as the app's unshare -Urm.
 // Each prints its name and waits for stdin to close. With HOLD_SOCKET, m1 asks the broker there for m2's hold twice,
 // and once for its own, and prints the answers
@@ -215,7 +225,7 @@ func tree(role string) {
 	}
 	switch role {
 	case "bwrap":
-		spawn("m1", syscall.CLONE_NEWPID|syscall.CLONE_NEWNS)
+		spawn("m1", syscall.CLONE_NEWPID|syscall.CLONE_NEWNS|syscall.CLONE_NEWUTS)
 	case "m1":
 		// A /proc of its pid namespace, where Go writes its children's maps, as bwrap's --proc
 		err := unix.Mount("", "/", "", unix.MS_PRIVATE|unix.MS_REC, "")

@@ -48,7 +48,8 @@ func peer(conn *net.UnixConn) (int, int, error) {
 }
 
 // hold answers the FHS env's bwrap, which holds its child until the answer (models/launch-attach.als): once per
-// launch (L13, ServeOnce), whatever comes of it, and only for a child in M2 (OwnerCheck)
+// launch (L13, ServeOnce), whatever comes of it, only for a child in M2 (OwnerCheck), and ok only once the launcher's
+// mounts are attached there and its root is read-only (L12)
 func (srv *server) hold(conn *net.UnixConn, targetPidfd int) error {
 	if !srv.held.CompareAndSwap(false, true) {
 		return errors.New("The hold was answered already")
@@ -63,7 +64,12 @@ func (srv *server) hold(conn *net.UnixConn, targetPidfd int) error {
 		return err
 	}
 	defer unix.Close(sandbox)
-	return authorizeHold(sandbox, peerPidfd, uid, targetPidfd)
+	ns, err := authorizeHold(sandbox, peerPidfd, uid, targetPidfd)
+	if err != nil {
+		return err
+	}
+	defer ns.close()
+	return srv.mounts.Into(ns.user, ns.mnt, ns.uts)
 }
 
 // sandboxUserns opens U1, the user namespace of bwrap's child: the init of the sandbox's pid namespace, beside the
@@ -104,34 +110,56 @@ func sandboxUserns(bwrap, bwrapPidfd int) (int, error) {
 // authorizeHold checks that the client is in the sandbox's user namespace U1 and that the target's mount namespace is
 // owned by a user namespace whose parent is U1: M2, as the app holds no capability in U2 to make another one (L4).
 // Whether the target still waits on its block fd isn't checked: an app process can block reading the same fd number
-func authorizeHold(sandbox, clientPidfd, uid, targetPidfd int) error {
+func authorizeHold(sandbox, clientPidfd, uid, targetPidfd int) (*heldNs, error) {
 	clientNs, _, err := openUserns(clientPidfd, uid)
 	if err != nil {
-		return fmt.Errorf("Client: %w", err)
+		return nil, fmt.Errorf("Client: %w", err)
 	}
 	defer unix.Close(clientNs)
 	if !sameFd(clientNs, sandbox) {
-		return errors.New("Client isn't in the sandbox's user namespace")
+		return nil, errors.New("Client isn't in the sandbox's user namespace")
 	}
+	ns := &heldNs{}
 	mnt, pid, err := openNs(targetPidfd, uid, "mnt")
 	if err != nil {
-		return fmt.Errorf("Target: %w", err)
+		return nil, fmt.Errorf("Target: %w", err)
 	}
-	defer unix.Close(mnt)
+	ns.mnt = os.NewFile(uintptr(mnt), "mnt")
 	owner, err := unix.IoctlRetInt(mnt, unix.NS_GET_USERNS)
 	if err != nil {
-		return fmt.Errorf("Get the owner of process %d's mount namespace: %w", pid, err)
+		ns.close()
+		return nil, fmt.Errorf("Get the owner of process %d's mount namespace: %w", pid, err)
 	}
 	defer unix.Close(owner)
 	parent, err := unix.IoctlRetInt(owner, unix.NS_GET_PARENT)
 	if err != nil {
-		return fmt.Errorf("Process %d's mount namespace isn't the sandbox's: %w", pid, err)
+		ns.close()
+		return nil, fmt.Errorf("Process %d's mount namespace isn't the sandbox's: %w", pid, err)
 	}
-	defer unix.Close(parent)
+	ns.user = os.NewFile(uintptr(parent), "user")
 	if !sameFd(parent, sandbox) {
-		return fmt.Errorf("Process %d's mount namespace isn't owned by a user namespace of the sandbox's", pid)
+		ns.close()
+		return nil, fmt.Errorf("Process %d's mount namespace isn't owned by a user namespace of the sandbox's", pid)
 	}
-	return nil
+	uts, _, err := openNs(targetPidfd, uid, "uts")
+	if err != nil {
+		ns.close()
+		return nil, fmt.Errorf("Target: %w", err)
+	}
+	ns.uts = os.NewFile(uintptr(uts), "uts")
+	return ns, nil
+}
+
+// What the attach takes of the held child: its mount namespace M2, the user namespace U1 above the one owning M2, and
+// its uts namespace
+type heldNs struct{ mnt, user, uts *os.File }
+
+func (n *heldNs) close() {
+	for _, f := range []*os.File{n.mnt, n.user, n.uts} {
+		if f != nil {
+			f.Close()
+		}
+	}
 }
 
 func sameFd(a, b int) bool {

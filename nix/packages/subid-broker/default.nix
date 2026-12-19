@@ -14,7 +14,10 @@ buildGoModule {
       ../../../go.mod
       ../../../go.sum
       ../../../cmd/subid-broker
+      ../../../internal/attach
       ../../../internal/journal
+      ../../../internal/mounttree
+      ../../../internal/nofollow
       ../../../internal/proc
     ];
   };
@@ -22,6 +25,7 @@ buildGoModule {
   vendorHash = "sha256-95VnlPu2HIg1F200CrZq28bwmJmmuFGNxGTeKdhr4wc=";
   env.CGO_ENABLED = 0;
   nativeBuildInputs = [ makeBinaryWrapper ];
+  nativeCheckInputs = [ util-linux ];
   # argv[0] picks the mode, and the wrapper passes it on
   postInstall = ''
     wrapProgram $out/bin/subid-broker --prefix PATH : ${lib.makeBinPath [ util-linux ]}

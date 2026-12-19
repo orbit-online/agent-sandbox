@@ -3301,14 +3301,17 @@ in
           grep -qaE '[A-Za-z0-9_$]\.shouldUseDarkColors\?"TrayIconLinux-Dark\.png":"TrayIconLinux\.png"' "$asar" ||
             { echo "the asar lost the tray icon's colour scheme check" >&2; exit 1; }
 
+          appPid=$(grep -- '-claude-desktop-app-pid$' "$paths")/bin/claude-desktop-app-pid
+          ! ran=$(unshare --user --map-user=1000 "$appPid" echo started 2>&1) && [[ $ran == *"isn't read-only"* ]] ||
+            { echo "app-pid.sh runs with a writable /: $ran" >&2; exit 1; }
+          roRoot=(sh -c 'mount -o remount,bind,ro / && exec "$@"' sh)
           # Every capability ambient but none over the pid ns of the build: app-pid.sh can't set the pid, and must
           # still drop them.
-          appPid=$(grep -- '-claude-desktop-app-pid$' "$paths")/bin/claude-desktop-app-pid
-          caps=$(unshare --user --map-user=1000 --keep-caps "$appPid" grep -E '^Cap(Eff|Amb):' /proc/self/status)
+          caps=$(unshare --user --map-user=1000 --keep-caps --mount "''${roRoot[@]}" "$appPid" grep -E '^Cap(Eff|Amb):' /proc/self/status)
           [[ $(grep -c ':\s*0*$' <<<"$caps") == 2 ]] || { echo "the app keeps capabilities: $caps" >&2; exit 1; }
           # In a pid ns that user namespace owns, it sets the pid. Neither the app nor $PPID, the shell that waits for
           # it, keeps a capability (L4).
-          got=$(unshare --user --map-user=1000 --keep-caps --pid --fork --mount --mount-proc "$appPid" \
+          got=$(unshare --user --map-user=1000 --keep-caps --pid --fork --mount --mount-proc "''${roRoot[@]}" "$appPid" \
             bash -c 'echo "pid $$"; grep -HE "^Cap(Inh|Prm|Eff|Amb):" /proc/self/status "/proc/$PPID/status"' 2>/dev/null)
           [[ $(head -n1 <<<"$got") == "pid 100" ]] || { echo "the app isn't at its pid: $got" >&2; exit 1; }
           [[ $(grep -c "^/proc/1/status:Cap" <<<"$got") == 4 && $(grep -c ':\s*0*$' <<<"$got") == 8 ]] ||
@@ -3349,15 +3352,25 @@ in
             "/home/alice/.local/share/claude-desktop/tmp-scratchpad", {type: "concat", a: "/tmp/claude-", b: {type: "uid"}}])' \
             <"$args" >/dev/null || { echo "bwrap args lack the scratchpad bind after the /tmp tmpfs" >&2; exit 1; }
 
-          # The files, in the FHS env's bwrap, the directory before the file in it. What they reference is in the closure
-          fhs=$(grep -P -- '-claude-desktop-[^/]+-bwrap$' "$paths")
-          dir=$(grep -nP -- '^\s*--ro-bind /nix/store/[^/ ]+-other /etc/agent-sandbox-test$' "$fhs") || { echo "the FHS env lacks the directory's bind" >&2; exit 1; }
-          file=$(grep -nP -- '^\s*--ro-bind /nix/store/[^/ ]+-hello /etc/agent-sandbox-test/hello$' "$fhs") || { echo "the FHS env lacks the file's bind" >&2; exit 1; }
-          (( ''${dir%%:*} < ''${file%%:*} )) || { echo "the file's bind comes before its directory's" >&2; exit 1; }
-          hello=$(<"$(grep -oP -- '--ro-bind \K\S+' <<<"$file")")
+          mounts=$(grep -- '-claude-desktop-mounts\.json$' "$paths")
+          dir=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test") | "\(.key) \(.value.kind) \(.value.source)"' "$mounts")
+          file=$(jq -r '.mounts | to_entries[] | select(.value.dest == "/etc/agent-sandbox-test/hello") | "\(.key) \(.value.kind) \(.value.source)"' "$mounts")
+          [[ $dir == *" ro /nix/store/"*-other ]] || { echo "the mount list lacks the directory: $dir" >&2; exit 1; }
+          [[ $file == *" ro /nix/store/"*-hello ]] || { echo "the mount list lacks the file: $file" >&2; exit 1; }
+          (( ''${dir%% *} < ''${file%% *} )) || { echo "the file comes before its directory" >&2; exit 1; }
+          hello=$(<"''${file##* }")
           [[ $hello == ${lib.getExe pkgs.hello} ]] || { echo "the file holds $hello" >&2; exit 1; }
           grep -qxF -- "${pkgs.hello}" "$paths" || { echo "what the file references is not in the closure" >&2; exit 1; }
-          ! grep -qF /srv/off "$fhs" || { echo "the FHS env binds the disabled file" >&2; exit 1; }
+          ! grep -qF /srv/off "$mounts" || { echo "the mount list holds the disabled file" >&2; exit 1; }
+          jq -e --arg home /home/alice/.local/share/claude-desktop/home \
+            '(.own | index($home)) and (.stateDirs | length > 0) and .runtimeDir == "agent-sandbox"' \
+            "$mounts" >/dev/null || { echo "the mount list lacks what its sources are checked against" >&2; exit 1; }
+          fhs=$(grep -P -- '-claude-desktop-[^/]+-bwrap$' "$paths")
+          ! grep -qP -- '--remount-ro /\s*\\?$|/etc/agent-sandbox-test' "$fhs" ||
+            { echo "the FHS env's bwrap mounts the files or remounts /" >&2; exit 1; }
+          host=$(grep -rlF -- '--mode=subid' $(grep -- '-bwrap$' "$paths"))
+          grep -qF -- "--mounts=$mounts" $host ||
+            { echo "nixpak's bwrap doesn't hand subid-broker the mount list" >&2; exit 1; }
 
           [[ $(ls $work/bin) == claude-desktop-work ]] || { echo "work has more than its wrapper: $(ls $work/bin)" >&2; exit 1; }
           configOf() {
@@ -3641,6 +3654,7 @@ in
           PLUGINS = vars.PLUGINS;
           INITIAL = vars.PASEO_INITIAL;
           codexConfig = paseo.files."/etc/codex/config.toml".source;
+          mounts = paseo.build.mounts;
           prelude = paseo.build.wrapperPrelude;
           buildState = inBuild.build.state;
           homeTest = ./paseo-home.sh;
@@ -3667,7 +3681,8 @@ in
           init=$(grep -- '-paseo-init$' $appClosure/store-paths)
           grep -qF "$paseoPkg/libexec/paseo-desktop/paseo-electron $root --no-sandbox" $init || fail "$init doesn't run the app root"
           grep -qF -- "--ro-bind $doc /etc/claude/environment.md" $app/bin/paseo || fail "the doc isn't at /etc/claude/environment.md"
-          claudeMd=$(grep -oP -- '--ro-bind \K\S+(?= /etc/claude-code/CLAUDE.md)' $app/bin/paseo) || fail "no /etc/claude-code/CLAUDE.md"
+          attached() { jq -er --arg d "$1" '.mounts[] | select(.dest == $d and .kind == "ro") | .source' $mounts; }
+          claudeMd=$(attached /etc/claude-code/CLAUDE.md) || fail "no /etc/claude-code/CLAUDE.md"
           [[ $(<$claudeMd) == '@/etc/claude/environment.md' ]] || fail "$claudeMd: $(<$claudeMd)"
           grep -qxF "@$file" $doc || fail "$doc doesn't import $file"
           for line in '# Your environment' '## The Paseo sandbox' '## Paseo' 'launcher with a state dir of its own on the host: `~/.local/share/paseo`'; do
@@ -3697,7 +3712,7 @@ in
           ! grep -qi codex $inner || fail "$inner writes something of Codex's"
           jq -e 'keys == ["permissions"]' $SERVERS >/dev/null || fail "the servers: $(<$SERVERS)"
 
-          grep -qF -- "--ro-bind $codexConfig /etc/codex/config.toml" $app/bin/paseo || fail "no /etc/codex/config.toml"
+          [[ $(attached /etc/codex/config.toml) == "$codexConfig" ]] || fail "no /etc/codex/config.toml"
           python3 -c '
           import sys, tomllib
           c = tomllib.load(open(sys.argv[1], "rb"))

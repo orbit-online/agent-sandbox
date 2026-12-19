@@ -29,6 +29,7 @@ let
       "--newuidmap=${osConfig.security.wrapperDir}/newuidmap"
       "--newgidmap=${osConfig.security.wrapperDir}/newgidmap"
       "--subid-broker=${lib.getExe sl.packages.subid-broker}"
+      "--mounts=${config.build.mounts}"
       "--units=${
         builtins.toJSON {
           systemdRun = lib.getExe' osConfig.systemd.package "systemd-run";

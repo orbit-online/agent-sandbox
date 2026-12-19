@@ -17,6 +17,7 @@ import (
 	"github.com/docopt/docopt-go"
 	"golang.org/x/sys/unix"
 
+	"github.com/orbit-online/agent-sandbox/internal/attach"
 	"github.com/orbit-online/agent-sandbox/internal/journal"
 	"github.com/orbit-online/agent-sandbox/internal/proc"
 )
@@ -24,7 +25,7 @@ import (
 const usage = `subid-broker - Write uid and gid maps for user namespaces inside a sandbox
 
 Usage:
-  subid-broker <socket> <pid>
+  subid-broker <socket> <pid> <mounts>
 
 Listens on <socket> for map requests from inside the sandbox, which reaches it
 at /run/subid-broker.sock. The client and the target process must belong to
@@ -41,7 +42,9 @@ $SUBID_BROKER_SOCKET, by default /run/subid-broker.sock.
 Called as sandbox-hold <pid>, it asks for the process <pid>, the FHS env's
 bwrap child held on its block fd, to be let go. The broker answers that once
 per launch, and only for a process whose mount namespace is owned by a user
-namespace whose parent is the sandbox's, the one of bwrap's child.
+namespace whose parent is the sandbox's, the one of bwrap's child. It answers
+ok once it has attached the mount list <mounts> (JSON, internal/attach) in
+that namespace and remounted its root read-only.
 `
 
 const defaultSocket = "/run/subid-broker.sock"
@@ -67,6 +70,14 @@ func main() {
 		}
 		return
 	}
+	// The attach helper, run through nsenter in the user namespace above the one owning the held child's mount namespace
+	if len(os.Args) == 2 && os.Args[1] == "attach" {
+		if err := attach.Helper(os.Stdin); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	opts, err := docopt.ParseDoc(usage)
 	if err != nil {
 		slog.Error("Parse arguments", "err", err)
@@ -78,7 +89,13 @@ func main() {
 		slog.Error("Parse <pid>", "err", err)
 		os.Exit(2)
 	}
-	if err := serve(socket, pid); err != nil {
+	path, _ := opts.String("<mounts>")
+	mounts, err := attach.Load(path)
+	if err != nil {
+		slog.Error(err.Error())
+		os.Exit(1)
+	}
+	if err := serve(socket, pid, mounts); err != nil {
 		slog.Error(err.Error())
 		os.Exit(1)
 	}
@@ -149,7 +166,7 @@ func request(body string, pid int) error {
 	return nil
 }
 
-func serve(socket string, pid int) error {
+func serve(socket string, pid int, mounts *attach.List) error {
 	// Opened before the socket exists: the launcher waits for it, so pid is still bwrap's
 	pidfd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
@@ -171,7 +188,7 @@ func serve(socket string, pid int) error {
 		waitExit(pidfd)
 		l.Close()
 	}()
-	srv := &server{bwrap: pid, bwrapPidfd: pidfd}
+	srv := &server{bwrap: pid, bwrapPidfd: pidfd, mounts: mounts}
 	for {
 		conn, err := l.AcceptUnix()
 		if err != nil {
@@ -202,10 +219,12 @@ func waitExit(pidfd int) {
 	}
 }
 
-// What a request is answered with besides itself: bwrap's process, and whether the hold was asked for already
+// What a request is answered with besides itself: bwrap's process, whether the hold was asked for already, and the
+// launcher's mounts
 type server struct {
 	bwrap, bwrapPidfd int
 	held              atomic.Bool
+	mounts            *attach.List
 }
 
 func (srv *server) handle(conn *net.UnixConn) error {

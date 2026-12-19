@@ -27,7 +27,8 @@ Host side, trusted. All run as the host user (uid 1000 below) in the init namesp
    `--shell`) and `--permissions` go through it.
 7. **subid-broker**: a unit of its own, bound to the app unit. Exits when bwrap does, or at once if bwrap is gone
    already; a launcher that gives up on its socket stops the unit, so the broker can't watch whatever takes the pid
-   next (L8window). Writes uid and gid maps for user namespaces in the sandbox.
+   next (L8window). Writes uid and gid maps for user namespaces in the sandbox. Once per launch attaches the mounts of
+   the launcher into M2 and remounts its root read-only, through a helper with every capability in U1 that joins M2.
 8. **netns-netkit**: setcap `cap_net_admin` and `cap_bpf`, setgid `sandbox-uplink`; refuses callers outside group
    `users`. Creates the netkit pair, attaches its programs, registers the addresses of the sandbox, grants ports.
 9. **Call units**: one transient user unit per host command call, bound to the unit of the daemon, with the timeout of
@@ -372,7 +373,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | L5, L6, L7 | `launch-reentry.als` | |
 | L8, L10 | `launch-host.als` | |
 | L11 | `launch-pid.als` | |
-| L12-L16 | `launch-attach.als` | L12: `TestHoldKillsBeforeRelease`, `TestBwrapHoldRefused`, `TestAttachOrder`, `TestAttachFailedKeepsRootWritable`; L13: `TestAuthorizeHold`, `TestHoldServedOnce`, `TestHoldRefusedUsesItUp`; L14: `TestAttachOrder`; L15: `TestOpen`, `TestOpenMakes`, `TestOpenMagicLink`, `TestAttachSourceLinks`, `TestAttachRefused`, `TestAttachOptional`, `TestAttachDestLinks`, `TestAttachRename`; L16: `TestAttachOrder`, `TestAttachReadOnlyTree`, `TestCloneFlags` |
+| L12-L16 | `launch-attach.als` | L12: `TestHoldKillsBeforeRelease`, `TestBwrapHoldRefused`, `TestHoldAttaches`, `TestAttachOrder`, `TestAttachFailedKeepsRootWritable`, the `claude-desktop` check (ChildCheck, NoBwrapRemount); L13: `TestAuthorizeHold`, `TestHoldServedOnce`, `TestHoldRefusedUsesItUp`; L14: `TestAttachOrder`, `TestHoldAttaches`; L15: `TestOpen`, `TestOpenMakes`, `TestOpenMagicLink`, `TestAttachSourceLinks`, `TestAttachRefused`, `TestAttachOptional`, `TestAttachDestLinks`, `TestAttachRename`; L16: `TestAttachOrder`, `TestAttachReadOnlyTree`, `TestCloneFlags` |
 | N1-N14 (N8 and N9 as `M1` and `M2`) | `network.als` | |
 | D1, D2, D4, D5 | `proxy-checks.als` | D1, D2: `TestJudgeMachine`; D1, D2, D4: `TestProxyMachine` |
 

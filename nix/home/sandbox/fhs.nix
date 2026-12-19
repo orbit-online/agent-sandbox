@@ -169,19 +169,15 @@ in
       "--bind /nix ${sl.nixRoot}/nix"
     ];
 
-    # Binds onto a store path or into /etc go into the bwrap of the FHS env: nixpak binds /nix/store after every bind.ro
-    # entry, and the FHS env makes its own /etc
+    # Binds onto a store path or into /etc go into fhsBwrapArgs: nixpak binds /nix/store after every bind.ro entry, and
+    # the FHS env makes its own /etc
     build.fhsEnvArgs =
       args:
       args
       // {
         unsharePid = true;
         runScript = "${lib.getExe appPidScript} ${args.runScript or "bash"}";
-        extraBwrapArgs =
-          args.extraBwrapArgs or [ ]
-          ++ config.build.fhsBwrapArgs
-          # Shallowest first, so a file in a bound directory overrides it
-          ++ map (f: "--ro-bind ${f.source} ${lib.escapeShellArg f.path}") (sl.byDepth config.files);
+        extraBwrapArgs = args.extraBwrapArgs or [ ] ++ config.build.fhsBwrapArgs;
         profile = args.profile or "" + builtins.readFile ./fhs-profile.sh;
         extraBuildCommands = args.extraBuildCommands or "" + ''
           # Links win over the binds of the pasta module of nixpak, and a bind breaks once the host replaces the file

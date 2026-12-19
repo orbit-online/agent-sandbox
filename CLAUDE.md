@@ -20,8 +20,8 @@ and Paseo.
   (`netkit.bpf.c`) and the port grants.
 - `cmd/sandbox-uplink/`: the service that keeps the uplink programs (`uplink.bpf.c`) around einat.
 - `cmd/sandbox-hooks/`: the setcap helper that runs the start and stop hooks of the NixOS module.
-- `cmd/subid-broker/`: writes uid and gid maps for user namespaces inside the sandbox, and answers once per launch
-  for the child the FHS env's bwrap holds (`sandbox-hold`).
+- `cmd/subid-broker/`: writes uid and gid maps for user namespaces inside the sandbox, and once per launch attaches the
+  launcher's mount list (`internal/attach`) where the FHS env's bwrap holds its child (`sandbox-hold`).
 - `cmd/dbus-proxy/`: the session-bus proxy in place of xdg-dbus-proxy. `internal/spec` and `internal/gen` serve its
   tests alone.
 - `cmd/permissions-broker/`: the permissions broker and the MCP server inside the sandbox (`docs/permissions.md`).

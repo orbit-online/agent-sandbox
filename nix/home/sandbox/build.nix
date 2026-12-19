@@ -22,6 +22,9 @@ in
     };
     nixpak = list types.deferredModule;
     fhsBwrapArgs = list types.str;
+    mounts = internal types.package // {
+      description = "The mounts subid-broker attaches into the mount namespace of the app, as JSON.";
+    };
     sw = list types.package // {
       description = "Packages on /run/current-system/sw of the sandbox besides those on PATH.";
     };
