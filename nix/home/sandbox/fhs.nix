@@ -95,11 +95,16 @@ let
     name = "${app}-app-run";
     vars = {
       APP = app;
-      SETSID = lib.getExe' pkgs.util-linux "setsid";
+      IDENT = ids.sandbox;
       SYSTEMD = "${osConfig.systemd.package}/lib/systemd/systemd";
       USER_UNITS = "${userUnits}";
-      APP_LOG = lib.optionalString config.build.appLog (lib.getExe sl.packages.app-log);
-      IDENT = ids.sandbox;
+      SYSTEMD_RUN = lib.getExe' osConfig.systemd.package "systemd-run";
+      SYSTEMD_CAT = lib.getExe' osConfig.systemd.package "systemd-cat";
+      JOURNALCTL = lib.getExe' osConfig.systemd.package "journalctl";
+      ENV = lib.getExe' pkgs.coreutils "env";
+      SETSID = lib.getExe' pkgs.util-linux "setsid";
+      SLEEP = lib.getExe' pkgs.coreutils "sleep";
+      TIMEOUT = lib.getExe' pkgs.coreutils "timeout";
     };
   };
   appPidScript = sl.script "app-pid.sh" {

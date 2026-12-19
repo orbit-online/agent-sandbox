@@ -191,7 +191,7 @@ func TestIdentityArgsJournal(t *testing.T) {
 		units hostUnits
 		want  string
 	}{
-		{hostUnits{Journal: "box", Sandbox: "box_sandbox"}, "--hostname box --ro-bind-try " + src + ".box_sandbox " + dst +
+		{hostUnits{Journal: "box", Sandbox: "box_sandbox"}, "--hostname box --ro-bind " + src + ".box_sandbox " + dst +
 			" --ro-bind-try " + src + ".box " + dst + ".box"},
 		{hostUnits{Journal: "box"}, "--hostname box"},
 	} {
@@ -199,5 +199,10 @@ func TestIdentityArgsJournal(t *testing.T) {
 		if got := strings.Join(args, " "); err != nil || got != c.want {
 			t.Errorf("%+v: %q %v, want %q", c.units, got, err, c.want)
 		}
+	}
+	// The output of the app reaches the launcher through that journal alone
+	writeFiles(t, d, map[string]string{"machine-id": "not an id\n"})
+	if args, err := identityArgs(l, &hostUnits{Journal: "box", Sandbox: "box_sandbox"}); err == nil {
+		t.Errorf("Without a machine id: %q", args)
 	}
 }

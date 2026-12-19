@@ -189,8 +189,11 @@
           "journalctl --namespace=claude-desktop --no-pager -o cat -t dbus-proxy -p warning | grep -q member=getClipboardContents",
           timeout=30)
       assert "time=" not in host_journal("claude-desktop", "-t dbus-proxy -p warning"), "slog's time in the journal"
-      # supervise logs under the same name as what it pumps from the app, so only the namespace tells them apart.
+      # The app writes under the name the launcher logs under, so only the namespace tells them apart. It writes from
+      # its scope of the systemd --user inside.
       assert "agent-sandbox: ready" in host_journal("claude-desktop_sandbox", "-t claude-desktop")
+      app_cgroup = host_journal("claude-desktop_sandbox", "--output-fields=_SYSTEMD_CGROUP -t claude-desktop -n 1").strip()
+      assert app_cgroup.endswith("/claude-desktop-app.service/sandbox/user/app.slice/claude-desktop.scope"), app_cgroup
       assert "agent-sandbox: ready" not in host_journal("claude-desktop", "")
       launcher = host_journal("claude-desktop", "-t claude-desktop")
       timeline = host_journal("claude-desktop", "-o short-precise -t claude-desktop -t dbus-proxy -g 'Step|Started|Listening'")
@@ -216,14 +219,14 @@
           "journalctl --namespace=claude-desktop_sandbox --no-pager -o cat --output-fields=_SYSTEMD_CGROUP -t probe-in -n 1").strip()
       assert cgroup.endswith("/claude-desktop-app.service/sandbox/app"), cgroup
 
-  with subtest("a journal of the sandbox's own: journald as alice in its systemd --user, /dev/log, the output of the app from its first line, kept in the state dir across a restart, nothing of the journald of the host"):
+  with subtest("a journal of the sandbox's own: journald as alice in its systemd --user, /dev/log, the output of the app from its first line, kept in the state dir across a restart, whose ready line ends no later start, nothing of the journald of the host"):
       offline_state = "/home/alice/.local/share/agent-sandbox/claude-desktop-offline"
       def offline_cmd(cmd):
           return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-offline --exec {cmd}")
       def in_offline(cmd):
           return workstation.succeed(offline_cmd(cmd))
       probes = offline_cmd("journalctl --no-pager -o cat -t probe-log -t probe-cat") + " | grep -c hello-from | grep -qx 2"
-      offline_pid = launch("claude-desktop-offline", f"{offline_state}/home")[0]
+      launch("claude-desktop-offline", f"{offline_state}/home")
       offline_id = in_offline("cat /etc/machine-id").strip()
       assert in_offline("readlink /dev/log").strip() == "/run/systemd/journal/dev-log"
       in_offline("logger -t probe-log hello-from-dev-log")
@@ -244,19 +247,22 @@
       host = workstation.succeed("journalctl --namespace=claude-desktop-offline --no-pager -o cat")
       assert "level=INFO msg=Step step=sandbox" in host and "agent-sandbox: ready" not in host, host
       app_lines = offline_cmd("journalctl --no-pager -o cat -t claude-desktop-offline")
-      # The first line of the stub, printed before the journald of the sandbox listens
+      # The first line of the stub, and its ready line, which ended the splash from there
       workstation.wait_until_succeeds(f"{app_lines} | grep -qx stub-app-start-claude-desktop-offline", timeout=30)
-      # Written to the stdout of the app once the journald inside listens. The arithmetic keeps the line out of the
-      # command lines the host logs
-      in_offline(f"sh -c 'echo app-out-$((6*7)) >/proc/{offline_pid}/fd/1'")
-      workstation.wait_until_succeeds(f"{app_lines} | grep -qx app-out-42", timeout=30)
+      workstation.succeed(f"{app_lines} | grep -qx 'agent-sandbox: ready'")
       workstation.succeed("journalctl --namespace='*' --no-pager -o cat >/tmp/host-journals"
-                          " && grep -q 'msg=Step step=sandbox' /tmp/host-journals && ! grep -q app-out-42 /tmp/host-journals"
+                          " && grep -q 'msg=Step step=sandbox' /tmp/host-journals"
                           " && ! grep -qx stub-app-start-claude-desktop-offline /tmp/host-journals")
       workstation.succeed("systemctl --user -M alice@ stop claude-desktop-offline-app")
       as_alice(f"/run/current-system/sw/bin/rm {offline_state}/home/stub-app.log")
+      # L18: the ready line of the first run in the kept journal doesn't end the start, which waits for the app's, 5 s
+      # after the app wrote its line to stub-app.log.
+      as_alice(f"/run/current-system/sw/bin/touch {offline_state}/home/stub-slow-ready")
       launch("claude-desktop-offline", f"{offline_state}/home")
+      now, logged = map(float, workstation.succeed(f"date +%s.%N; stat -c %.9Y {offline_state}/home/stub-app.log").split())
+      assert now - logged >= 4, f"started {now - logged:.1f} s after the app, before its ready line"
       workstation.wait_until_succeeds(probes, timeout=30)
+      assert workstation.succeed(f"{app_lines} | grep -cx 'agent-sandbox: ready'").strip() == "2"
       workstation.succeed("systemctl --user -M alice@ stop claude-desktop-offline-app")
       as_alice(f"/run/current-system/sw/bin/rm {offline_state}/home/stub-app.log")
 
@@ -365,10 +371,11 @@
           "systemctl --user -M alice@ show -P BindsTo claude-desktop-subid"), "subid-broker isn't bound to the app"
 
   gc_dir = "${stateDir}/nix/var/claude-desktop"
-  with subtest("the sandbox's systemd --user: beside the app, its timers, and the store GC its path unit starts"):
+  with subtest("the sandbox's systemd --user: the app its scope, its timers, and the store GC its path unit starts"):
       assert in_sandbox("systemctl --user is-system-running").strip() == "running"
       assert in_sandbox("cat /sys/fs/cgroup/user/init.scope/cgroup.procs").strip()
-      assert "100" in in_sandbox("cat /sys/fs/cgroup/app/cgroup.procs").split()
+      assert "100" in in_sandbox("cat /sys/fs/cgroup/user/app.slice/claude-desktop.scope/cgroup.procs").split()
+      assert in_sandbox("systemctl --user is-active claude-desktop.scope").strip() == "active"
       timers = in_sandbox("systemctl --user list-timers --all --no-legend")
       assert "claude-desktop-store-gc.timer" in timers, timers
       # The launch moved the GC root, so the path unit collects at once.

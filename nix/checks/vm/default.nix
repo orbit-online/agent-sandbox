@@ -398,8 +398,8 @@ let
             f"echo {shlex.quote(cmd)} | {env} /etc/profiles/per-user/alice/bin/claude-desktop --shell"
         ))
 
-    # The bind at /sys/fs/cgroup can't stop a cgroup2 mount in nested namespaces, with or without nsdelegate. The mount
-    # is rooted at sandbox/app/, where the re-entry runs.
+    # The bind at /sys/fs/cgroup can't stop a cgroup2 mount in nested namespaces. The mount is rooted at sandbox/app/,
+    # where the re-entry runs.
     def fresh_cgroup2_mount(run, unit_root):
         root = f"{unit_root}/sandbox/app"
         mount = ("d=$(mktemp -d) && mount -t cgroup2 none $d && mkdir $d/fresh-probe"

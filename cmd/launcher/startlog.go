@@ -12,8 +12,7 @@ import (
 )
 
 // Only the helpers on the host write the namespace of the host side, so its identifiers can label what the splash
-// shows. That of the sandbox holds whatever the sandbox wrote there, shown only as output of the app
-// (models/journal.als, S15)
+// shows (models/journal.als, S15). No journal the sandbox writes is read here (launch-ready.als, L19)
 
 // journald wakes a follower on a timer, 250 ms to over 450 ms after an entry and in batches, so a marker counts from
 // at, when journald received it
@@ -147,23 +146,7 @@ func failureLogs(cfg *config, began time.Time, pumped *tail) (host, app string) 
 			lines = append(lines, e.ident+": "+readable(e.msg))
 		}, since(began), "--priority=warning", "--lines="+strconv.Itoa(hostLines))
 	}
-	host = strings.Join(lines, "\n")
-	if cfg.SandboxJournal == "" {
-		return host, pumped.String()
-	}
-	out := &tail{max: tailMax}
-	err := journalctl(cfg, cfg.SandboxJournal, func(e entry) {
-		// The pump's lines, the app's own, carry the launcher's name
-		if e.ident == progName(cfg) {
-			out.add(e.msg)
-		} else {
-			out.add(e.ident + ": " + e.msg)
-		}
-	}, since(began), "--lines=1000")
-	if err != nil || len(out.lines) == 0 {
-		return host, pumped.String()
-	}
-	return host, out.String()
+	return strings.Join(lines, "\n"), pumped.String()
 }
 
 // readable drops the level from a line of slog's text, and the quotes from its message:

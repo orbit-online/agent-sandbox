@@ -123,13 +123,11 @@ func supervise(cfg *config, vars, args []string) error {
 		stop()
 		return failStart(cfg, sp, fmt.Sprintf("Start nixpak's launcher: %v", err), began, tail)
 	}
-	out, endLog := appLog(cfg)
-	defer endLog()
 	var pumps sync.WaitGroup
 	pumps.Add(2)
 	go func() {
 		defer pumps.Done()
-		pump(stdout, out, tail, func(line string) {
+		pump(stdout, tail, func(line string) {
 			if line == cfg.Ready {
 				once.Do(func() { close(ready) })
 			}
@@ -137,7 +135,7 @@ func supervise(cfg *config, vars, args []string) error {
 	}()
 	go func() {
 		defer pumps.Done()
-		pump(stderr, out, tail, nil)
+		pump(stderr, tail, nil)
 	}()
 	exited := make(chan struct{})
 	go func() {
@@ -324,34 +322,21 @@ func activate(cfg *config, sp *splash) {
 	sp.send(splashState{Activate: string(token)})
 }
 
-// The output of nixpak's launcher, the app's among it, goes to the journal namespace of the sandbox, which the app
-// can write to anyway: a flood of it can't push the entries of the host side out of theirs (models/journal.als). Without
-// that namespace it goes nowhere, as stderr is the host side, where it would pass for lines of the launcher (S15)
-func appLog(cfg *config) (w io.Writer, end func()) {
-	if cfg.SandboxJournal == "" {
-		return io.Discard, func() {}
-	}
-	w, end, err := journal.Cat(cfg.Tools.SystemdCat, cfg.SandboxJournal, progName(cfg))
-	if err != nil {
-		slog.Warn("The app's output goes to the launcher's journal", "err", err)
-		return os.Stderr, func() {}
-	}
-	return w, end
-}
-
-func pump(r io.Reader, w io.Writer, tail *tail, line func(string)) {
+// The output of nixpak's launcher is text the sandbox wrote, the lines of the app among it, which app-run.sh copies from
+// the journal of the sandbox. It goes to no journal: stderr is the host side, where it would pass for lines of the
+// launcher (S15)
+func pump(r io.Reader, tail *tail, line func(string)) {
 	s := bufio.NewScanner(r)
 	s.Buffer(make([]byte, 64<<10), 1<<20)
 	for s.Scan() {
 		t := s.Text()
-		fmt.Fprintln(w, t)
 		tail.add(t)
 		if line != nil {
 			line(t)
 		}
 	}
-	// A line past the buffer: the rest still goes through, unsplit
-	io.Copy(w, r)
+	// Past a line longer than the buffer the scanner stops: the rest is read, so the sandbox doesn't block on the pipe
+	io.Copy(io.Discard, r)
 }
 
 const tailMax = 64 << 10

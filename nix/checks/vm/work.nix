@@ -138,7 +138,7 @@
           assert sent["app"] == app_id, f"the portal saw {launcher}'s notification come from {sent}"
           workstation.succeed(f"grep -qx StartupWMClass={app_id} {apps}/{app_id}.desktop")
 
-  with subtest("The sandbox runs in its unit's delegated cgroup, the app in sandbox/app"):
+  with subtest("The sandbox runs in its unit's delegated cgroup, the app in its scope of the systemd --user inside"):
       user = "/user.slice/user-1000.slice/user@1000.service"
       work_slice = f"{user}/claude\\x2ddesktop\\x2dwork.slice"
       unit_root = f"/sys/fs/cgroup{work_slice}/claude-desktop-work-app.service"
@@ -156,8 +156,10 @@
       assert main_pid("claude-desktop-work-app") in procs("supervisor/")
       sandbox_procs = procs("sandbox/app/")
       assert str(bwrap_info("com.anthropic.Claude.work")["child-pid"]) in sandbox_procs, sandbox_procs
-      app = next(p for p in sandbox_procs
-                 if workstation.execute(f"tr '\\0' ' ' </proc/{p}/cmdline")[1].endswith("/sleep infinity "))
+      app_procs = procs("sandbox/user/app.slice/claude-desktop.scope/")
+      app = next((p for p in app_procs
+                  if workstation.execute(f"tr '\\0' ' ' </proc/{p}/cmdline")[1].endswith("/sleep infinity ")), None)
+      assert app, f"no stand-in app in claude-desktop.scope: {app_procs}"
       workstation.succeed(f"tr '\\0' '\\n' </proc/{app}/environ | grep -qx WAYLAND_DISPLAY=wayland-0")
       assert cgroup(bwrap_info()["child-pid"]) == f"{user}/claude\\x2ddesktop.slice/claude-desktop-app.service/sandbox/app"
       workstation.wait_until_succeeds("systemctl --user -M alice@ is-active claude-desktop-work-permissions", timeout=60)
@@ -172,7 +174,7 @@
       assert dirs == ["/sys/fs/cgroup/app", "/sys/fs/cgroup/user"], dirs
       top = [l.split() for l in in_work("cat /proc/self/mountinfo").splitlines() if l.split()[4] == "/sys/fs/cgroup"][-1]
       assert top[3] == "/" and "rw" in top[5].split(","), top
-      # The launcher binds the tree writable only with nsdelegate.
+      # The launcher starts only with nsdelegate.
       flags = workstation.succeed("grep -m1 ' - cgroup2 ' /proc/self/mountinfo").split()[-1]
       assert "nsdelegate" in flags.split(","), flags
       # The caps sit on the unit cgroup, out of reach of the sandbox: 64 cgroups below sandbox/, 4 levels deep.

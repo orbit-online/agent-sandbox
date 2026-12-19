@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"errors"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -169,6 +168,7 @@ func TestSuperviseSteps(t *testing.T) {
 	}
 }
 
+// The output of the app reaches the splash through the pipe alone, and goes to no journal (L19, S15)
 func TestSuperviseFailureLogs(t *testing.T) {
 	w := newWorld(t)
 	notifySocket(t)
@@ -177,17 +177,20 @@ func TestSuperviseFailureLogs(t *testing.T) {
 	w.cfg.Splash = []string{fakeSplash(w, splashIn)}
 	w.file("warnings", `{"SYSLOG_IDENTIFIER":"app-test","MESSAGE":"level=WARN msg=\"No uplink yet\""}
 `)
-	w.file("sandbox", `{"SYSLOG_IDENTIFIER":"app-test","MESSAGE":"app says hi"}
-{"SYSLOG_IDENTIFIER":"probe","MESSAGE":"no peer"}
+	w.file("sandbox", `{"SYSLOG_IDENTIFIER":"app-test","MESSAGE":"planted"}
 `)
-	w.cfg.NixpakLauncher = w.script("nixpak", "exit 3")
+	w.cfg.NixpakLauncher = w.script("nixpak", "echo 'app says hi'; echo 'probe: no peer' >&2; exit 3")
 	if err := supervise(w.cfg, nil, nil); err == nil {
 		t.Fatal("Started")
 	}
 	in, _ := os.ReadFile(splashIn)
 	if !strings.Contains(string(in), `"host":"app-test: No uplink yet"`) ||
-		!strings.Contains(string(in), `"log":"app says hi\nprobe: no peer"`) {
+		!strings.Contains(string(in), `app says hi`) || !strings.Contains(string(in), `probe: no peer`) ||
+		strings.Contains(string(in), "planted") {
 		t.Errorf("The splash got:\n%s", in)
+	}
+	if c := w.calls(); strings.Contains(c, w.cfg.SandboxJournal) {
+		t.Errorf("Used the namespace of the sandbox:\n%s", c)
 	}
 	if msg, _ := os.ReadFile(resultFile(w.cfg)); string(msg) != "The app didn't start (exit status 3).\napp-test: No uplink yet\n" {
 		t.Errorf("Result %q", msg)
@@ -209,14 +212,5 @@ func TestSuperviseStateWarning(t *testing.T) {
 	expectMsg(t, msgs, "READY=1")
 	if !strings.Contains(buf.String(), `level=WARN msg="Prepare the sandbox's home" output="app-state: Left x as it was"`) {
 		t.Errorf("Logged:\n%s", buf.String())
-	}
-}
-
-// Without a namespace of the sandbox on the host, the output of the app reaches no journal: stderr is the host side
-func TestAppLogNowhere(t *testing.T) {
-	w, end := appLog(&config{})
-	defer end()
-	if w != io.Discard {
-		t.Errorf("The output of the app goes to %v", w)
 	}
 }

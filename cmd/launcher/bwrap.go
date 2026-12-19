@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/exec"
 	"os/user"
@@ -108,11 +107,10 @@ func runBwrap(o bwrapOpts, args []string) error {
 		if err != nil {
 			return err
 		}
-		cgRO, err := layOutCgroups(&spec)
-		if err != nil {
+		if err := layOutCgroups(&spec); err != nil {
 			return err
 		}
-		sock, err := startSubidBroker(o.units, o.subidBroker, o.mounts, spec.CgRoot+"/sandbox", cgRO)
+		sock, err := startSubidBroker(o.units, o.subidBroker, o.mounts, spec.CgRoot+"/sandbox")
 		if err != nil {
 			return err
 		}
@@ -213,16 +211,12 @@ func readSubid(path, user string, own int) ([]int, error) {
 }
 
 // subid-broker gets the pid of this process, which becomes bwrap, and ends with it
-func startSubidBroker(u *hostUnits, broker, mounts, cgroup string, cgroupRO bool) (string, error) {
+func startSubidBroker(u *hostUnits, broker, mounts, cgroup string) (string, error) {
 	sock := filepath.Join(runtimeDir(), fmt.Sprintf("subid-broker-%d.sock", os.Getpid()))
 	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
 		return "", err
 	}
-	args := []string{broker}
-	if cgroupRO {
-		args = append(args, "--cgroup-ro")
-	}
-	args = append(args, sock, strconv.Itoa(os.Getpid()), mounts, cgroup)
+	args := []string{broker, sock, strconv.Itoa(os.Getpid()), mounts, cgroup}
 	if err := u.start("subid", u.Journal, "subid-broker", nil, args...); err != nil {
 		return "", err
 	}
@@ -281,39 +275,42 @@ func dataFd(data string, fd int) error {
 // moves bwrap's child into sandbox/app/.
 // nsdelegate guards only the root of the cgroup namespace of the writer: from a nested one, rooted at app/, the
 // sandbox writes the files of sandbox/. So the caps go on the cgroup of the unit, which it has no path to
-func layOutCgroups(spec *helperSpec) (bool, error) {
+func layOutCgroups(spec *helperSpec) error {
+	mi, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return err
+	}
+	if err := nsdelegate(mi); err != nil {
+		return err
+	}
 	// cgroup v2 alone: one line, 0::PATH
 	self, err := os.ReadFile("/proc/self/cgroup")
 	if err != nil {
-		return false, err
+		return err
 	}
 	cg := strings.TrimPrefix(strings.TrimSpace(string(self)), "0::")
 	parent, ok := strings.CutSuffix(cg, "/supervisor")
 	if !ok {
-		return false, fmt.Errorf("Not in the app's unit's supervisor cgroup but in %s", cg)
+		return fmt.Errorf("Not in the app's unit's supervisor cgroup but in %s", cg)
 	}
 	spec.CgRoot = "/sys/fs/cgroup" + parent
 	// Unbounded, the cgroups of the sandbox would cost the kernel memory without end. 64 below sandbox/, app/ included,
 	// 4 deep: 66 and 5 counted from the cgroup of the unit
 	for f, v := range map[string]string{"cgroup.max.descendants": "66", "cgroup.max.depth": "5"} {
 		if err := os.WriteFile(filepath.Join(spec.CgRoot, f), []byte(v), 0); err != nil {
-			return false, err
+			return err
 		}
 	}
 	if err := os.Mkdir(spec.CgRoot+"/sandbox", 0o755); err != nil {
-		return false, err
+		return err
 	}
 	if err := os.Mkdir(spec.CgRoot+"/sandbox/app", 0o755); err != nil {
-		return false, err
-	}
-	ro, err := cgroupReadOnly()
-	if err != nil {
-		return false, err
+		return err
 	}
 	// cpu for the weights of its scopes; cpuset, where the host delegates it (delegateCpuset), for k3s and kubelet
 	have, err := os.ReadFile(spec.CgRoot + "/cgroup.controllers")
 	if err != nil {
-		return false, err
+		return err
 	}
 	for _, c := range []string{"memory", "pids", "cpu", "cpuset"} {
 		for _, h := range strings.Fields(string(have)) {
@@ -324,25 +321,20 @@ func layOutCgroups(spec *helperSpec) (bool, error) {
 	}
 	if len(spec.Ctl) > 0 {
 		if err := os.WriteFile(spec.CgRoot+"/cgroup.subtree_control", []byte(strings.Join(spec.Ctl, " ")), 0); err != nil {
-			return false, err
+			return err
 		}
 	}
-	return ro, nil
+	return nil
 }
 
-// Without nsdelegate the kernel neither keeps the sandbox from the files of its root nor checks moves against its
-// namespace, so the bind is read-only and the sandbox runs without its systemd --user. A cgroup2 mount of its own in
-// nested user and cgroup namespaces (FS_USERNS_MOUNT) still writes its subtree, and nothing outside sandbox/. Nor can
-// it set nsdelegate: only a mount in the host cgroup namespace sets the options of the superblock
-// (apply_cgroup_root_flags in kernel/cgroup/cgroup.c)
-func cgroupReadOnly() (bool, error) {
-	mi, err := os.ReadFile("/proc/self/mountinfo")
-	if err != nil {
-		return false, err
-	}
+// The app runs as a unit of the systemd --user of the sandbox, which writes the cgroup of the sandbox. Without nsdelegate
+// the kernel would neither keep the sandbox from the files of the root of its cgroup namespace nor check a move against
+// that namespace. Nor can the sandbox set the option: only a mount in the cgroup namespace of the host sets the options
+// of the superblock (apply_cgroup_root_flags in kernel/cgroup/cgroup.c)
+func nsdelegate(mountinfo []byte) error {
 	// The options of the superblock, last on the line: the same for every cgroup2 mount
 	flags := ""
-	for line := range strings.SplitSeq(string(mi), "\n") {
+	for line := range strings.SplitSeq(string(mountinfo), "\n") {
 		if strings.Contains(line, " - cgroup2 ") {
 			f := strings.Fields(line)
 			flags = f[len(f)-1]
@@ -350,15 +342,13 @@ func cgroupReadOnly() (bool, error) {
 		}
 	}
 	if strings.Contains(","+flags+",", ",nsdelegate,") {
-		return false, nil
+		return nil
 	}
 	if flags == "" {
 		flags = "none"
 	}
-	slog.Warn("cgroup2 is mounted without nsdelegate, so the sandbox's cgroup is bound read-only and it runs without its "+
-		"systemd --user. The sandbox can still write its own cgroups through a cgroup2 mount of its own, though nothing "+
-		"outside them. A cgroup2 mount in the host's cgroup namespace without the option clears it (cilium's at "+
-		"/run/cilium/cgroupv2 does). As root, 'mount -o remount,nsdelegate,memory_recursiveprot,memory_hugetlb_accounting "+
-		"/sys/fs/cgroup' restores systemd's options; then start the app again", "options", flags)
-	return true, nil
+	return fmt.Errorf("cgroup2 is mounted without nsdelegate (options %s), which the sandbox needs for its systemd --user. "+
+		"A cgroup2 mount in the host's cgroup namespace without the option clears it (cilium's at /run/cilium/cgroupv2 "+
+		"does). As root, 'mount -o remount,nsdelegate,memory_recursiveprot,memory_hugetlb_accounting /sys/fs/cgroup' "+
+		"restores systemd's options; then start the app again", flags)
 }

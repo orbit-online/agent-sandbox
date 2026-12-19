@@ -59,16 +59,15 @@ filter=topic=agent-sandbox component=systemd environment.container=agent-sandbox
 -- services-manager/annotations --
 @heading=## Services and logs
 -- services-manager/instructions --
-A `systemd --user` runs in the sandbox, started right after the app in the
-cgroup `user/` beside the app's `app/`, and gone with it. `systemctl --user`
-reaches it over its private socket. It has no D-Bus, so `systemd-run`'s
-`--wait`, `--pipe`, `--pty` and `--shell` don't work; its units get the
-session bus. Its timers run `<app>-store-gc` at the launcher's
-`storeGc.frequency` (weekly by default) and when the launcher moved the
-store's GC root, catching up after a time the sandbox wasn't running, and
-the launcher's `units` (from the user's config). Units of your own go in `~/.config/systemd/user`. On a host that
-mounts cgroup2 without `nsdelegate` there's no manager and none of this
-runs.
+A `systemd --user` runs in the sandbox, in the cgroup `user/`, and is gone
+with it. The app is its scope `<app>.scope`, which ends the sandbox when the
+app ends. `systemctl --user` reaches it over its private socket. It has no
+D-Bus, so `systemd-run`'s `--wait`, `--pipe`, `--pty` and `--shell` don't
+work; its units get the session bus. Its timers run `<app>-store-gc` at the
+launcher's `storeGc.frequency` (weekly by default) and when the launcher
+moved the store's GC root, catching up after a time the sandbox wasn't
+running, and the launcher's `units` (from the user's config). Units of your
+own go in `~/.config/systemd/user`.
 -- services-journal/pragmas --
 filter=topic=agent-sandbox component=systemd environment.container=agent-sandbox
 -- services-journal/annotations --
@@ -85,19 +84,17 @@ The journal of the sandbox, the one `journalctl`, `logger` and
 says which:
 
 - `host`: a journald namespace of the host,
-  `--namespace=<app>[-<name>]_sandbox` there. It takes the output of the
-  app (the stderr of Chromium) and the units of the manager. You read the
-  namespace of the host side too, but can't write to it:
-  `journalctl --namespace=<it>` (`ls /var/log/journal` shows the name).
+  `--namespace=<app>[-<name>]_sandbox` there. You read the namespace of the
+  host side too, but can't write to it: `journalctl --namespace=<it>`
+  (`ls /var/log/journal` shows the name).
 - `sandbox`: a journald in the sandbox, the unit `<app>-journald` of the
-  manager, keeps it in `/var/log/journal`, which lasts across restarts. It
-  takes the units of the manager and the output of the app,
-  `journalctl -t <app>[-<name>]`, from its first line: `app-log`, a
-  process beside the app, copies it there and holds up to 256 KiB until the
-  journald listens or catches up. The namespace of the host side isn't
-  readable here.
+  manager, keeps it in `/var/log/journal`, which lasts across restarts. The
+  namespace of the host side isn't readable here.
 - `volatile`: as `sandbox`, kept in `/run/log/journal` and gone when the
   sandbox ends.
+
+It takes the units of the manager and the output of the app (the stderr of
+Chromium among it), `journalctl -t <app>[-<name>]`, from its first line.
 -- services-cgroups/pragmas --
 filter=topic=agent-sandbox component=systemd environment.container=agent-sandbox
 -- services-cgroups/annotations --
@@ -381,13 +378,6 @@ every core, hence `--max-jobs 4 --cores 4`, for example with
 limit a little above the job's measured peak
 (`systemctl --user show -P MemoryPeak NAME.scope` before the stop); the
 repo's CLAUDE.md may name it.
-
-When the host mounts cgroup2 without `nsdelegate`, the launcher binds the
-sandbox's cgroup read-only and there's no `systemd --user`: run the job
-without a scope, at those `--max-jobs` and `--cores`, and tell the user.
-The launcher's warning in the journal namespace of the host side says how
-to fix the host: `journalctl --namespace=<app>[-<name>] -p warning`, here
-with the journal `host`, on the host otherwise.
 -- nix-store/pragmas --
 filter=topic=agent-sandbox component=nix environment.container=agent-sandbox
 -- nix-store/annotations --

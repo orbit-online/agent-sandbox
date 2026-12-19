@@ -34,6 +34,11 @@ let
       bus=''${BASH_REMATCH[1]}
     fi
     echo "$$ $(ns net) $(ns mnt) $(ns pid) $caps $bus" >>"$HOME/stub-app.log"
+    # A window that takes its time.
+    if [[ -e $HOME/stub-slow-ready ]]; then
+      ${lib.getExe' coreutils "rm"} "$HOME/stub-slow-ready"
+      ${lib.getExe' coreutils "sleep"} 5
+    fi
     # The patched asar of the real app prints this once its first window is ready.
     echo 'agent-sandbox: ready'
     if [[ -e $HOME/stub-relaunch ]]; then

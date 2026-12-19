@@ -25,7 +25,7 @@ import (
 const usage = `subid-broker - Write uid and gid maps for user namespaces inside a sandbox
 
 Usage:
-  subid-broker [--cgroup-ro] <socket> <pid> <mounts> <cgroup>
+  subid-broker <socket> <pid> <mounts> <cgroup>
 
 Listens on <socket> for map requests from inside the sandbox, which reaches it
 at /run/subid-broker.sock. The client and the target process must belong to
@@ -45,8 +45,7 @@ per launch, and only for a process whose mount namespace is owned by a user
 namespace whose parent is the sandbox's, the one of bwrap's child. It answers
 ok once it has attached the mount list <mounts> (JSON, internal/attach) in
 that namespace, with a bind of the cgroup directory <cgroup> at
-/sys/fs/cgroup (read-only with --cgroup-ro), and remounted its root
-read-only.
+/sys/fs/cgroup, and remounted its root read-only.
 `
 
 const defaultSocket = "/run/subid-broker.sock"
@@ -93,9 +92,7 @@ func main() {
 	}
 	path, _ := opts.String("<mounts>")
 	cgroup, _ := opts.String("<cgroup>")
-	cgroupRO, _ := opts.Bool("--cgroup-ro")
-	mounts, err := attach.Load(path, attach.Mount{Type: attach.TypeBind, RW: !cgroupRO, Source: cgroup,
-		Dest: "/sys/fs/cgroup"})
+	mounts, err := attach.Load(path, attach.Mount{Type: attach.TypeBind, RW: true, Source: cgroup, Dest: "/sys/fs/cgroup"})
 	if err != nil {
 		slog.Error(err.Error())
 		os.Exit(1)

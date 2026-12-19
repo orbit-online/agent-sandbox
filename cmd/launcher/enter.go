@@ -125,8 +125,8 @@ func closeInherited() error {
 }
 
 // In sandbox/app/ the re-entry ends with the unit, as everything in the sandbox does, and systemd-run --user --scope
-// works inside. The sandbox writes that cgroup where the cgroup2 of the host has nsdelegate, so it can freeze or kill
-// the launcher there, or make the write fail by removing app/: its own re-entry stopped, nothing more
+// works inside. The sandbox writes that cgroup, so it can freeze or kill the launcher there, or make the write fail by
+// removing app/: its own re-entry stopped, nothing more
 func joinCgroup(cfg *config) error {
 	out, err := exec.Command(cfg.Tools.Systemctl, "--user", "show", "-P", "ControlGroup", cfg.Unit).Output()
 	cg := strings.TrimSpace(string(out))

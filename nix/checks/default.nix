@@ -358,6 +358,49 @@ let
   customDoc = sandboxedOf (
     nixos (enabled // { environmentFile = pkgs.writeText "custom-environment.md" "custom"; })
   );
+  # app-pid.sh and app-run.sh as the module builds them, with stand-ins for systemd, which a build can't run: systemd-run
+  # and systemd-cat pass on what they wrap with the variables each sets, journalctl follows nothing, fails --sync, as
+  # the journald of the host does, and says when it catches up
+  appPidStubbed =
+    let
+      script =
+        file: vars:
+        pkgs.writeShellApplication {
+          name = lib.removeSuffix ".sh" file;
+          text =
+            lib.concatLines (lib.mapAttrsToList (n: v: "readonly ${n}=${lib.escapeShellArg v}") vars)
+            + builtins.readFile (../home/sandbox + "/${file}");
+        };
+      wrap = var: pkgs.writeShellScript "wrap" ''
+        while [[ $1 != -- ]]; do shift; done
+        shift
+        ${var} exec "$@"
+      '';
+      run = script "app-run.sh" {
+        APP = "claude-desktop";
+        IDENT = "claude-desktop";
+        SYSTEMD = pkgs.writeShellScript "systemd" "exec ${lib.getExe' pkgs.coreutils "sleep"} infinity";
+        USER_UNITS = "/var/empty";
+        SYSTEMD_RUN = wrap "INVOCATION_ID=1";
+        SYSTEMD_CAT = wrap "JOURNAL_STREAM=1:2";
+        JOURNALCTL = pkgs.writeShellScript "journalctl" ''
+          case " $* " in
+          *" --sync "*) exit 1 ;;
+          *" -f "*) exec ${lib.getExe' pkgs.coreutils "sleep"} infinity ;;
+          *" -o cat "*) echo caught-up ;;
+          esac
+        '';
+        ENV = lib.getExe' pkgs.coreutils "env";
+        SETSID = lib.getExe' pkgs.util-linux "setsid";
+        SLEEP = lib.getExe' pkgs.coreutils "sleep";
+        TIMEOUT = lib.getExe' pkgs.coreutils "timeout";
+      };
+    in
+    script "app-pid.sh" {
+      APP_PID = "100";
+      SETPRIV = lib.getExe' pkgs.util-linux "setpriv";
+      RUN = lib.getExe run;
+    };
 
   evalTests = {
     testAssertionsHold = {
@@ -1274,8 +1317,8 @@ let
         };
       };
     # host binds the sockets of the namespace on the host; sandbox and volatile ship the units of a journald, its
-    # storage and its size drop-in, and have app-log copy the output of the app there, sandbox with journal/ of the state
-    # dir mounted. Only host has a namespace on the host for what the sandbox writes
+    # storage, no rate limit and its size drop-in, sandbox with journal/ of the state dir mounted. Only host has a
+    # namespace on the host for what the sandbox writes
     testJournalModes =
       let
         sys = nixos (
@@ -1299,7 +1342,6 @@ let
           in
           {
             inherit (l.build.launcherConfig) sandboxJournal;
-            inherit (l.build) appLog;
             mount = lib.mapAttrs (_: m: { inherit (m) src rw missing; }) (
               lib.filterAttrs (p: _: p == "/var/log/journal") l.permissions.mounts
             );
@@ -1330,7 +1372,6 @@ let
           failed = [ ];
           default = {
             sandboxJournal = "claude-desktop_sandbox";
-            appLog = false;
             mount = { };
             core = false;
             units = [ ];
@@ -1344,7 +1385,6 @@ let
           };
           box = {
             sandboxJournal = null;
-            appLog = true;
             mount."/var/log/journal" = {
               src = "${state}-box/journal";
               rw = true;
@@ -1359,14 +1399,13 @@ let
             sockets = [ ];
             devLog = false;
             conf = {
-              "/etc/systemd/journald.conf" = "[Journal]\nStorage=persistent\n";
+              "/etc/systemd/journald.conf" = "[Journal]\nStorage=persistent\nRateLimitIntervalSec=0\n";
               "/etc/systemd/journald.conf.d/size.conf" = size;
             };
             flush = true;
           };
           ram = {
             sandboxJournal = null;
-            appLog = true;
             mount = { };
             core = false;
             units = [
@@ -1377,7 +1416,7 @@ let
             sockets = [ ];
             devLog = false;
             conf = {
-              "/etc/systemd/journald.conf" = "[Journal]\nStorage=volatile\n";
+              "/etc/systemd/journald.conf" = "[Journal]\nStorage=volatile\nRateLimitIntervalSec=0\n";
               "/etc/systemd/journald.conf.d/size.conf" = "[Journal]\nRuntimeMaxUse=4M\n";
             };
             flush = false;
@@ -3606,7 +3645,6 @@ in
       permissions-broker
       permissions-window
       request-send
-      app-log
       ;
 
     # S12. No package build holds the sources of every binary, so this check reads them all.
@@ -3725,7 +3763,7 @@ in
           workClosure = pkgs.closureInfo { rootPaths = [ work ]; };
           inherit work;
           customClosure = pkgs.closureInfo { rootPaths = [ customDoc ]; };
-          inherit asarPatch;
+          inherit asarPatch appPidStubbed;
           prelude = system.config.home-manager.users.alice.agent-sandbox.claude-desktop.build.wrapperPrelude;
         }
         ''
@@ -3794,13 +3832,25 @@ in
           # still drop them.
           caps=$(unshare --user --map-user=1000 --keep-caps --mount "''${roRoot[@]}" "$appPid" grep -E '^Cap(Eff|Amb):' /proc/self/status)
           [[ $(grep -c ':\s*0*$' <<<"$caps") == 2 ]] || { echo "the app keeps capabilities: $caps" >&2; exit 1; }
-          # In a pid ns that user namespace owns, it sets the pid. Neither the app nor $PPID, the shell that waits for
-          # it, keeps a capability (L4).
-          got=$(unshare --user --map-user=1000 --keep-caps --pid --fork --mount --mount-proc "''${roRoot[@]}" "$appPid" \
-            bash -c 'echo "pid $$"; grep -HE "^Cap(Inh|Prm|Eff|Amb):" /proc/self/status "/proc/$PPID/status"' 2>/dev/null)
+          # In a pid ns that user namespace owns, it sets the pid, which the app keeps through the execs into its scope
+          # and its journal stream. Neither the app nor $PPID, the shell that waits for it, keeps a capability (L4), the
+          # app gets none of the variables of those execs, the last of its output is read after it ends, and its exit
+          # status is the sandbox's. Without the private socket of a manager the shell waits 5 s for it.
+          # Under the daemon the builder can't write to the root of the build, so /run and /sys/fs/cgroup go on a root of
+          # tmpfs that binds the rest of it.
+          setup=(sh -c 'mount -t tmpfs none /tmp && cd /tmp &&
+            for d in /*/; do [ "$d" = /tmp/ ] || { mkdir ".$d" && mount --rbind "$d" ".$d"; } || exit; done &&
+            mkdir -m 1777 tmp && mkdir -p old run sys/fs/cgroup && mount -t tmpfs none run && mount -t tmpfs none sys/fs/cgroup &&
+            mkdir run/user && pivot_root . old && umount -n -l old && rmdir old && mount -o remount,bind,ro / && exec "$@"' sh)
+          got=$(XDG_RUNTIME_DIR=/run/user unshare --user --map-user=1000 --map-group=100 --keep-caps --pid --fork --mount --mount-proc \
+            "''${setup[@]}" "$appPidStubbed/bin/app-pid" bash -c 'echo "pid $$"; env | grep -E "^(INVOCATION_ID|JOURNAL_STREAM)=";
+              grep -HE "^Cap(Inh|Prm|Eff|Amb):" /proc/self/status "/proc/$PPID/status"; exit 3' 2>&1) && status=0 || status=$?
           [[ $(head -n1 <<<"$got") == "pid 100" ]] || { echo "the app isn't at its pid: $got" >&2; exit 1; }
+          ! grep -qE '^(INVOCATION_ID|JOURNAL_STREAM)=' <<<"$got" || { echo "the app gets the variables of systemd: $got" >&2; exit 1; }
           [[ $(grep -c "^/proc/1/status:Cap" <<<"$got") == 4 && $(grep -c ':\s*0*$' <<<"$got") == 8 ]] ||
             { echo "the app or the script that waits for it keeps capabilities: $got" >&2; exit 1; }
+          [[ $(tail -n1 <<<"$got") == caught-up && $status == 3 ]] ||
+            { echo "no catch-up after the app, or not its exit status ($status): $got" >&2; exit 1; }
 
           args=$(grep -- '-bwrap-args\.json$' "$paths")
           has() { jq -e '. as $a | $ARGS.positional as $p | any(range(length); $a[.:. + ($p | length)] == $p)' --args -- "$@" <"$args" >/dev/null; }

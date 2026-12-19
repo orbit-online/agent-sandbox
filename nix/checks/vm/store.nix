@@ -76,35 +76,28 @@
       etc = in_sandbox(f"cat {out}").strip()
       assert etc == f"{glibc}/etc/rpc", etc
 
-  with subtest("Without nsdelegate, the sandbox's cgroup is read-only and there's no systemd --user, which the launch says"):
+  with subtest("Without nsdelegate the launch is refused, saying why and how to fix the host"):
       def cgroup2_flags():
           return workstation.succeed("grep -m1 ' - cgroup2 ' /proc/self/mountinfo").split()[-1]
       flags = cgroup2_flags()
       assert "nsdelegate" in flags.split(","), flags
       workstation.succeed("systemctl --user -M alice@ stop claude-desktop-app")
+      before = workstation.succeed("cat ${sandboxHome}/stub-app.log").splitlines()
       # Another cgroup2 mount without nsdelegate in the cgroup namespace of the host clears it for all mounts, as the
       # cilium mount at /run/cilium/cgroupv2 does.
       workstation.succeed("mkdir /run/test-cgroupv2 && mount -t cgroup2 none /run/test-cgroupv2")
       assert "nsdelegate" not in cgroup2_flags().split(","), cgroup2_flags()
-      workstation.succeed("systemd-run --user -M alice@ --wait --pipe --quiet -- /etc/profiles/per-user/alice/bin/claude-desktop")
-      workstation.wait_until_succeeds("test $(wc -l <${sandboxHome}/stub-app.log) -ge 3", timeout=300)
-      workstation.wait_until_succeeds(
-          "journalctl --namespace=claude-desktop -p warning _SYSTEMD_USER_UNIT=claude-desktop-app.service | grep -q 'cgroup2 is mounted without nsdelegate'",
-          timeout=30)
-      workstation.succeed("systemctl --user -M alice@ is-active claude-desktop-app")
-      top = [l.split() for l in in_sandbox("cat /proc/self/mountinfo").splitlines() if l.split()[4] == "/sys/fs/cgroup"][-1]
-      assert "ro" in top[5].split(","), top
-      status, out = workstation.execute(sandbox_cmd("sh -c 'mkdir /sys/fs/cgroup/x'") + " 2>&1")
-      assert status != 0, out
-      fresh_cgroup2_mount(in_sandbox, f"/sys/fs/cgroup{cg}")
-      assert "No systemd --user" in workstation.succeed(
-          "journalctl --namespace=claude-desktop_sandbox --no-pager -o cat -t claude-desktop")
-      status, out = workstation.execute(sandbox_cmd("systemd-run --user --scope true") + " 2>&1")
-      assert status != 0, out
+      status, out = workstation.execute(
+          "systemd-run --user -M alice@ --wait --pipe --quiet -- /etc/profiles/per-user/alice/bin/claude-desktop 2>&1")
+      assert status != 0 and "cgroup2 is mounted without nsdelegate" in out, f"{status} {out}"
+      assert workstation.succeed("cat ${sandboxHome}/stub-app.log").splitlines() == before, "the app ran"
+      workstation.fail("systemctl --user -M alice@ -q is-active claude-desktop-app")
       workstation.succeed("umount /run/test-cgroupv2")
-      warning = workstation.succeed("journalctl --namespace=claude-desktop _SYSTEMD_USER_UNIT=claude-desktop-app.service | grep -o \"'mount -o [^']*'\"")
-      workstation.succeed(warning.strip().splitlines()[-1].strip("'"))
+      remount = re.search(r"'(mount -o [^']*)'", out)
+      assert remount, out
+      workstation.succeed(remount.group(1))
       assert cgroup2_flags() == flags, f"{cgroup2_flags()}, was {flags}"
+      launch()
 
   with subtest("an app that asks to be started again gets the whole sandbox again, at its pid"):
       before = workstation.succeed("cat ${sandboxHome}/stub-app.log").splitlines()

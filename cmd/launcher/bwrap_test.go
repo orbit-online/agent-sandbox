@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -138,5 +139,17 @@ func TestBwrapInM1(t *testing.T) {
 	args = append(args, "--", bwrap, "--unshare-user", "--ro-bind", "/nix", "/nix", "--", bwrap, "--version")
 	if out, err := exec.Command(bwrap, args...).CombinedOutput(); err != nil {
 		t.Errorf("%v: %s", err, out)
+	}
+}
+
+func TestNsdelegate(t *testing.T) {
+	line := "35 24 0:30 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:9 - cgroup2 cgroup2 rw,%s\n"
+	if err := nsdelegate([]byte(fmt.Sprintf(line, "nsdelegate,memory_recursiveprot"))); err != nil {
+		t.Errorf("Refused with nsdelegate: %v", err)
+	}
+	err := nsdelegate([]byte(fmt.Sprintf(line, "memory_recursiveprot")))
+	if err == nil || !strings.Contains(err.Error(), "options rw,memory_recursiveprot") ||
+		!strings.Contains(err.Error(), "'mount -o remount,nsdelegate,") {
+		t.Errorf("Without nsdelegate: %v", err)
 	}
 }

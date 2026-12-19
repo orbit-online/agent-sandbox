@@ -2,8 +2,10 @@
  * The sandbox's `systemd --user` manager (README.md, Principals 18, L11),
  * and the app's pid. app-pid.sh (nix/home/sandbox/) writes
  * APP_PID-1 to ns_last_pid in P2 and execs into app-run.sh without its
- * capability, which forks the app as a background job, then starts the
- * manager; an exec forks nothing, so the app gets APP_PID as long as
+ * capability, which forks the app as a coprocess, then starts the manager.
+ * The app waits, and once the manager is up it execs into its scope there
+ * and its journal stream (systemd-run --scope, systemd-cat, launch-ready.als)
+ * and then the app; an exec forks nothing, so the app gets APP_PID as long as
  * nothing else in P2 forks in between: the D-Bus proxy's tray rule names
  * StatusNotifierItem-<APP_PID>-1 (dbus.nix:129), and the re-entries look
  * for the app at APP_PID (L5, launch-reentry.als).

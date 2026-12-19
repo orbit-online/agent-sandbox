@@ -213,7 +213,7 @@ func runTool(opts docopt.Opts) error {
 }
 
 // On the host, bwrap and its helper log to the journal namespace of the host side once they know it: their stderr is
-// that of nixpak's launcher, which supervise pumps into the namespace of the sandbox with the output of the app
+// that of nixpak's launcher, which supervise takes for the output of the sandbox and logs nowhere
 var (
 	hostOut    io.Writer = os.Stderr // For the commands they run
 	endHostLog           = func() {}

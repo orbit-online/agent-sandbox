@@ -25,18 +25,17 @@ in
     description = ''
       The journal of the sandbox.
 
-      - `host`: the journald namespace `<app>[-<name>]_sandbox` of the host takes what the sandbox logs and the output
-        of the app. The sandbox reads it, and the namespace of the launcher, `<app>[-<name>]`, which it can't write.
-        journald of the host stamps every entry with the hostname, machine id and boot id of the host.
+      - `host`: the journald namespace `<app>[-<name>]_sandbox` of the host takes what the sandbox logs. The sandbox
+        reads it, and the namespace of the launcher, `<app>[-<name>]`, which it can't write. journald of the host
+        stamps every entry with the hostname, machine id and boot id of the host.
       - `sandbox`: a journald in the sandbox, the unit `${app}-journald` of the systemd --user there, keeps it in
         `journal/` of the state dir, mounted at `/var/log/journal`. The sandbox writes those files as it likes: read
-        them on the host as you would any file it wrote. No journal of the host reaches the sandbox. The output of the
-        app goes there as `<app>[-<name>]`, copied by `app-log` in the sandbox, which holds up to 256 KiB that
-        journald hasn't taken yet, what the app prints before it listens among it, and leaves out what comes beyond.
+        them on the host as you would any file it wrote. No journal of the host reaches the sandbox.
       - `volatile`: as `sandbox`, with the journal in the `/run` of the sandbox, gone when it ends.
 
-      The journald of `sandbox` and `volatile` bounds its size by `/etc/systemd/journald.conf.d/size.conf`, an entry of
-      `files` to replace or extend by its path (journald.conf(5)).
+      The output of the app goes to that journal as `<app>[-<name>]` from its first line, and reaches the launcher
+      from there. The journald of `sandbox` and `volatile` bounds its size by
+      `/etc/systemd/journald.conf.d/size.conf`, an entry of `files` to replace or extend by its path (journald.conf(5)).
 
       The launcher logs to `<app>[-<name>]` in every mode.
     '';
@@ -45,7 +44,6 @@ in
   config = lib.mkMerge [
     {
       build.sandboxJournal = if mode == "host" then ids.sandboxJournal else null;
-      build.appLog = inside;
     }
     (lib.mkIf (mode == "host") {
       build.nixpak = [
@@ -72,9 +70,11 @@ in
       ];
     })
     (lib.mkIf inside {
+      # Without a rate limit nothing drops the ready line of the app, which reaches the launcher through this journal
       files."/etc/systemd/journald.conf".text = ''
         [Journal]
         Storage=${if mode == "sandbox" then "persistent" else "volatile"}
+        RateLimitIntervalSec=0
       '';
       files."/etc/systemd/journald.conf.d/size.conf".text = lib.mkDefault ''
         [Journal]

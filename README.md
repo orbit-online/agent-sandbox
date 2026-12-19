@@ -83,7 +83,8 @@ A bind at a path in your home on the host keeps that path in the sandbox.
 The launcher reads `/etc/hostname` and `/etc/machine-id` from the sources their mounts give them, following no link,
 so an override counts: it sets the hostname of the sandbox to the first line of the one, and names the journal folder
 of the sandbox after the other. Without a hostname it can read the launch fails, naming what it found at
-`/etc/hostname`, and without a machine id its `journalctl` finds no journal.
+`/etc/hostname`. With `permissions.journal` host it fails without a machine id too, as the output of the app reaches
+the launcher through that journal folder.
 
 Features bundle such entries behind a switch, `features.<name>.enable`, with a `description` and a `note` that the
 Permissions window and the environment doc show while it is on:
@@ -441,11 +442,11 @@ sandbox wasn't running. It refuses to run outside the sandbox.
 build checks, or `null` to leave the timer out; the GC still runs after a
 rebuild.
 
-The sandbox gets its `systemd --user` only while the cgroup2 of the host has
-`nsdelegate`, which systemd mounts it with. A later cgroup2 mount without the
-option in the host cgroup namespace clears it for the whole machine: the
-`mount-cgroup` init container of Cilium does. The launcher then logs a warning
-and the sandbox runs without its manager. As root,
+The app runs as the scope `claude-desktop.scope` of that `systemd --user`,
+which needs the cgroup2 of the host mounted with `nsdelegate`, as systemd
+mounts it. A later cgroup2 mount without the option in the host cgroup
+namespace clears it for the whole machine: the `mount-cgroup` init container
+of Cilium does. The launcher then refuses to start and says why. As root,
 `mount -o remount,nsdelegate,memory_recursiveprot,memory_hugetlb_accounting /sys/fs/cgroup`
 restores the options until the next such mount; for Cilium, set
 `cgroup.autoMount.enabled=false` and `cgroup.hostRoot=/sys/fs/cgroup` in its
@@ -458,31 +459,31 @@ permissions broker, subid-broker and the D-Bus proxy (its refusals:
 `permissions.journal`:
 
 - `host`, the default: the namespace
-  `--namespace=claude-desktop[-<name>]_sandbox` of the host, for the output
-  of the app and what runs in the sandbox. The sandbox reads both namespaces and
-  writes only to its own. journald of the host puts the hostname, machine id
-  and boot id of the host in every entry, which the sandbox reads.
+  `--namespace=claude-desktop[-<name>]_sandbox` of the host, for what runs in
+  the sandbox. The sandbox reads both namespaces and writes only to its own.
+  journald of the host puts the hostname, machine id and boot id of the host
+  in every entry, which the sandbox reads.
 - `sandbox`: a journald in the sandbox, the unit `claude-desktop-journald` of
   the `systemd --user` there, keeps the journal in `journal/` of the state dir,
-  so it lasts across restarts. The sandbox writes those files as it likes; nothing on
-  the host reads them, and `journalctl --directory` there parses what the
-  sandbox wrote. The sandbox reads no journal of the host. The output of the
-  app, stdout and stderr in one stream, goes there as
-  `-t claude-desktop[-<name>]`: `app-log`, a process of the sandbox, reads it
-  from the app, passes it on to the launcher at once (which needs it for the
-  ready line and the failure screen and logs none of it) and copies it to the
-  journal. What the app prints before that journald listens waits in
-  `app-log`, up to 256 KiB, as does what a journald that lags hasn't taken
-  yet. Past that, the journal misses output until it has caught up, and a
-  line there says how many bytes; the launcher gets them all the same.
-  `app-log` runs with the rights of the app, so any process of the sandbox
-  can kill it or write in its name. That loses or forges lines of the journal
-  of the sandbox alone; a killed `app-log` also cuts the output of the app off
-  from the launcher, as killing the app would. Without a `systemd --user` the
-  sandbox has no journal, and the output of the app goes to the launcher
-  alone.
+  so it lasts across restarts. The sandbox writes those files as it likes;
+  nothing on the host reads them, and `journalctl --directory` there parses
+  what the sandbox wrote. The sandbox reads no journal of the host.
 - `volatile`: as `sandbox`, with the journal in the `/run` of the sandbox,
   gone when the sandbox ends.
+
+The output of the app, stdout and stderr in one stream, goes to that journal
+as `-t claude-desktop[-<name>]` from its first line. The launcher reads it
+from there, for the ready line and the failure screen, through a `journalctl
+--follow` in the sandbox, bounded to the lines after a cursor taken before the
+app starts: a ready line from an earlier run doesn't count. Any process of the
+sandbox can write lines in the name of the app or kill that `journalctl`, as
+it can write to the stdout of the app or kill the app; the launcher logs none
+of what it reads. The journald inside has no rate limit, so it
+drops no line of the app. With `host` the namespace of the host has the
+default limit of journald, 10000 lines in 30 s for the whole sandbox, scaled
+up with the free space of the disk: a sandbox that logs more before the app
+is up can push the ready line out, and the splash then stays until the app
+ends.
 
 The journald of `sandbox` and `volatile` keeps at most 128 MiB in the state
 dir and 16 MiB in `/run` of the sandbox, by

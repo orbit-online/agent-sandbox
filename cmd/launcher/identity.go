@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -219,22 +218,25 @@ var hostMachineID = "/etc/machine-id"
 
 // journalctl takes the folder named after the machine id it reads as the journal of the machine, here the namespace of
 // the sandbox, and the host side by its name; both are missing until the tmpfiles rules of the NixOS module ran. Bound
-// only with the journal of the host, as their entries carry the hostname and machine id of the host
+// only with the journal of the host, as their entries carry the hostname and machine id of the host. The output of
+// the app reaches the launcher through the namespace of the sandbox, so the launch needs that one
 func identityArgs(l *attach.List, u *hostUnits) ([]string, error) {
 	name, err := hostnameIn(l)
 	if err != nil {
 		return nil, fmt.Errorf("The sandbox has no hostname: %w", err)
 	}
 	args := []string{"--hostname", name}
-	host, err := os.ReadFile(hostMachineID)
-	if err != nil || u.Journal == "" || u.Sandbox == "" {
+	if u.Journal == "" || u.Sandbox == "" {
 		return args, nil
+	}
+	host, err := os.ReadFile(hostMachineID)
+	if err != nil {
+		return nil, fmt.Errorf("The journal of the sandbox: %w", err)
 	}
 	own, err := machineIDIn(l)
 	if err != nil {
-		slog.Warn("The sandbox gets no journal", "err", err)
-		return args, nil
+		return nil, fmt.Errorf("The journal of the sandbox: %w", err)
 	}
 	src, dst := "/var/log/journal/"+strings.TrimSpace(string(host)), "/var/log/journal/"+own
-	return append(args, "--ro-bind-try", src+"."+u.Sandbox, dst, "--ro-bind-try", src+"."+u.Journal, dst+"."+u.Journal), nil
+	return append(args, "--ro-bind", src+"."+u.Sandbox, dst, "--ro-bind-try", src+"."+u.Journal, dst+"."+u.Journal), nil
 }
