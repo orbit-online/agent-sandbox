@@ -1,43 +1,15 @@
 # agent-sandbox
 
-An agent with a shell runs as you. It can read `~/.ssh`, every repo you have
-checked out, and the browser profile, and it can reach whatever your machine
-can: the VPN mesh, the auth proxy on `127.0.0.1`, the cluster API behind them.
-One prompt injection in a README it was asked to summarise is enough to use
-all of that.
+agent-sandbox runs the desktop app of an AI agent in a bubblewrap sandbox on NixOS, built with
+[nixpak](https://github.com/nixpak/nixpak). The apps are Claude Desktop and [Paseo](https://github.com/getpaseo/paseo),
+which runs agent CLIs such as Claude Code and Codex. It needs Linux 6.8 or later and Home Manager.
 
-agent-sandbox runs an agent's desktop app in a bubblewrap sandbox on NixOS,
-built with [nixpak](https://github.com/nixpak/nixpak). The apps are Claude
-Desktop (with its Code tab) and [Paseo](https://github.com/getpaseo/paseo)
-(a desktop app whose daemon runs agent CLIs such as Claude Code and Codex); the
-sandbox itself, its core, knows no app, and an app is a small module on it. It sees only
-the paths you bind into it. It gets its own network namespace, joined to the
-host by a netkit pair whose eBPF programs let it out only through the
-physical uplink with the default route (Ethernet or Wi-Fi, IPv4 and IPv6, NATed by
-[einat](https://github.com/EHfive/einat-ebpf)), so it reaches the internet
-and the LAN of that uplink but none of the services on the host, the subnets of
-its other NICs, VPN routes, container bridges, link-local addresses (a cloud
-metadata service) or other sandboxes, whatever the host firewall says. The LAN sees it at the address of the host
-(einat NATs it there), so a LAN service that trusts the host address trusts
-the sandbox too. Nothing reaches it but replies, and your own processes on the host
-on a port you grant it (Permissions). It has its
-own single-user Nix store, so `nix shell` and `nix build` work without the
-daemon of the host. The
-privileged parts are a small helper, `netns-netkit`, with `cap_net_admin`
-and `cap_bpf` to create the pair and attach its programs, and two system
-services: einat and `sandbox-uplink`, which keeps the programs around einat
-on the uplinks.
-
-The sandbox comes with a doc for the Claude running inside it,
-`/etc/claude/environment.md`, which says what it can see and where its limits
-are. Your own `CLAUDE.md` imports it.
+The sandbox sees only the paths you bind in, has a Nix store of its own, so `nix shell` and `nix build` work without the
+daemon of the host, and leaves only through the physical uplink with the default route (Network). The agent inside
+gets a doc of its sandbox at `/etc/claude/environment.md`.
 
 How it fits together, namespace by namespace, and the threat model:
-[`models/README.md`](models/README.md). The core,
-[`nix/home/sandbox/default.nix`](nix/home/sandbox/default.nix), says what an app gives it; Claude Desktop's is
-[`nix/home/claude-desktop/`](nix/home/claude-desktop/), Paseo's
-[`nix/home/paseo/`](nix/home/paseo/).
-Working on the repo: [`CLAUDE.md`](CLAUDE.md).
+[`models/README.md`](models/README.md). Working on the repo: [`CLAUDE.md`](CLAUDE.md).
 
 ## Usage
 
@@ -62,19 +34,6 @@ The NixOS module, the host side of every app's sandboxes, installs
 `netns-netkit` for group `users`, so the user has to be in it, and needs Linux
 6.8 or later. Then add `@/etc/claude/environment.md` to `~/.claude/CLAUDE.md`.
 
-The sandboxes leave through the uplink with the default route, one of those einat NATs them on. By default those
-are the physical NICs (Ethernet and Wi-Fi), a NIC enslaved to a bridge or
-bond counting as that bridge or bond, found again when a NIC appears. To pick
-them yourself:
-
-```nix
-agent-sandbox.network.uplinks = [ "enp3s0" "wlan0" ];
-```
-
-A rebuild that changes einat or sandbox-uplink restarts einat, which drops its NAT state: running sandboxes lose
-their open connections, and new ones work. A LAN host with an address in 169.254.100.0/22, the block of the
-sandboxes, can't reach the host.
-
 What a launcher reaches outside the sandbox is set under `permissions`. From the start: `permissions.binds`,
 `permissions.devices` (device nodes, by path), `permissions.bus` (names on the session bus, through the D-Bus proxy),
 `permissions.network.enable` (off: a netns with `lo` alone, for local models), `permissions.network.mdns` (`.local`
@@ -83,27 +42,23 @@ that order). On request, through the broker (see Permissions): `permissions.comm
 `permissions.folders` and `permissions.grants`. Each is an attrset, so one entry can be overridden or turned off
 (`permissions.binds."/srv/x".enable = false`).
 
-Features bundle such entries behind a switch: `features.<name>.enable`, with a `description` and a `note` that the
-Permissions window and the sandbox's `/etc/claude/environment.md` show while it is on, and a body in the same
-`permissions` options. Two of the module's features follow `permissions.network.enable` unless set: `open-uri`
-(links open in the host browser, through the OpenURI portal) and `notifications` (the app's notifications, through the
-notification portal). Any process in the sandbox can choose the URI or the content of a notification, so each feature
-is a way to send data out, also from a launcher without a network. The others are off by default: `kvm` (`/dev/kvm`, for VMs and NixOS tests inside), `audio` (the
-PipeWire and PulseAudio sockets: microphone, camera and screen-cast streams included), `gpu` and `cuda` (below), `tray` (a tray
-icon, also a way to send data out; closing the window then hides the app), `keep-awake` (the app keeping the machine awake while a session works; on
-Plasma a process in the sandbox can then release the holds of other apps too) and `request-send` (below).
+Features bundle such entries behind a switch, `features.<name>.enable`, with a `description` and a `note` that the
+Permissions window and the environment doc show while it is on:
 
-`gpu` gives the app the GPU: `/dev/dri`, the host's graphics drivers from `hardware.graphics` (which must be on) at
-`/run/opengl-driver`, NVIDIA's `/dev/nvidiactl`, `/dev/nvidia0` and `/dev/nvidia-modeset` where they exist,
-which its driver needs beside `/dev/dri`, and the host's `/etc/egl`, where NVIDIA's EGL finds its Wayland, GBM and X11
-platforms (nixpkgs' nvidia module links `/etc/egl/egl_external_platform.d` into `/run/opengl-driver`). That is a big widening: the GPU drivers' ioctl interfaces, among the largest
-in the kernel, are then in reach of everything in the sandbox, and a driver bug is a way out. Without it the app
-renders in software, with no WebGL (Paseo's terminal then falls back to a renderer that draws in its UI font). For
-less, leave it off and list the nodes you want in `permissions.devices`.
+| Feature | Default | Gives | Risk |
+|---|---|---|---|
+| `notifications` | with the network | the notification portal, for the notifications of the app | a way to send data out, also without a network |
+| `open-uri` | with the network | the OpenURI portal: links open in the browser of the host | a way to send data out, also without a network |
+| `tray` | off | a tray icon; closing the window then hides the app | a way to send data out |
+| `kvm` | off | `/dev/kvm`, for VMs and NixOS tests inside | a KVM bug is a way out |
+| `gpu` | off | `/dev/dri`, the graphics drivers of the host (`hardware.graphics` on), the NVIDIA nodes where they exist, `/etc/egl` | a driver bug is a way out |
+| `cuda` | off | `/dev/nvidia-uvm`, for CUDA beside `gpu` | a driver bug is a way out |
+| `audio` | off | the PipeWire and PulseAudio sockets | microphone, camera and screen-cast streams, unmediated |
+| `keep-awake` | off | the app keeps the machine awake while a session works | on Plasma the sandbox can release the holds of other apps |
+| `request-send` | off | HTTP requests as you through a proxy on the host (below) | what a write does there is done as you |
 
-`cuda` adds NVIDIA's `/dev/nvidia-uvm` where it exists, the unified memory driver's node, which CUDA opens at
-`cuInit` beside the nodes and drivers `gpu` brings; without it CUDA fails with `CUDA_ERROR_UNKNOWN`. It needs `gpu`
-on, which the module asserts, and adds another driver ioctl interface within reach of the sandbox.
+Without `gpu` the app renders in software, with no WebGL. For less than `gpu`, list the nodes you want in
+`permissions.devices`.
 
 Add your own:
 
@@ -125,6 +80,28 @@ Other options: `extraPath` (directories ahead of the PATH packages),
 [`nix/home/sandbox/`](nix/home/sandbox/), the general ones in
 [`options.nix`](nix/home/sandbox/options.nix), and Claude Desktop's own (`package`) in
 [`nix/home/claude-desktop/`](nix/home/claude-desktop/).
+
+## Network
+
+Each sandbox has a network namespace of its own, joined to the host by a netkit pair whose eBPF programs let it out
+only through the physical uplink with the default route (Ethernet or Wi-Fi, IPv4 and IPv6), NATed by
+[einat](https://github.com/EHfive/einat-ebpf). It reaches the internet and the LAN of that uplink and nothing else,
+whatever the host firewall says: no service on the host, no subnet of another NIC, no VPN route, container bridge,
+link-local address (a cloud metadata service) or other sandbox. The LAN sees it at the address of the host, so a LAN
+service that trusts the host trusts the sandbox too. Nothing reaches it but replies, and processes of the user on the
+host on a port granted to it (Permissions). The privileged parts are the helper `netns-netkit` (`cap_net_admin`,
+`cap_bpf`) and two system services, einat and `sandbox-uplink`.
+
+The uplinks are by default the physical NICs, a NIC enslaved to a bridge or bond counting as that bridge or bond,
+found again when a NIC appears. To pick them yourself:
+
+```nix
+agent-sandbox.network.uplinks = [ "enp3s0" "wlan0" ];
+```
+
+A rebuild that changes einat or sandbox-uplink restarts einat, which drops its NAT state: running sandboxes lose
+their open connections, and new ones work. A LAN host with an address in 169.254.100.0/22, the block of the
+sandboxes, can't reach the host.
 
 ## Apps
 
@@ -171,20 +148,17 @@ home-manager.users.alice.agent-sandbox.paseo = {
 };
 ```
 
-`paseo` launches it like `claude-desktop` does Claude Desktop, with the same
-options and `launchers.<name>`, its app ID `sh.paseo.Paseo[.<name>]`. A second
-launch reaches the running app; Paseo takes an absolute directory there (the
-project to open; `paseo .` works, the wrapper makes a relative one absolute,
-and it must be bound at the same path) an agent link
-`paseo://h/<server>/agent/<agent>` (the default launcher handles the scheme),
-and the new-agent link, `agent://new?q=PROMPT` (below): Paseo asks in a dialog
-that shows the prompt, with a Start button for each provider enabled and
-ready, and on Start creates the agent with that provider through its CLI and
-opens it. Any other argument, a file or another `paseo://` URL, makes
-Paseo run as its CLI. Every launcher, the default one too, keeps Paseo's state (`~/.paseo`,
-`~/.config/Paseo`) and the agents' (`~/.claude`, `~/.claude.json`,
-`~/.codex`) in its own home; bind them to share. No agent CLI is on `path`
-by default: add the ones Paseo should run.
+`paseo` launches it like `claude-desktop` does Claude Desktop, with the same options and `launchers.<name>`, its app
+ID `sh.paseo.Paseo[.<name>]`. A second launch reaches the running app with:
+
+- an absolute directory, the project to open (`paseo .` works; it must be bound at the same path);
+- an agent link `paseo://h/<server>/agent/<agent>`;
+- the new-agent link `agent://new?q=PROMPT`: Paseo shows the prompt with a Start button for each provider enabled and
+  ready, and creates the agent on Start.
+
+Any other argument makes Paseo run as its CLI. Every launcher keeps the state of Paseo (`~/.paseo`, `~/.config/Paseo`)
+and of the agents (`~/.claude`, `~/.claude.json`, `~/.codex`) in its own home; bind them to share. No agent CLI is on
+`path` by default: add the ones Paseo should run.
 
 Each launch gives the agents the sandbox's doc and its MCP servers. Claude
 Code gets the doc through `/etc/claude-code/CLAUDE.md` and the servers in
@@ -327,11 +301,11 @@ With `permissions.broker.enable`, a launcher runs a broker on the host that gran
 the sandbox more while it runs: a folder (`permissions.folders`), a host
 socket at a stable address (`permissions.sockets`), declared commands run on
 the host (`permissions.commands`) or, with a network, a port of the sandbox
-for the host to reach (`port`, built in). Claude asks through the sandbox's
+for the host to reach (`port`, built in). The agent asks through the sandbox's
 `permissions` MCP server, you answer in a notification and pick how long the
 grant lasts, and the Permissions window (the launcher's "Permissions" action,
 or Options on the notification) shows what's waiting, what's granted and what
-Claude did with it:
+the agent did with it:
 
 ![Two requests waiting: a folder, and GET requests to a service with the call asking](docs/images/permissions-requests.png)
 
@@ -341,7 +315,7 @@ The design: [`docs/permissions.md`](docs/permissions.md).
 
 ### request-send
 
-The feature `request-send` lets Claude make HTTP requests as you to services the sandbox can't reach or can't
+The feature `request-send` lets the agent make HTTP requests as you to services the sandbox can't reach or can't
 authenticate to, through an authenticating proxy of yours on the host, such as kmsproxy presenting your client
 certificate. The host sends. It declares two host command capabilities, each bounded by the
 service (`origin`) and with one command, `send`:
@@ -372,11 +346,7 @@ agent-sandbox.claude-desktop = {
 
 Without a grant in `permissions.grants`, reads ask like writes do. The module adds none: a standing grant is yours to
 declare. A call that asks shows its arguments in the Permissions window (Options on the notification), a write's body
-whole; allow it once to see each request before it's sent, or for a time to let Claude work on its own.
-
-The calls run as you on the host and use the TPM, so you need the TPM's device (on NixOS
-`security.tpm2.enable = true` and your user in `tss`), the certificate from `step` as you have it for the users CA,
-and the mesh. The default `step` is nixpkgs' step-cli with step-kms-plugin on its PATH; `step` takes another.
+whole; allow it once to see each request before it's sent, or for a time to let the agent work on its own.
 
 ## State and maintenance
 

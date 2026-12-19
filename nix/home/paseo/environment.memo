@@ -57,18 +57,21 @@ filter=topic=paseo environment.app=paseo
 -- paseo-launch/annotations --
 @heading=## Paseo
 -- paseo-launch/instructions --
-Each launch writes into Paseo's `config.json` dictation off where unset (it
-would download a 631 MB speech model) and the launcher's `initialSettings`
-into keys the file lacks (a value set there stays: change it with
-`"$PASEO_CLI" daemon config set`), and gives the agents the sandbox's
-MCP servers and its environment doc. Claude Code: the doc through
-`/etc/claude-code/CLAUDE.md` unless the launcher's
-`claudeCode.environmentImport` is off, the servers in `~/.claude.json`'s
-`mcpServers` beside your own (an entry of yours by the same name wins).
-Codex: both in its system config, `/etc/codex/config.toml`, read-only,
-below your `~/.codex/config.toml`, which wins a key; the doc is its
-`developer_instructions` there, so a `developer_instructions` of your own
-replaces it.
+Each launch writes into the `config.json` of Paseo dictation off where
+unset (it would download a 631 MB speech model) and the `initialSettings`
+of the launcher into keys the file lacks. A value set there stays: change
+it with `"$PASEO_CLI" daemon config set`.
+
+Each launch also gives the agents the MCP servers of the sandbox and its
+environment doc:
+
+- Claude Code: the doc through `/etc/claude-code/CLAUDE.md` unless
+  `claudeCode.environmentImport` is off, the servers in the `mcpServers` of
+  `~/.claude.json` beside your own (an entry of yours by the same name wins).
+- Codex: both in its system config, `/etc/codex/config.toml`, read-only,
+  below your `~/.codex/config.toml`, which wins a key. The doc is its
+  `developer_instructions`, so a `developer_instructions` of your own
+  replaces it.
 -- paseo-plugins/pragmas --
 filter=topic=paseo environment.app=paseo
 -- paseo-plugins/annotations --

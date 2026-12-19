@@ -172,20 +172,8 @@ features.<name> = {
 The body goes into the `permissions` of the launcher as one more definition while the feature is enabled. So every
 check on those options holds for what a feature adds, and an entry a feature adds is overridden or turned off like any
 other (`permissions.devices."/dev/kvm".enable = false` beside `features.kvm.enable`). The window and the environment
-doc of the sandbox show the enabled features with description and note. Consumers add their own by name. The option
-docs of `features` give the risk of each:
-
-| Feature | Default | Gives |
-|---|---|---|
-| `notifications` | with the network | The `Notification` interface of the portal. A way to send data out |
-| `open-uri` | with the network | The `OpenURI` interface of the portal; `xdg-open` and the links of the app go through it. A way to send data out |
-| `tray` | off | The tray item of the app. A way to send data out, and closing the window hides the app |
-| `kvm` | off | `/dev/kvm` |
-| `gpu` | off | `/dev/dri`, the graphics drivers of the host and NVIDIA device nodes |
-| `cuda` | off | `/dev/nvidia-uvm`, beside `gpu` |
-| `audio` | off | The PipeWire and PulseAudio sockets and `/etc/alsa`, unmediated |
-| `keep-awake` | off | `Inhibit` and `UnInhibit` of PowerManagement. The sandbox can drop the holds of other apps |
-| `request-send` | off | The capabilities `request-send` and `request-send-write`, for the origins in `features.request-send.origins`. Needs the broker |
+doc of the sandbox show the enabled features with description and note. Consumers add their own by name. The
+features of the module, with what each gives and risks: README, Usage.
 
 ## What can be granted
 

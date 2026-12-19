@@ -1,6 +1,6 @@
 The agent sandbox, whatever its app: what every session needs of it, and its parts, which load when the work runs into
-them. The app's own store and the launcher's add to it. `<app>`, `<appId>` and `<name>` stand for the app, its Flatpak
-ID and the launcher's name; the renders fill them in. A memo's `@heading` is its section in the renders.
+them. The app's own store and the launcher's add to it. `<app>` and `<appId>` stand for the app and its Flatpak ID,
+which the renders fill in; `<name>` stands for the name of a named launcher. A memo's `@heading` is its section in the renders.
 -- store/properties --
 version=1.0
 name=agent-sandbox/core
@@ -185,25 +185,22 @@ filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox
 -- dbus-proxy/annotations --
 @heading=## Session D-Bus
 -- dbus-proxy/instructions --
-Session D-Bus goes through a filtering proxy on the host (the module's
-`dbus-proxy`, started by nixpak in place of xdg-dbus-proxy), which lets
-through calls only: Settings on the portal, Notification on the portal
-with the `notifications` feature, OpenURI on the portal with the
-`open-uri` feature, and the StatusNotifierWatcher registration with the
-tray. Of their broadcasts, only the portal's `SettingChanged` gets in.
-The `notifications` and `open-uri` features are on by default for a
-launcher with a network and off for one without; the user can set them
-otherwise. While `notifications` is on, notifications go through the
-portal (`NOTIFY_FORCE_PORTAL=1` for libnotify, `notify-send`); while it
-is off, the proxy refuses them. Either way, the notification server
-itself (`org.freedesktop.Notifications`) and anything else the desktop's
-processes export are out of reach. While `open-uri` is on, links open in
-the host browser via OpenURI (`xdg-open`). While it is off, the proxy
-refuses the call, `xdg-open` fails with a message saying so, and nothing
-in the sandbox can open a link on the host. The proxy answers the portal's
-FileChooser version itself (1), so the app's file dialogs are its own GTK
-chooser, which sees the sandbox's files only. There is no system bus.
-Processes running as a subuid can't connect to the session bus.
+Session D-Bus goes through a filtering proxy on the host, which lets
+through calls only: Settings on the portal, Notification on the portal with
+the `notifications` feature, OpenURI on the portal with the `open-uri`
+feature, and the StatusNotifierWatcher registration with the tray. Of their
+broadcasts, only the `SettingChanged` of the portal gets in. The
+notification server itself and anything else the desktop exports are out
+of reach. There is no system bus, and processes running as a subuid can't
+connect to the session bus.
+
+`notifications` and `open-uri` are on by default for a launcher with a
+network and off for one without. With `notifications` on, notifications go
+through the portal (`notify-send` included); off, the proxy refuses them.
+With `open-uri` on, `xdg-open` opens links in the host browser; off, it
+fails with a message saying so, and nothing here can open a link on the
+host. File dialogs are the GTK chooser of the app, which sees the files of
+the sandbox only.
 -- network-egress/pragmas --
 filter=topic=agent-sandbox component=network environment.container=agent-sandbox
 -- network-egress/annotations --
@@ -254,38 +251,33 @@ filter=topic=agent-sandbox component=network environment.container=agent-sandbox
 -- network-dns/annotations --
 @heading=## Network
 -- network-dns/instructions --
-`/etc/resolv.conf` lists the `nameservers` option of the launcher, or
-without it the servers that systemd-resolved (or NetworkManager) on the
-host has for the uplink with the default route, and its global ones you
-reach through that uplink, kept current while you run, so LAN names resolve
-as on the host. Servers and domains of a VPN are left out, as are servers
-you can't reach (`127.0.0.53` on the host) and split DNS: a resolver the
-host keeps for its own domains (a link that is no default route of
-resolved, or a routing domain such as `~k3s.internal` of a local
-Kubernetes), which sits where no sandbox reaches it and which `resolv.conf`
-has no way to ask only for those names. So names under such a domain don't
-resolve here. A server resolved talks to over DNS-over-TLS is a plain port
-53 server here: your queries to it aren't encrypted. An empty file means no
-DNS: the host has neither source nor the option, or none of its servers is
-reachable from here; the launcher logs a warning in the journal namespace
-of the host side then.
+`/etc/resolv.conf` lists the `nameservers` option of the launcher.
+Without it, it lists the servers the host has for the uplink with the
+default route (from systemd-resolved or NetworkManager), kept current while
+you run, so LAN names resolve as on the host. Left out: servers and domains
+of a VPN, servers you can't reach (`127.0.0.53` on the host), and split DNS
+(a resolver the host keeps for its own domains, such as `~k3s.internal`).
+Names under such a domain don't resolve here. Queries go out as plain DNS
+on port 53, also to a server the host reaches over DNS-over-TLS. An empty
+file means no DNS; the launcher then logs a warning in the journal
+namespace of the host side.
 -- network-mdns/pragmas --
 filter=topic=agent-sandbox component=network environment.container=agent-sandbox
 -- network-mdns/annotations --
 @heading=## Network
 -- network-mdns/instructions --
-mDNS (`.local` names), unless the launcher has `permissions.network.mdns`
-off: your queries to `224.0.0.251` or `ff02::fb` port 5353 leave from the
-host address and port 5353, and the responses on the LAN of that uplink
-come back to the group here, so only a querier on port 5353 gets them
-(avahi, or a socket on 5353 that joined the group; a one-shot query from
-another port, as `dig -p 5353` sends, gets no answer). Your responses,
-probes and announcements stay in: you can't publish a name on the LAN. So
-does a query sent with `UDP_SEGMENT`, with bytes past its IP length or with
-an additional section (an EDNS0 OPT record). A query may carry known
-answers, which only keep responders from repeating them, to the host and
-the other sandboxes too. Queries leave at 10 a second after a burst of 20,
-and over IPv6 only while the host has an IPv6 default route.
+mDNS (`.local` names) works unless the launcher has
+`permissions.network.mdns` off. Your queries to `224.0.0.251` or `ff02::fb`
+port 5353 leave from the host address and port 5353, and the responses
+come back to the group, so only a querier on port 5353 gets them (avahi, or
+a socket on 5353 that joined the group). A one-shot query from another port,
+as `dig -p 5353` sends, gets no answer.
+
+You can't publish a name on the LAN: responses, probes and announcements
+stay in, and so does a query with an additional section (an EDNS0 OPT
+record), with bytes past its IP length or sent with `UDP_SEGMENT`. Queries
+leave at 10 a second after a burst of 20, and over IPv6 only while the host
+has an IPv6 default route.
 -- network-hooks/pragmas --
 filter=topic=agent-sandbox component=network environment.container=agent-sandbox
 -- network-hooks/annotations --
@@ -361,7 +353,7 @@ filter=topic=agent-sandbox component=nix environment.container=agent-sandbox
 A single-user store of its own: `nix/` in the state dir, bound rw at
 `/nix`, and its `store/` bound again at `/nix/store`. The next launch
 refuses a `store/` that is a link. If `store/` isn't the one it recorded,
-or there's no record (an install from before it kept one), it deletes
+or there's no record, it deletes
 `nix/` and copies the closure into a fresh one: what was installed in
 `/nix` before is gone then. No daemon, substitutes from cache.nixos.org
 only. The launcher copies the app's closure in and roots it
