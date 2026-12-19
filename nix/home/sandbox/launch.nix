@@ -102,9 +102,8 @@ in
       slice
       appPid
       stateDir
-      home
-      etc
       ;
+    home = sl.homeOf config;
     inherit (ids) sandbox;
     inherit (config.build) appArgs;
     # What the launcher calls the app ("Starting <app>")

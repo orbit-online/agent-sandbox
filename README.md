@@ -58,15 +58,20 @@ The launch mounts the cgroup of the sandbox at `/sys/fs/cgroup` on top of either
 `/sys/dev/char` and `/sys/devices/pci0000:00` too, the parts nixpak binds for the GPU drivers.
 
 The identity the sandbox shows is five more entries, in `/etc`: `hostname` holds the name of the sandbox,
-`claude-desktop[-<name>]`, and `hosts` names it; `machine-id` is an id the launcher makes once and keeps in the state
-dir; `passwd` and `group`, which the launcher writes before every launch, hold root, your account (its uid and
-primary group as on the host, its name and home those of `user.name` and `user.home`), nobody and your groups. Give
-one another source to change it, for example every account of the host:
+`claude-desktop[-<name>]`, and `hosts` names it; `machine-id` is an id the launcher makes once and keeps; `passwd` and
+`group`, which the launcher writes before every launch, hold root, your account (its uid and primary group as on the
+host, its name and home those of `user.name` and `user.home`), nobody and your groups. The launcher writes these three
+at the sources of their mounts, by default in `etc/` of the state dir. Give one another source to change it, for
+example every account of the host:
 
 ```nix
 permissions.mounts."/etc/passwd".src = "/etc/passwd";
 permissions.mounts."/etc/group".src = "/etc/group";
 ```
+
+The launcher leaves a source alone that is the file of the host at the same path or a store path, such as one of
+`pkgs.writeText`. Any other source is the launcher's: it replaces `passwd` and `group` there at every launch, and
+keeps a machine id it finds.
 
 `user.name` and `user.home` are yours by default. Set them for a sandbox that doesn't show them; `USER`, `HOME`, the
 mount of the home and the directory the app starts in follow, and a group named after you takes the new name:
@@ -401,10 +406,10 @@ whole; allow it once to see each request before it's sent, or for a time to let 
 
 Everything the sandbox keeps lives in
 `~/.local/share/agent-sandbox/claude-desktop` on the host (a named launcher in
-`claude-desktop-<name>` beside it): `home/` (the sandbox's `$HOME`), `nix/`
-(its store, at `/nix`) and `etc/` (the machine id, `passwd` and `group` of the
-sandbox). Claude Code's temp dir with the session scratchpads,
-`/tmp/claude-<uid>`, is bound from `/tmp/agent-sandbox-<user>-claude-desktop[-<name>]`
+`claude-desktop-<name>` beside it), unless a config moves a part of it:
+`home/` (the sandbox's `$HOME`), `nix/` (its store, at `/nix`) and `etc/` (the
+machine id, `passwd` and `group` of the sandbox). Claude Code's temp dir with
+the session scratchpads, `/tmp/claude-<uid>`, is bound from `/tmp/agent-sandbox-<user>-claude-desktop[-<name>]`
 in the `/tmp` of the host: it survives restarts of the sandbox, not of the host.
 The rest of `/tmp` is a tmpfs, as are `/etc`, `/run` and `/var`: what the
 sandbox writes there is gone on restart. `/` itself is read-only. A launcher
@@ -419,12 +424,34 @@ permissions.mounts."/nix/store".src = "/mnt/fast/claude-desktop-store";
 ```
 
 Both directories belong to the sandbox alone: a launch that doesn't find the
-store directory it recorded (in `nix-store.id` of the state dir) deletes both
-and copies the closure in afresh.
+store directory it recorded deletes both and copies the closure in afresh. The
+record lies beside the source of `/nix`, named after it: `nix-store.id` in the
+state dir by default, `/mnt/data/claude-desktop-nix-store.id` above.
+
+The home and the identity files move the same way, by the sources of their
+mounts, the home by the path in the sandbox, `user.home` (`/home/user` here). A
+launcher with all of it in one folder of its own:
+
+```nix
+launchers.offline.permissions.mounts = {
+  "/home/user".src = "/mnt/data/offline/home";
+  "/etc/machine-id".src = "/mnt/data/offline/etc/machine-id";
+  "/etc/passwd".src = "/mnt/data/offline/etc/passwd";
+  "/etc/group".src = "/mnt/data/offline/etc/group";
+  "/nix".src = "/mnt/data/offline/nix";
+};
+```
+
+The sandbox writes the home and the store, the state script works in the home,
+and the launcher writes the identity files: an assertion refuses a source of
+any of them beneath the source of a read-write bind, where the sandbox could
+put a link in its place.
 
 A launcher whose state is still at the earlier `~/.local/share/<app>[-<name>]`
 moves it to the new place at its first start, if nothing is there yet, and
-says so on the splash. When it can't, the start fails with the command to run.
+says so on the splash. It moves the folder whole: a part whose source a config
+moved starts afresh there, and the old copy stays in the state dir. When it
+can't, the start fails with the command to run.
 Every start removes `tmp-scratchpad/` from the state dir, where the scratchpads
 were kept before, and warns on the splash when it can't.
 

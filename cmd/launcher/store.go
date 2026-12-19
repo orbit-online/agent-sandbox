@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -22,10 +21,12 @@ func syncStore(cfg *config, progress func(float64)) error {
 	if fi, err := os.Lstat(cfg.StoreDir); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("%s is a link, which only the sandbox could have put there. Remove it", cfg.StoreDir)
 	}
-	// The store directory the sync made, by device and inode, kept where the sandbox can't write, whichever disk the
-	// store is on. The sandbox can rename a directory that is a mountpoint where it runs from a namespace of its own
-	// (models/README.md, S12) and put a directory of its own in its place, which a check for a link misses
-	idFile := filepath.Join(cfg.StateDir, "nix-store.id")
+	// The store directory the sync made, by device and inode, kept beside the source of /nix, where the sandbox can't
+	// write (the module refuses a source of /nix beneath a read-write bind), and named after it, so two launchers with
+	// their stores in one folder keep a record each. The sandbox can rename a directory that is a mountpoint where it
+	// runs from a namespace of its own (models/README.md, S12) and put a directory of its own in its place, which a
+	// check for a link misses
+	idFile := cfg.NixDir + "-store.id"
 	if recorded, err := os.ReadFile(idFile); err != nil || strings.TrimSpace(string(recorded)) != devIno(cfg.StoreDir) {
 		// No record, or a store directory the sandbox put in place of the one recorded: nothing in the two can be
 		// trusted, and nothing in them is the host's, so they go whole. As root of a userns holding the subuids and

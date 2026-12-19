@@ -132,8 +132,8 @@ filter=topic=agent-sandbox component=filesystem environment.container=agent-sand
 @heading=## Home
 -- home-survives/instructions --
 `$HOME` is yours, at the path the launcher sets, by default the home path
-of the user on the host. On the host it's `home/` in the state dir, and it
-survives restarts and rebuilds. `/tmp` is
+of the user on the host. On the host it's the source of the bind of the home, by
+default `home/` in the state dir, and it survives restarts and rebuilds. `/tmp` is
 a private tmpfs, gone on restart, except the binds below it, which survive.
 `/` is read-only: nothing new goes at the top level, nor in a top-level
 directory that only holds binds, such as `/home`. `/etc`, `/run` and `/var`

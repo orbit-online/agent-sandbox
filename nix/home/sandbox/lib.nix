@@ -39,6 +39,7 @@ rec {
       buildFHSEnv = args: (prev.buildFHSEnv.override { bubblewrap = bwrapFhs; }) (lcfg.build.fhsEnvArgs args);
     });
   fhsEnvOf = lcfg: args: (pkgs.buildFHSEnv.override { bubblewrap = bwrapFhs; }) (lcfg.build.fhsEnvArgs args);
+  homeOf = lcfg: lib.removeSuffix "/" lcfg.permissions.mounts.${lcfg.user.home}.src;
   # A read-only bind holds files of the host, which the state script leaves alone
   hostBindOf =
     lcfg: rel:
@@ -48,11 +49,11 @@ rec {
     if b != null && b.enable && b.type == "bind" && b.rw then b.src else null;
   boundHomeDirsOf = lcfg: rels: lib.filter (d: d != null) (map (hostBindOf lcfg) rels);
   hostPathOf =
-    lcfg: launcherName: rel:
+    lcfg: rel:
     let
       bound = hostBindOf lcfg rel;
     in
-    if bound != null then bound else "${(idsOf launcherName).home}/${rel}";
+    if bound != null then bound else "${homeOf lcfg}/${rel}";
   keepInHome =
     lcfg: launcherName: rels: bind: {
       permissions.mounts = lib.mkIf (launcherName == null) (

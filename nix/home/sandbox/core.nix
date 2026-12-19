@@ -10,6 +10,7 @@
 }:
 let
   ids = sl.idsOf launcherName;
+  home = sl.homeOf config;
   # nixpak sets the path of the D-Bus proxy at build time and builds its launcher with callPackage, so both come in
   # through the pkgs it gets
   nixpakPkgs = pkgs // {
@@ -45,14 +46,7 @@ let
       osConfig.nix.package
     ]
     ++ config.build.stateInputs;
-    vars = config.build.stateVars // {
-      APP = sl.app.name;
-      NIX_DIR = config.permissions.mounts."/nix".src;
-      STORE_DIR = config.permissions.mounts."/nix/store".src;
-      SANDBOX_HOME = ids.home;
-      RESOLV_CONF = "${ids.home}/.config/resolv.conf";
-      SCHEMA_DIR = pkgs.glib.getSchemaPath pkgs.gsettings-desktop-schemas;
-    };
+    vars = config.build.stateVars;
     # A function, so shellcheck sees the variables of the app used
     prelude = "app_home() {\n:\n${config.build.stateHome}}\n";
   };
@@ -71,7 +65,6 @@ let
     ::1 localhost
     127.0.0.2 ${ids.sandbox}
   '';
-  # The launcher writes the ones in ids.etc before every launch, the machine id once
   identity = {
     "/etc/hostname" = "${pkgs.writeText "${ids.sandbox}-hostname" "${ids.sandbox}\n"}";
     "/etc/hosts" = "${hosts}";
@@ -79,6 +72,10 @@ let
     "/etc/passwd" = "${ids.etc}/passwd";
     "/etc/group" = "${ids.etc}/group";
   };
+  # The host file at its own path and a store path are taken as they are
+  written = lib.filterAttrs (f: src: src != "/etc/${f}" && !lib.hasPrefix "${builtins.storeDir}/" src) (
+    lib.genAttrs [ "machine-id" "passwd" "group" ] (f: clean config.permissions.mounts."/etc/${f}".src)
+  );
   # The launch puts the value of a variable between double quotes in bash
   quoted = lib.escape [
     "\\"
@@ -174,7 +171,8 @@ let
   refusedBinds = lib.filterAttrs (_: b: b.enable && sourceRefusal b.src != null) binds;
   refusedDevices = lib.filter (d: sourceRefusal d != null) devices;
   # bwrap follows a link at a source, so a source of bwrapBinds beneath one the sandbox writes would mount what the
-  # sandbox put there on the next launch (CVE-2024-42472 in Flatpak, L10).
+  # sandbox put there on the next launch (CVE-2024-42472 in Flatpak, L10). The bwrap of the state script binds the home
+  # dirs the same way, and the launcher writes the identity files through a link in a folder above them.
   # Compared as written, so only for sources sourceRefusal lets through, which are clean.
   # The store directly in the source of /nix aside: the launcher checks it before every launch, and this checks the
   # source of /nix.
@@ -187,8 +185,11 @@ let
       null
     else
       lib.findFirst (w: w != src && sl.holds w src) null writable;
+  hostWritten = map clean (config.build.homeDirs ++ lib.attrValues written);
   nestedBinds = lib.mapAttrs (_: b: b // { holder = holder b.src; }) (
-    lib.filterAttrs (_: b: b.enable && holder b.src != null) bwrapMounts
+    lib.filterAttrs (
+      path: b: b.enable && (lib.hasAttr path bwrapMounts || lib.elem (clean b.src) hostWritten) && holder b.src != null
+    ) binds
   );
 in
 {
@@ -226,7 +227,7 @@ in
         rw = lib.mkDefault true;
       };
       ${config.user.home} = {
-        src = ids.home;
+        src = lib.mkDefault ids.home;
         rw = true;
       };
     }
@@ -240,7 +241,16 @@ in
 
     build.devices = devices;
     build.mounts = mounts;
-    build.homeDirs = lib.mkBefore [ ids.home ];
+    build.stateVars = {
+      APP = sl.app.name;
+      NIX_DIR = config.permissions.mounts."/nix".src;
+      STORE_DIR = config.permissions.mounts."/nix/store".src;
+      SANDBOX_HOME = home;
+      RESOLV_CONF = "${home}/.config/resolv.conf";
+      SCHEMA_DIR = pkgs.glib.getSchemaPath pkgs.gsettings-desktop-schemas;
+    };
+    build.homeDirs = lib.mkBefore [ home ];
+    build.launcherConfig.identity = written;
     build.storeRoots = lib.optional config.features.gpu.enable graphicsDrivers;
     build.state = sl.script "confine.sh" {
       name = "${ids.sandbox}-state";

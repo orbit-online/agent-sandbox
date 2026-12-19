@@ -59,10 +59,10 @@ in
     build.storeRoots = [ mcpServers ];
     build.stateVars = {
       MCP_SERVERS = "${mcpServers}";
-      MCP_RECORD = "${ids.home}/.local/state/agent-sandbox/mcp-servers.json";
+      MCP_RECORD = "${sl.homeOf config}/.local/state/agent-sandbox/mcp-servers.json";
       # A file bound from the host belongs to the host, and is out of reach of the confined step, which binds
       # directories
-      CLAUDE_JSON = lib.optionalString (claudeJson == null) "${ids.home}/.claude.json";
+      CLAUDE_JSON = lib.optionalString (claudeJson == null) "${sl.homeOf config}/.claude.json";
     };
   };
 }

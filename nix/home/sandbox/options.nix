@@ -17,7 +17,7 @@ in
       readOnly = true;
       default = (sl.idsOf launcherName).stateDir;
       defaultText = lib.literalExpression ''"''${config.xdg.dataHome}/agent-sandbox/<app>[-<name>]"'';
-      description = "Where the launcher keeps its state on the host: its home, its Nix store, and what binds take from it.";
+      description = "Where the launcher keeps its state on the host: by default the home, the Nix store and the identity files of the sandbox, which the sources of their mounts move, and what binds take from it.";
     };
     user = {
       name = mkOption {
@@ -33,9 +33,10 @@ in
         defaultText = lib.literalExpression "config.home.homeDirectory";
         example = "/home/user";
         description = ''
-          The home of the user in the sandbox, a clean absolute path: where the home in the state dir is mounted, the
-          home in `/etc/passwd`, `HOME`, and where the app starts. The paths the app keeps in the home of the user on
-          the host, such as `~/.claude` of the default launcher of Claude Desktop, are bound below it.
+          The home of the user in the sandbox, a clean absolute path: where the home is mounted (from `home/` in the
+          state dir unless `permissions.mounts.<home>.src` says otherwise), the home in `/etc/passwd`, `HOME`, and where
+          the app starts. The paths the app keeps in the home of the user on the host, such as `~/.claude` of the
+          default launcher of Claude Desktop, are bound below it.
         '';
       };
     };
@@ -94,9 +95,11 @@ in
           What the sandbox mounts, keyed by the path in the sandbox, where `{uid}` stands for the uid of the user.
           The core sets `/tmp` (a tmpfs), `/sys` (a sysfs), the home, the store and `/etc/hostname`, `hosts`,
           `machine-id`, `passwd` and `group`: change one by its path, e.g. `"/sys".type = "bind";` for the host's
-          `/sys` or `"/etc/passwd".src = "/etc/passwd";` for every account of the host. The launch reads
-          `/etc/hostname` and `/etc/machine-id` from their sources, following no link, for the hostname and the
-          journal folder of the sandbox, and fails without a hostname it can read.
+          `/sys` or `"/etc/passwd".src = "/etc/passwd";` for every account of the host. The launcher writes
+          `machine-id` (once), `passwd` and `group` at their sources before every launch, unless a source is the file
+          of the host at that path or a store path. The launch reads `/etc/hostname` and `/etc/machine-id` from their
+          sources, following no link, for the hostname and the journal folder of the sandbox, and fails without a
+          hostname it can read.
 
           The source of a bind is an absolute path in its clean form (no `.`, `..` or empty segments; one trailing
           slash is fine). It may not hold or lie in `$XDG_DATA_HOME/agent-sandbox`, where every launcher keeps its
@@ -105,10 +108,10 @@ in
           `/var/run`. An assertion checks all of this, and the launch again for the mounts it attaches. The grants of
           the permissions broker follow the same rule.
 
-          A read-write bind of `nix-store.id` in the own state dir lets the sandbox rewrite the record by which the
-          launcher notices a store directory the sandbox put in place of the one it made: the launcher then keeps that
-          store instead of starting it afresh. (One of the state dir itself fails the assertion below, as bwrap
-          binds `/nix` from it.)
+          A read-write bind of the record of the store, `<source of /nix>-store.id`, lets the sandbox rewrite the
+          record by which the launcher notices a store directory the sandbox put in place of the one it made: the
+          launcher then keeps that store instead of starting it afresh. (One of the folder holding the source of
+          `/nix` fails the assertion below, as bwrap binds `/nix` from it.)
 
           The launch follows no link in a source or a destination. A link before the last name fails the launch,
           naming the link. A link at the last name of a source is mounted as the link, which the sandbox resolves
@@ -117,8 +120,9 @@ in
           Every mount is `nosuid`, and `nodev` unless it binds a device node; a sysfs is `noexec` too. The launch
           mounts `/sys/fs/cgroup`, the cgroup of the sandbox, on top of what `/sys` is.
 
-          bwrap binds `/nix` and `/nix/store`, and follows links: a source of either beneath the source of a
-          read-write bind fails an assertion.
+          bwrap binds `/nix` and `/nix/store`, and follows links, as does the bwrap of the state script with the home
+          and the folders the app keeps in it; the launcher writes the identity files following a link in a folder
+          above them. A source of any of these beneath the source of a read-write bind fails an assertion.
 
           Where two launchers bind one folder read-write and one of them binds something below it, the other can
           detach that bind by renaming or removing its mount point; the first then sees what the folder itself holds

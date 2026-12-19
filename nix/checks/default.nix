@@ -929,11 +929,23 @@ let
           overview = lib.filter (b: b.path == "/tmp/x-<uid>" || b.path == "/srv/maybe") si.build.permissionsConfig.overview.mounts;
         };
         expected = {
-          failed = [
-            # bwrap binds /nix from it
-            "agent-sandbox.stand-in: permissions.mounts.\"/nix\" binds /home/alice/.local/share/agent-sandbox/stand-in/nix, which lies beneath /home/alice/.local/share/agent-sandbox/stand-in, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it"
-            "agent-sandbox.stand-in: launchers.work.permissions.mounts.\"/srv/x\" binds /home/alice/.local/share/agent-sandbox/stand-in/tmp-x, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
-          ];
+          failed =
+            # The launcher writes the identity files there, the state script works in the home, bwrap binds /nix
+            lib.mapAttrsToList
+              (
+                m: src:
+                "agent-sandbox.stand-in: permissions.mounts.\"${m}\" binds /home/alice/.local/share/agent-sandbox/stand-in/${src}, which lies beneath /home/alice/.local/share/agent-sandbox/stand-in, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it"
+              )
+              {
+                "/etc/group" = "etc/group";
+                "/etc/machine-id" = "etc/machine-id";
+                "/etc/passwd" = "etc/passwd";
+                "/home/alice" = "home";
+                "/nix" = "nix";
+              }
+            ++ [
+              "agent-sandbox.stand-in: launchers.work.permissions.mounts.\"/srv/x\" binds /home/alice/.local/share/agent-sandbox/stand-in/tmp-x, which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those"
+            ];
           binds = [
             {
               src = "/srv/maybe";
@@ -1064,7 +1076,8 @@ let
           failed = [ ];
         };
       };
-    # The identity files are core mounts a config overrides by path. The launcher writes the state dir ones
+    # The identity files are core mounts a config overrides by path. The launcher writes the state dir ones, and leaves
+    # the host file at its own path alone
     testIdentityMounts =
       let
         paths = [
@@ -1080,7 +1093,7 @@ let
             inherit (m) type rw;
             src = name m.src;
           }) (lib.getAttrs paths l.permissions.mounts);
-          inherit (l.build.launcherConfig) etc shell;
+          inherit (l.build.launcherConfig) identity shell;
           core = lib.filter (p: lib.elem p paths) l.build.coreMounts;
         };
         sys = nixos (
@@ -1100,6 +1113,7 @@ let
         expr = {
           default = of alice.agent-sandbox.claude-desktop;
           passwd = (of cd).srcs."/etc/passwd";
+          written = lib.attrNames cd.build.launcherConfig.identity;
           work = { inherit ((of cd.launchers.work).srcs) "/etc/hosts" "/etc/machine-id"; };
           failed = map (a: a.message) (failedAssertions sys);
         };
@@ -1112,11 +1126,19 @@ let
               "/etc/machine-id" = bind "${state}/etc/machine-id";
               "/etc/passwd" = bind "${state}/etc/passwd";
             };
-            etc = "${state}/etc";
+            identity = {
+              group = "${state}/etc/group";
+              machine-id = "${state}/etc/machine-id";
+              passwd = "${state}/etc/passwd";
+            };
             shell = "/run/current-system/sw/bin/bash";
             core = paths;
           };
           passwd = bind "/etc/passwd";
+          written = [
+            "group"
+            "machine-id"
+          ];
           work = {
             "/etc/hosts" = bind "claude-desktop-work-hosts";
             "/etc/machine-id" = bind "${state}-work/etc/machine-id";
@@ -1192,6 +1214,125 @@ let
               [
                 ''"/nix" binds ${other}''
                 ''"/nix/store" binds ${other}/store''
+              ];
+        };
+      };
+    # A launcher with its home, identity files and store in one folder of its own: the launcher and the state script
+    # follow the sources; a host file at its own path and a store file aren't written; a source the
+    # launcher or the state script works in beneath a read-write bind fails the nesting guard
+    testMovedState =
+      let
+        dir = "/srv/sandbox";
+        group = pkgs.writeText "group" "";
+        sys = nixos (
+          lib.recursiveUpdate enabled {
+            permissions.mounts = {
+              "/etc/passwd".src = "/etc/passwd/";
+              "/etc/group".src = "${group}";
+            };
+            launchers.work.permissions.mounts = {
+              "/home/alice".src = "${dir}/home/";
+              "/etc/machine-id".src = "${dir}/etc/machine-id";
+              "/etc/passwd".src = "${dir}/etc/passwd";
+              "/etc/group".src = "${dir}/etc/group";
+              "/nix".src = "${dir}/nix";
+            };
+          }
+        );
+        cd = sys.config.home-manager.users.alice.agent-sandbox.claude-desktop;
+        w = cd.launchers.work;
+        nested = nixos (
+          lib.recursiveUpdate enabled {
+            launchers.work.permissions.mounts = {
+              "/home/alice".src = "${dir}/home";
+              "/etc/passwd".src = "${dir}/home/.etc/passwd";
+              "/etc/machine-id".src = "${dir}/etc/machine-id";
+              "/srv/etc" = {
+                src = "${dir}/etc";
+                rw = true;
+              };
+              "/srv/all" = {
+                src = dir;
+                rw = true;
+              };
+            };
+          }
+        );
+        state = "/home/alice/.local/share/agent-sandbox/claude-desktop";
+      in
+      {
+        expr = {
+          launcher = {
+            inherit (w.build.launcherConfig)
+              home
+              identity
+              nixDir
+              storeDir
+              homeDirs
+              ;
+          };
+          vars = {
+            inherit (w.build.stateVars)
+              SANDBOX_HOME
+              RESOLV_CONF
+              NIX_DIR
+              STORE_DIR
+              DOT_CLAUDE
+              CONFIG
+              ;
+          };
+          mounts = lib.mapAttrs (_: m: m.src) (
+            lib.getAttrs [
+              "/home/alice"
+              "/etc/machine-id"
+              "/etc/passwd"
+              "/etc/group"
+            ] w.permissions.mounts
+          );
+          kept = cd.build.launcherConfig.identity;
+          failed = map (a: a.message) (failedAssertions sys);
+          nested = map (a: a.message) (failedAssertions nested);
+        };
+        expected = {
+          launcher = {
+            home = "${dir}/home";
+            identity = {
+              machine-id = "${dir}/etc/machine-id";
+              passwd = "${dir}/etc/passwd";
+              group = "${dir}/etc/group";
+            };
+            nixDir = "${dir}/nix";
+            storeDir = "${dir}/nix/store";
+            homeDirs = [ "${dir}/home" ];
+          };
+          vars = {
+            SANDBOX_HOME = "${dir}/home";
+            RESOLV_CONF = "${dir}/home/.config/resolv.conf";
+            NIX_DIR = "${dir}/nix";
+            STORE_DIR = "${dir}/nix/store";
+            DOT_CLAUDE = "${dir}/home/.claude";
+            CONFIG = "${dir}/home/.config/Claude/claude_desktop_config.json";
+          };
+          mounts = {
+            "/home/alice" = "${dir}/home/";
+            "/etc/machine-id" = "${dir}/etc/machine-id";
+            "/etc/passwd" = "${dir}/etc/passwd";
+            "/etc/group" = "${dir}/etc/group";
+          };
+          kept = {
+            machine-id = "${state}/etc/machine-id";
+          };
+          failed = [ ];
+          nested =
+            map
+              (
+                b:
+                "agent-sandbox.claude-desktop: launchers.work.permissions.mounts.${b}, a directory the sandbox writes: it can put a link in its place, which the next launch would follow to anything you reach. Bind it from somewhere the sandbox can't write, or leave it to the bind that holds it"
+              )
+              [
+                ''"/etc/machine-id" binds ${dir}/etc/machine-id, which lies beneath ${dir}''
+                ''"/etc/passwd" binds ${dir}/home/.etc/passwd, which lies beneath ${dir}/home''
+                ''"/home/alice" binds ${dir}/home, which lies beneath ${dir}''
               ];
         };
       };

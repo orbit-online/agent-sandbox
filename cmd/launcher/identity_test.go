@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"os/user"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -33,10 +34,14 @@ func TestAccounts(t *testing.T) {
 	}
 }
 
+func all(dir string) map[string]string {
+	return map[string]string{"machine-id": dir + "/machine-id", "passwd": dir + "/passwd", "group": dir + "/group"}
+}
+
 // The machine id is a version 4 UUID, made once and kept; passwd and group are rewritten, as files of mode 644
 func TestWriteIdentity(t *testing.T) {
 	d := t.TempDir() + "/etc"
-	if err := writeIdentity(d, "/bin/sh", account{Name: "user", Home: "/home/user"}); err != nil {
+	if err := writeIdentity(all(d), "/bin/sh", account{Name: "user", Home: "/home/user"}); err != nil {
 		t.Fatal(err)
 	}
 	id, err := os.ReadFile(d + "/machine-id")
@@ -44,7 +49,7 @@ func TestWriteIdentity(t *testing.T) {
 		t.Fatalf("machine-id %q %v", id, err)
 	}
 	os.WriteFile(d+"/passwd", []byte("stale"), 0o600)
-	if err := writeIdentity(d, "/bin/sh", account{Name: "user", Home: "/home/user"}); err != nil {
+	if err := writeIdentity(all(d), "/bin/sh", account{Name: "user", Home: "/home/user"}); err != nil {
 		t.Fatal(err)
 	}
 	if again, _ := os.ReadFile(d + "/machine-id"); string(again) != string(id) {
@@ -204,5 +209,30 @@ func TestIdentityArgsJournal(t *testing.T) {
 	writeFiles(t, d, map[string]string{"machine-id": "not an id\n"})
 	if args, err := identityArgs(l, &hostUnits{Journal: "box", Sandbox: "box_sandbox"}); err == nil {
 		t.Errorf("Without a machine id: %q", args)
+	}
+}
+
+// Only the files named are written, each at its own path, with the folders above it made
+func TestWriteIdentitySome(t *testing.T) {
+	d := t.TempDir()
+	files := map[string]string{"passwd": filepath.Join(d, "a/b/pw"), "group": filepath.Join(d, "c/gr")}
+	if err := writeIdentity(files, "/bin/sh", account{Name: "user", Home: "/home/user"}); err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	filepath.WalkDir(d, func(path string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			found = append(found, strings.TrimPrefix(path, d+"/"))
+		}
+		return nil
+	})
+	if strings.Join(found, " ") != "a/b/pw c/gr" {
+		t.Errorf("Written: %q", found)
+	}
+	if pw, _ := os.ReadFile(files["passwd"]); !strings.Contains(string(pw), "\nuser:x:") {
+		t.Errorf("passwd: %q", pw)
+	}
+	if gr, _ := os.ReadFile(files["group"]); !strings.HasPrefix(string(gr), "root:x:0:\n") {
+		t.Errorf("group: %q", gr)
 	}
 }

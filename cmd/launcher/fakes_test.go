@@ -43,15 +43,19 @@ func newWorld(t *testing.T) *world {
 	// No session bus: no portal, no theme
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(dir, "no-bus"))
 	w.cfg = &config{
-		AppID:          "com.example.App",
-		Sandbox:        "app-test",
-		App:            "Test App",
-		AppArgs:        []string{"--app-arg"},
-		Unit:           "app-test-app.service",
-		Slice:          "app-test.slice",
-		StateDir:       filepath.Join(dir, "state"),
-		Home:           filepath.Join(dir, "state/home"),
-		Etc:            filepath.Join(dir, "state/etc"),
+		AppID:    "com.example.App",
+		Sandbox:  "app-test",
+		App:      "Test App",
+		AppArgs:  []string{"--app-arg"},
+		Unit:     "app-test-app.service",
+		Slice:    "app-test.slice",
+		StateDir: filepath.Join(dir, "state"),
+		Home:     filepath.Join(dir, "state/home"),
+		Identity: map[string]string{
+			"machine-id": filepath.Join(dir, "state/etc/machine-id"),
+			"passwd":     filepath.Join(dir, "state/etc/passwd"),
+			"group":      filepath.Join(dir, "state/etc/group"),
+		},
 		NixDir:         filepath.Join(dir, "state/nix"),
 		StoreDir:       filepath.Join(dir, "state/nix/store"),
 		Shell:          "/bin/sh",

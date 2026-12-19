@@ -76,10 +76,14 @@ func TestSyncStoreSwapped(t *testing.T) {
 
 func TestSyncStoreElsewhere(t *testing.T) {
 	w := newWorld(t)
-	w.cfg.NixDir = filepath.Join(w.dir, "disk/nix")
+	w.cfg.NixDir = filepath.Join(w.dir, "disk/app-nix")
 	w.cfg.StoreDir = filepath.Join(w.dir, "disk/store")
 	planted := filepath.Join(w.cfg.NixDir, "planted")
 	if err := os.MkdirAll(planted, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(w.dir, "disk/other-nix-store.id")
+	if err := os.WriteFile(other, []byte("1:2\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := syncStore(w.cfg, nil); err != nil {
@@ -91,9 +95,15 @@ func TestSyncStoreElsewhere(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(w.cfg.StateDir, "nix")); err == nil {
 		t.Error("nix/ made in the state dir")
 	}
-	recorded, _ := os.ReadFile(filepath.Join(w.cfg.StateDir, "nix-store.id"))
+	recorded, _ := os.ReadFile(filepath.Join(w.dir, "disk/app-nix-store.id"))
 	if string(recorded) != devIno(w.cfg.StoreDir)+"\n" || devIno(w.cfg.StoreDir) == "" {
 		t.Errorf("Recorded %q", recorded)
+	}
+	if kept, _ := os.ReadFile(other); string(kept) != "1:2\n" {
+		t.Errorf("The record of another store: %q", kept)
+	}
+	if _, err := os.Stat(filepath.Join(w.cfg.StateDir, "nix-store.id")); err == nil {
+		t.Error("Recorded in the state dir")
 	}
 	if c := w.calls(); !strings.Contains(c, "state "+w.cfg.NixDir+" "+w.cfg.StoreDir+" -- store-missing ") {
 		t.Errorf("Calls:\n%s", c)

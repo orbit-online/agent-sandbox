@@ -9,9 +9,9 @@
  * fairness, so "eventually" claims hold on lasso traces.
  *
  * Files are abstract too: a path the launcher touches in the sandbox's
- * home or store (stateDir/home and stateDir/nix, bound rw), or a mount
- * source a config puts there, can be a link the sandbox planted, to any
- * host file the user can read or write.
+ * home or store (the sources of their rw mounts), or a mount source a
+ * config puts there, can be a link the sandbox planted, to any host file
+ * the user can read or write.
  */
 module launch_host
 
@@ -276,7 +276,7 @@ one sig
   ResolvConf, // .config/resolv.conf, touched at launch
   Keyfile,    // .config/glib-2.0/settings/keyfile, which the theme watcher
               // writes while the sandbox runs
-  StoreDir,   // stateDir/nix/store: Nix imports into it at launch, and
+  StoreDir,   // the source of /nix/store: Nix imports into it at launch, and
               // nixpak binds it on its own at /nix/store
   IdentitySrc // the source of a mount at /etc/hostname or /etc/machine-id,
               // where a config puts it in a directory the sandbox writes

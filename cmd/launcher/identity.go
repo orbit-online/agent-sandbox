@@ -25,12 +25,16 @@ type account struct {
 	Home string `json:"home"`
 }
 
-func writeIdentity(dir, shell string, as account) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return fmt.Errorf("Make %s: %w", dir, err)
+func writeIdentity(files map[string]string, shell string, as account) error {
+	for _, path := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return fmt.Errorf("Make %s: %w", filepath.Dir(path), err)
+		}
 	}
-	if err := newMachineID(filepath.Join(dir, "machine-id")); err != nil {
-		return err
+	if path, ok := files["machine-id"]; ok {
+		if err := newMachineID(path); err != nil {
+			return err
+		}
 	}
 	u, err := user.Current()
 	if err != nil {
@@ -49,10 +53,16 @@ func writeIdentity(dir, shell string, as account) error {
 		groups = append(groups, g)
 	}
 	passwd, group := accounts(u, groups, as, shell)
-	if err := replaceFile(filepath.Join(dir, "passwd"), passwd); err != nil {
-		return err
+	for name, text := range map[string]string{"passwd": passwd, "group": group} {
+		path, ok := files[name]
+		if !ok {
+			continue
+		}
+		if err := replaceFile(path, text); err != nil {
+			return err
+		}
 	}
-	return replaceFile(filepath.Join(dir, "group"), group)
+	return nil
 }
 
 // A version 4 UUID, as machine-id(5) asks, renamed into place: a crash leaves no empty or partial id for later launches

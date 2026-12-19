@@ -62,7 +62,7 @@ in
       pkgs.gawk
     ];
     build.stateVars = {
-      PASEO_CONFIG = "${sl.hostPathOf config launcherName ".paseo"}/config.json";
+      PASEO_CONFIG = "${sl.hostPathOf config ".paseo"}/config.json";
       PASEO_DEFAULTS = "${./config-defaults.json}";
     };
     build.homeDirs = sl.boundHomeDirsOf config [ ".paseo" ];

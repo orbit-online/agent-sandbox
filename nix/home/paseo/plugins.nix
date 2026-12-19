@@ -52,7 +52,7 @@ in
     build.storeRoots = [ pluginsJson ];
     build.stateVars = {
       PLUGINS = "${pluginsJson}";
-      PLUGIN_RECORD = "${ids.home}/.local/state/agent-sandbox/paseo-plugins.json";
+      PLUGIN_RECORD = "${sl.homeOf config}/.local/state/agent-sandbox/paseo-plugins.json";
     };
     build.assertions = lib.mapAttrsToList (id: _: {
       assertion = builtins.match "[a-z][a-z0-9-]*" id != null;
