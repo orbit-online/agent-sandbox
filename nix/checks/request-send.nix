@@ -8,32 +8,6 @@ let
   inherit (pkgs) lib;
   alice = cfg: (nixos cfg).config.home-manager.users.alice;
   failed = user: map (a: a.message) (lib.filter (a: !a.assertion) user.assertions);
-  # The broker config, built as the module builds it.
-  brokerConfig =
-    lcfg:
-    pkgs.writeText "permissions.json" (
-      builtins.toJSON {
-        commands = lib.mapAttrsToList (name: c: {
-          inherit name;
-          inherit (c)
-            description
-            consent
-            bounding
-            exclusive
-            ;
-          commands = lib.mapAttrs (_: cmd: {
-            inherit (cmd)
-              description
-              consent
-              arguments
-              result
-              timeout
-              run
-              ;
-          }) c.commands;
-        }) lcfg.permissions.commands;
-      }
-    );
   rs = alice {
     enable = true;
     permissions.broker.enable = true;
@@ -63,10 +37,21 @@ let
     launchers.plain.permissions.broker.enable = true;
   };
   cd = rs.agent-sandbox.claude-desktop;
-  broken = brokerConfig (
-    lib.recursiveUpdate cd {
-      permissions.commands.request-send-write.commands.send.arguments.body.description = "";
-    }
+  brokerConfig = cd.build.permissionsConfig;
+  config = pkgs.writeText "permissions.json" (builtins.toJSON brokerConfig);
+  broken = pkgs.writeText "permissions.json" (
+    builtins.toJSON (
+      brokerConfig
+      // {
+        commands = map (
+          c:
+          if c.name == "request-send-write" then
+            lib.recursiveUpdate c { commands.send.arguments.body.description = ""; }
+          else
+            c
+        ) brokerConfig.commands;
+      }
+    )
   );
   fails =
     cfg:
@@ -189,7 +174,7 @@ in
         ];
       }
       ''
-        cfg=${brokerConfig cd}
+        cfg=${config}
         jq -e --arg bin "${lib.getExe requestSend}" '(.commands | map(.name)) == ["request-send", "request-send-write"]
           and all(.commands[]; (.exclusive | not) and (.commands | keys) == ["send"]
             and .bounding == {origin: {type: "string", description: "the service the request goes to",
@@ -213,8 +198,7 @@ in
         # Without a sandbox to find, serve fails after it has loaded the declaration.
         export XDG_RUNTIME_DIR=$TMPDIR HOME=$TMPDIR
         ! permissions-broker serve "$cfg" 2>err
-        cat err
-        ! grep -q 'Host commands' err || { echo "The broker refused the declaration" >&2; exit 1; }
+        grep -q 'No running sandbox' err || { echo "The broker stopped before the sandbox lookup: $(<err)" >&2; exit 1; }
         ! permissions-broker serve ${broken} 2>err
         grep -q 'Host commands request-send-write' err || { echo "The broker took a broken declaration: $(<err)" >&2; exit 1; }
         touch $out
