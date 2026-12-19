@@ -43,7 +43,7 @@ in
               description = "Its place among its app's launchers, the default one 0.";
             };
             journal = mkOption { type = types.str; };
-            sandboxJournal = mkOption { type = types.str; };
+            sandboxJournal = mkOption { type = types.nullOr types.str; };
             enable = mkOption {
               type = types.bool;
               description = "Whether its app is enabled.";

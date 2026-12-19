@@ -49,9 +49,9 @@ Sandbox side, the attacker. Uid 1000 unless noted.
 16. **Re-entries**: `claude://` and `--shell`, under no_new_privs set on the host, joined into the namespaces of the
     app by `nsenter` from the host. Inside once joined, but their parent is a host process.
 
-17. **journald@<sandbox> and @<sandbox>_sandbox**, host side: two journald namespaces per launcher, root. The host
-    side one takes entries from the host helpers through systemd-cat, the sandbox one from the sandbox and from the
-    pump of the output of nixpak's launcher. Trusted fields come from the credentials of the sender and from
+17. **journald@<sandbox> and @<sandbox>_sandbox**, host side: two journald namespaces per launcher, root, the second
+    only with `permissions.journal` host. The host side one takes entries from the host helpers through systemd-cat,
+    the sandbox one from the sandbox and from the pump of the output of nixpak's launcher. Trusted fields come from the credentials of the sender and from
     `/proc/<pid>` by pid (systemd 260.5 has no pidfd in journald).
 18. **systemd --user manager**, sandbox side: uid 1000 in U2, M2, P2 like the app, started by `app-run.sh` after the
     fork of the app (L11); no D-Bus. Its units come from the home of the sandbox, so it is the attacker's. It adds no
@@ -62,6 +62,8 @@ Sandbox side, the attacker. Uid 1000 unless noted.
     packet of the uplinks; the service reads none.
 20. **einat**, host side: einat-ebpf, unmodified, NAT44 and NAT66 of the sandbox blocks. Its programs parse every
     packet on the uplinks, from the LAN and from the sandboxes.
+21. **journald of the sandbox**, sandbox side, with `permissions.journal` sandbox: a unit of 18, uid 1000 without
+    capabilities, storing in `journal/` of the state dir. It belongs to the attacker, and so do the files it writes.
 
 ## Namespaces
 
@@ -113,8 +115,9 @@ namespace stays the host one: joining it needs CAP_SYS_ADMIN in init, so the re-
 | a source of a bind bwrap mounts: `/nix`, the store | nixpak's bwrap, following a link there | the sandbox, where it writes the directory holding the source | the module refuses one beneath the source of a read-write bind (L10); the store beneath `/nix` aside, which the launch checks itself. Not covered: a source beneath a folder the ceiling lets the user grant read-write |
 | a re-entry | the launcher | U2, M2, P2 | the filtered environment, the standard streams and, on a terminal, its session; no other descriptor. TIOCSTI on that terminal needs CAP_SYS_ADMIN while `dev.tty.legacy_tiocsti` is off, as NixOS kernels have it (`vm-launch` checks it) |
 | the pid of the app | the init of the FHS env, with CAP_CHECKPOINT_RESTORE | P2 | dropped before the fork of the app (L4, L11) |
-| journal sockets of the `_sandbox` namespace (0666) | journald (17), root | M1, M2 and copies; the host side sockets aren't bound | trusted fields from the credentials and `/proc/<pid>` at flush, so a recycled pid lends the cgroup of a host process (S15); fields with a leading `_` refused from uid 1000; the size cap and rate limits of the namespace. The first root daemon the sandbox feeds directly; a flood rotates only its own namespace |
-| journal storage, both namespaces, ro | journald | the sandbox reads both | none: the helpers' messages, command lines and host pids |
+| journal sockets of the `_sandbox` namespace (0666), with `permissions.journal` host | journald (17), root | M1, M2 and copies; the host side sockets aren't bound | trusted fields from the credentials and `/proc/<pid>` at flush, so a recycled pid lends the cgroup of a host process (S15); fields with a leading `_` refused from uid 1000; the size cap and rate limits of the namespace. The first root daemon the sandbox feeds directly; a flood rotates only its own namespace |
+| journal storage, both namespaces, ro, with `permissions.journal` host | journald | the sandbox reads both | none: the helpers' messages, command lines and host pids, and in every entry the hostname, machine id and boot id of the host |
+| journal storage of the sandbox, `journal/` of the state dir at `/var/log/journal`, rw, with `permissions.journal` sandbox | the mount list (L15) | the sandbox writes it as it likes, links included | nothing on the host reads it: the launcher reads the namespaces of the host alone (`startlog.go`) and drops the output of the app (S15). A user who reads it with `journalctl --directory` has journalctl parse files the sandbox wrote, entries and trusted fields of its choosing. Its size is the sandbox's, as that of its home |
 | the home, store and binds the launcher writes | the launcher | the sandbox writes them, links included | `state.sh` in a bwrap of its closure and those directories; files replaced by rename; a store dir that is a link stops the launch |
 | the sources of `/etc/hostname` and `/etc/machine-id` in the mount list | the launcher, before bwrap starts | the sandbox, where a config puts a source in a directory it writes | L10: read by the link rule of L15, a link at the last name left unread; only a hostname or 32 hex digits reach the sandbox, as its hostname and the name of its journal folder |
 | `/nix/store` where the sandbox runs | a mount of its own | the sandbox writes beside the binds and can rename it from a nested namespace | nothing host-side resolves a path there; a store dir other than the recorded one (device and inode) is deleted and synced afresh |
@@ -203,7 +206,8 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
 - S15. No entry a reader counts as a host helper's was written by a sandbox process. Read by `_NAMESPACE`, the host
   side one: the sandbox has no socket of it. Never by `SYSLOG_IDENTIFIER` or `COMPONENT`, nor by `_SYSTEMD_CGROUP` in
   one shared namespace (known findings): the cgroup is read by pid at flush, so a sandbox process can hold a line
-  until its pid serves a helper.
+  until its pid serves a helper. With the journal sandbox or off the host has no namespace of the sandbox, and the
+  launcher drops the output of the app rather than log it as the launcher (`S15own`).
 
 ### Protocol
 
@@ -380,7 +384,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | S5, S10, S11, S14 | `structure-mounts.als` | S11: `TestAttackRootSwap`, `TestAttackDeniedLink`, `TestFolderLinkOut`, `TestFolderOnSubmount`, `TestFolderSubmount`, `TestFolderFlags`, `TestOpen`, `TestOpenMagicLink`, `TestCloneFlags`; `vm-work`: the grant of a link, of a folder with a mount inside |
 | S6, S8 (and L2), S9, S12 | `structure.als` | S6, S9: `TestBrokerMachine`; S12: `TestAttackStoreSwap`, `host-execs` |
 | S7, S13 | `structure-race.als` | S13: `TestPeerGoneAfterRead` |
-| S15 | `journal.als` | |
+| S15 | `journal.als` | `TestAppLogNowhere`; `vm-launch`: a journal of the sandbox's own; `vm-work`: without a journal |
 | P1, P2, P6, P7, P14 | `protocol-consent.als` | `TestBrokerMachine`, `TestLiveMachine`; P7: `TestNotificationForged` |
 | P1, P6 in the window | `protocol-window.als` | |
 | P3, P4, P9-P13 | `protocol-life.als` | `TestBrokerMachine`, `TestLiveMachine`; P4: `TestCallEndedBeforeStart`, `TestNoOutputAfterEnd`, `TestCallUnit`; P11: `TestInstanceGone` |

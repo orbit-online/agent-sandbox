@@ -52,6 +52,12 @@
       assert workstation.succeed("cat /tmp/hook-start-1000-claude-desktop-work").startswith(
           "args=start 1000 claude-desktop-work")
       workstation.succeed("test -e /tmp/hook-nocaps-1000-claude-desktop-work")
+      # Without a journal: no socket, no storage, and the output of the app in no journal of the host.
+      workstation.fail(work_cmd("logger -t probe-off hello"))
+      workstation.fail(work_cmd("test -e /dev/log -o -e /run/systemd/journal/socket -o -e /var/log/journal"))
+      workstation.fail("systemctl is-active systemd-journald@claude-desktop-work_sandbox.socket")
+      assert "claude-desktop-work_sandbox" not in workstation.succeed("systemctl show -P Wants sockets.target")
+      assert "agent-sandbox: ready" not in host, host
 
   with subtest("mDNS: queries of the default sandbox out, responses in; work, without mDNS, neither"):
       app_ns = f"nsenter -t {bwrap_info()['child-pid']} -n ${mdnsQuery}"

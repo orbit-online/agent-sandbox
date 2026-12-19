@@ -427,9 +427,23 @@ restores the options until the next such mount; for Cilium, set
 `cgroup.autoMount.enabled=false` and `cgroup.hostRoot=/sys/fs/cgroup` in its
 Helm values. Then start the app again.
 
-Each launcher logs to two journald namespaces:
-`journalctl --namespace=claude-desktop[-<name>]` for the launcher, the
+Each launcher logs to the journald namespace
+`journalctl --namespace=claude-desktop[-<name>]`: the launcher, the
 permissions broker, subid-broker and the D-Bus proxy (its refusals:
-`-t dbus-proxy -p warning`), and `--namespace=claude-desktop[-<name>]_sandbox`
-for the app's output and what runs in the sandbox. The sandbox reads both and
-writes only to its own.
+`-t dbus-proxy -p warning`). The journal of the sandbox is
+`permissions.journal`:
+
+- `host`, the default: the namespace
+  `--namespace=claude-desktop[-<name>]_sandbox` of the host, for the output
+  of the app and what runs in the sandbox. The sandbox reads both namespaces and
+  writes only to its own. journald of the host puts the hostname, machine id
+  and boot id of the host in every entry, which the sandbox reads.
+- `sandbox`: a journald in the sandbox, the unit `claude-desktop-journald` of
+  the `systemd --user` there, keeps the journal in `journal/` of the state dir,
+  so it lasts across restarts. The sandbox writes those files as it likes; nothing on
+  the host reads them, and `journalctl --directory` there parses what the
+  sandbox wrote. The output of the app goes to no journal, and the sandbox
+  reads none of the host. Without a `systemd --user` the sandbox has no
+  journal.
+- `off`: no journal in the sandbox, and the output of the app goes to no
+  journal.

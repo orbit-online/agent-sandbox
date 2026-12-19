@@ -169,3 +169,29 @@ func TestIdentityArgsHostname(t *testing.T) {
 		}
 	}
 }
+
+// The journal folders of the host only with the journal of the host, the folder inside named after the machine id of the sandbox
+func TestIdentityArgsJournal(t *testing.T) {
+	d := t.TempDir()
+	own := "0123456789abcdef0123456789abcdef"
+	writeFiles(t, d, map[string]string{"hostname": "box\n", "machine-id": own + "\n", "host-id": "fedcba9876543210fedcba9876543210\n"})
+	prev := hostMachineID
+	hostMachineID = d + "/host-id"
+	defer func() { hostMachineID = prev }()
+	l := &attach.List{Mounts: []attach.Mount{{Type: attach.TypeBind, Source: d + "/hostname", Dest: "/etc/hostname"},
+		{Type: attach.TypeBind, Source: d + "/machine-id", Dest: "/etc/machine-id"}}}
+	src, dst := "/var/log/journal/fedcba9876543210fedcba9876543210", "/var/log/journal/"+own
+	for _, c := range []struct {
+		units hostUnits
+		want  string
+	}{
+		{hostUnits{Journal: "box", Sandbox: "box_sandbox"}, "--hostname box --ro-bind-try " + src + ".box_sandbox " + dst +
+			" --ro-bind-try " + src + ".box " + dst + ".box"},
+		{hostUnits{Journal: "box"}, "--hostname box"},
+	} {
+		args, err := identityArgs(l, &c.units)
+		if got := strings.Join(args, " "); err != nil || got != c.want {
+			t.Errorf("%+v: %q %v, want %q", c.units, got, err, c.want)
+		}
+	}
+}

@@ -228,8 +228,9 @@ in
         }
       '';
       description = ''
-        Units of systemd --user in the sandbox, by file name, each its text. A timer or path unit is wanted by
-        timers.target or paths.target, so it runs while the sandbox does; a service starts from one of them. The
+        Units of systemd --user in the sandbox, by file name, each its text. A timer, path or socket unit is wanted
+        by timers.target, paths.target or sockets.target, so it runs while the sandbox does; a service starts from one
+        of them. The
         names starting with `<app>-` (`claude-desktop-` for Claude Desktop) are the module's own.
       '';
     };

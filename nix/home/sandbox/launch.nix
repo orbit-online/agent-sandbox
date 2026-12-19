@@ -110,7 +110,8 @@ in
     # What the launcher calls the app ("Starting <app>")
     app = sl.app.displayName;
     unit = ids.appUnit;
-    inherit (ids) journal sandboxJournal;
+    inherit (ids) journal;
+    inherit (config.build) sandboxJournal;
     homeDirs = lib.unique config.build.homeDirs;
     shell = config.env.SHELL.value;
     # As the mount list: no missing is fail

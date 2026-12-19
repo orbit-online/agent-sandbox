@@ -36,7 +36,8 @@ let
           systemctl = lib.getExe' osConfig.systemd.package "systemctl";
           app = ids.appUnit;
           prefix = ids.unitPrefix;
-          inherit (ids) slice journal sandboxJournal;
+          inherit (ids) slice journal;
+          inherit (config.build) sandboxJournal;
           systemdCat = lib.getExe' osConfig.systemd.package "systemd-cat";
         }
       }"

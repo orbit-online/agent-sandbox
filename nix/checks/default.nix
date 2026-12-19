@@ -1087,6 +1087,89 @@ let
           failed = [ ];
         };
       };
+    # host binds the sockets of the namespace on the host, sandbox mounts journal/ of the state dir and ships the units
+    # of a journald, off neither; only host has a namespace on the host for what the sandbox writes
+    testJournalModes =
+      let
+        sys = nixos (
+          enabled
+          // {
+            launchers.box.permissions.journal = "sandbox";
+            launchers.none.permissions.journal = "off";
+          }
+        );
+        cd = sys.config.home-manager.users.alice.agent-sandbox.claude-desktop;
+        state = "/home/alice/.local/share/agent-sandbox/claude-desktop";
+        of =
+          l:
+          let
+            bwrap = l.build.sandboxed.config.bubblewrap;
+            dests = map (b: if lib.isList b then lib.elemAt b 1 else b);
+          in
+          {
+            inherit (l.build.launcherConfig) sandboxJournal;
+            mount = lib.mapAttrs (_: m: { inherit (m) src rw missing; }) (
+              lib.filterAttrs (p: _: p == "/var/log/journal") l.permissions.mounts
+            );
+            core = lib.elem "/var/log/journal" l.build.coreMounts;
+            units = lib.filter (lib.hasInfix "journald") (lib.attrNames l.build.userUnits);
+            sockets = lib.filter (d: lib.isString d && lib.hasPrefix "/run/systemd/journal" d) (dests bwrap.bind.ro);
+            devLog = lib.elem "/dev/log" (dests bwrap.bind.dev);
+          };
+      in
+      {
+        expr = {
+          failed = map (a: a.message) (failedAssertions sys);
+          default = of cd;
+          box = of cd.launchers.box;
+          none = of cd.launchers.none;
+          namespaces = lib.filter (lib.hasInfix "claude-desktop") sys.config.systemd.targets.sockets.wants;
+        };
+        expected = {
+          failed = [ ];
+          default = {
+            sandboxJournal = "claude-desktop_sandbox";
+            mount = { };
+            core = false;
+            units = [ ];
+            sockets = [
+              "/run/systemd/journal/socket"
+              "/run/systemd/journal/stdout"
+            ];
+            devLog = true;
+          };
+          box = {
+            sandboxJournal = null;
+            mount."/var/log/journal" = {
+              src = "${state}-box/journal";
+              rw = true;
+              missing = "create";
+            };
+            core = true;
+            units = [
+              "claude-desktop-journald-dev-log.socket"
+              "claude-desktop-journald.service"
+              "claude-desktop-journald.socket"
+            ];
+            sockets = [ ];
+            devLog = false;
+          };
+          none = {
+            sandboxJournal = null;
+            mount = { };
+            core = false;
+            units = [ ];
+            sockets = [ ];
+            devLog = false;
+          };
+          namespaces = [
+            "systemd-journald@claude-desktop.socket"
+            "systemd-journald@claude-desktop_sandbox.socket"
+            "systemd-journald@claude-desktop-box.socket"
+            "systemd-journald@claude-desktop-none.socket"
+          ];
+        };
+      };
     testUnitsOwnNames = {
       expr = map (a: a.message) (
         failedAssertions (nixos (enabled // { units."claude-desktop-store-gc.timer" = "[Timer]"; }))
@@ -3622,7 +3705,7 @@ in
             agent-sandbox-test.service timers.target.wants/agent-sandbox-test.timer; do
             [[ -e $units/$u ]] || { echo "the user units lack $u: $(ls -R "$units")" >&2; exit 1; }
           done
-          [[ ! -e $units/sockets.target.wants ]] || { echo "the user units want systemd's sockets" >&2; exit 1; }
+          [[ -z $(ls -A "$units/sockets.target.wants") ]] || { echo "the user units want sockets with the journal of the host" >&2; exit 1; }
           workState=$(grep -- '-claude-desktop-work-state-inner$' "$workClosure/store-paths")/bin/claude-desktop-work-state-inner
           for line in \
             "readonly DOT_CLAUDE=/home/alice/.local/share/agent-sandbox/claude-desktop-work/home/.claude" \

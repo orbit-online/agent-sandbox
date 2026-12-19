@@ -41,6 +41,7 @@ let
     ./fhs.nix
     ./environment.nix
     ./network.nix
+    ./journal.nix
     ./store.nix
     ./theme.nix
     ./dbus.nix
@@ -109,8 +110,8 @@ in
           sandbox
           appId
           journal
-          sandboxJournal
           ;
+        inherit ((if name == null then cfg else cfg.launchers.${name}).build) sandboxJournal;
         app = app.name;
         inherit (cfg) enable;
       }) sl.names;

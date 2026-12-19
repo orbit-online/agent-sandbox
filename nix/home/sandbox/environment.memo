@@ -74,19 +74,26 @@ filter=topic=agent-sandbox component=systemd environment.container=agent-sandbox
 -- services-journal/annotations --
 @heading=## Services and logs
 -- services-journal/instructions --
-The launcher logs to two journald namespaces, `<app>` for the default
-launcher and `<app>-<name>` for a named one (`ls /var/log/journal` shows
-which):
+The launcher logs to the journald namespace of the host side,
+`<app>` for the default launcher and `<app>-<name>` for a named one: the
+launcher (its warnings about the start among it), the permissions broker,
+subid-broker and the D-Bus proxy. On the host that's
+`journalctl --namespace=<app>[-<name>]`.
 
-- The sandbox's, the one `journalctl`, `logger` and `systemd-cat` use by
-  default: the app's output (Chromium's stderr) and the manager's units.
-- The host side's, which you read but can't write to:
-  `journalctl --namespace=<it>`. The launcher (its warnings about the
-  start among it), the permissions broker, subid-broker and the D-Bus
-  proxy.
+The journal of the sandbox, the one `journalctl`, `logger` and
+`systemd-cat` use by default, is one of three; the memo of the launcher
+says which:
 
-On the host they're `journalctl --namespace=<app>[-<name>]` and
-`--namespace=<app>[-<name>]_sandbox`.
+- `host`: a journald namespace of the host,
+  `--namespace=<app>[-<name>]_sandbox` there. It takes the output of the
+  app (the stderr of Chromium) and the units of the manager. You read the
+  namespace of the host side too, but can't write to it:
+  `journalctl --namespace=<it>` (`ls /var/log/journal` shows the name).
+- `sandbox`: a journald in the sandbox, the unit `<app>-journald` of the
+  manager, keeps it in `/var/log/journal`, which lasts across restarts. It
+  takes the units of the manager, not the output of the app, and the
+  namespace of the host side isn't readable here.
+- `off`: no journal, and none of the host to read.
 -- services-cgroups/pragmas --
 filter=topic=agent-sandbox component=systemd environment.container=agent-sandbox
 -- services-cgroups/annotations --
@@ -102,7 +109,8 @@ filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox
 -- dbus-refusals/instructions --
 When something on the session bus doesn't work, look for the proxy's
 refusals in the journal namespace of the host side,
-`journalctl --namespace=<app>[-<name>] -t dbus-proxy -p warning`:
+`journalctl --namespace=<app>[-<name>] -t dbus-proxy -p warning`, which
+you read with the journal `host` (otherwise the user reads it on the host):
 `msg=Refused` with the call's destination, path, interface and member. A
 bus call about a name the rules hide carries the name (`name=`): an app
 that asks `NameHasOwner` first gets false (`answer=false`) and never calls
@@ -372,7 +380,8 @@ When the host mounts cgroup2 without `nsdelegate`, the launcher binds the
 sandbox's cgroup read-only and there's no `systemd --user`: run the job
 without a scope, at those `--max-jobs` and `--cores`, and tell the user.
 The launcher's warning in the journal namespace of the host side says how
-to fix the host: `journalctl --namespace=<app>[-<name>] -p warning`.
+to fix the host: `journalctl --namespace=<app>[-<name>] -p warning`, here
+with the journal `host`, on the host otherwise.
 -- nix-store/pragmas --
 filter=topic=agent-sandbox component=nix environment.container=agent-sandbox
 -- nix-store/annotations --
@@ -421,9 +430,11 @@ The sandbox:
 - `systemctl --user is-system-running` says `running`, and
   `systemctl --user list-timers` shows `<app>-store-gc.timer`, unless the
   config left it out (a `null` frequency).
-- `journalctl -n 1` and `journalctl --namespace=<the host side's> -n 1`
-  each show an entry, and `systemd-cat --namespace=<the host side's> true`
-  fails.
+- With the journal `host`, `journalctl -n 1` and
+  `journalctl --namespace=<the host side's> -n 1` each show an entry, and
+  `systemd-cat --namespace=<the host side's> true` fails. With `sandbox`,
+  `systemctl --user is-active <app>-journald` says `active` and
+  `journalctl -n 1` shows an entry. With `off`, `/dev/log` doesn't exist.
 - `/tmp` is a tmpfs, with the binds below it on top.
 - `/` is mounted read-only, and `mkdir /probe` fails.
 - The host (its `127.0.0.1` and LAN address) is out of reach, the LAN and

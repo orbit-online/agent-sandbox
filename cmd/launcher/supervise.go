@@ -325,10 +325,11 @@ func activate(cfg *config, sp *splash) {
 }
 
 // The output of nixpak's launcher, the app's among it, goes to the journal namespace of the sandbox, which the app
-// can write to anyway: a flood of it can't push the entries of the host side out of theirs (models/journal.als)
+// can write to anyway: a flood of it can't push the entries of the host side out of theirs (models/journal.als). Without
+// that namespace it goes nowhere, as stderr is the host side, where it would pass for lines of the launcher (S15)
 func appLog(cfg *config) (w io.Writer, end func()) {
 	if cfg.SandboxJournal == "" {
-		return os.Stderr, func() {}
+		return io.Discard, func() {}
 	}
 	w, end, err := journal.Cat(cfg.Tools.SystemdCat, cfg.SandboxJournal, progName(cfg))
 	if err != nil {

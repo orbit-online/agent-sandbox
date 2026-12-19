@@ -90,6 +90,8 @@ abstract sig Guard {}
 one sig
   HelpersApart, // the fix: the helpers log into HostNS, systemd-cat --namespace=claude-desktop[-<name>]
   PumpInSbx,    // the fix: supervise pumps nixpak's output into SbxNS (supervise.go appLog)
+  PumpNowhere,  // permissions.journal sandbox or off: no SbxNS on the host, supervise drops the output of nixpak
+                // (supervise.go appLog); SbxNS stands for the journald inside, or for none
   OnlySbxBound  // only SbxNS's sockets are bound into the sandbox
   extends Guard {}
 
@@ -126,6 +128,7 @@ pred send[g: set Guard] {
 // supervise writes a line the attacker wrote to its stderr (the app's,
 // through nixpak's launcher), with its own pid
 pred relay[g: set Guard] {
+  PumpNowhere not in g
   some p: Live & cg.Supervisor, q: Live, m: Msg - Sent,
        n: ((HelpersApart in g and PumpInSbx not in g) implies HostNS else SbxNS) {
     side[q] = Attacker and m.ident = Host
@@ -190,6 +193,13 @@ check S15boundRevert for 4 but 1..8 steps expect 1
 assert S15pumpRevert { sys[HelpersApart + OnlySbxBound] implies s15[ByNs] }
 check S15pumpRevert for 4 but 1..8 steps expect 1
 
+// S15 with the journal of the sandbox's own or none: no namespace of the
+// sandbox on the host, and supervise drops the output of the app. Holds;
+// its revert, the output pumped into the host side, is S15pumpRevert.
+pred own { sys[HelpersApart + PumpNowhere + OnlySbxBound] }
+assert S15own { own implies s15[ByNs] }
+check S15own for 4 but 1..8 steps expect 0
+
 // Vacuity: in the plan a helper's entry is host-side and the sandbox's
 // isn't.
 run planRun {
@@ -200,5 +210,11 @@ run planRun {
 // Vacuity: with the fix too.
 run fixRun {
   fixed
+  eventually (some m, n: Stamped | hostSide[ByNs, m] and side[n.author] = Attacker and not hostSide[ByNs, n])
+} for 4 but 1..8 steps expect 1
+
+// Vacuity: with the journal of the sandbox's own too.
+run ownRun {
+  own
   eventually (some m, n: Stamped | hostSide[ByNs, m] and side[n.author] = Attacker and not hostSide[ByNs, n])
 } for 4 but 1..8 steps expect 1

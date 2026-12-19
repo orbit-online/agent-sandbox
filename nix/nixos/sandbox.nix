@@ -21,10 +21,9 @@ let
   journals = lib.unique (
     lib.concatMap (
       u:
-      lib.concatMap (s: [
-        s.journal
-        s.sandboxJournal
-      ]) (sandboxesOf config.home-manager.users.${u})
+      lib.concatMap (s: [ s.journal ] ++ lib.optional (s.sandboxJournal != null) s.sandboxJournal) (
+        sandboxesOf config.home-manager.users.${u}
+      )
     ) users
   );
   hasSubIds =

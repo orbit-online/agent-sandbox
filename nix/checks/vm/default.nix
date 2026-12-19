@@ -186,6 +186,7 @@ let
           launchers.offline = {
             package = stub;
             permissions.network.enable = false;
+            permissions.journal = "sandbox";
             features.audio.enable = true;
             files."/etc/agent-sandbox-test/audio".source = pkgs.writeShellScript "audio" ''
               ${pkgs.pulseaudio}/bin/pactl info
@@ -204,6 +205,7 @@ let
             permissions = {
               network.mdns = false;
               broker.enable = true;
+              journal = "off";
               # The host's /sys.
               mounts."/sys".type = "bind";
               mounts."/etc/passwd".src = "/etc/passwd";

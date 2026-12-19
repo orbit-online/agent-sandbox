@@ -47,6 +47,7 @@ let
   features = lib.concatMapStrings (
     f: "- `${f.name}`: ${f.description}${lib.optionalString (f.note != "") ". ${f.note}"}\n"
   ) config.build.features;
+  journal = "The journal of this sandbox: `${config.permissions.journal}`.\n";
   path = ''
     ${lib.concatMapStrings (d: "`${d}`, then ") config.extraPath}the packages
     ${lib.concatMapStringsSep ", " lib.getName (sl.sandboxPackagesOf config)}.
@@ -61,7 +62,10 @@ let
       On for this launcher. What each adds is among the mounts above and the rest of this file.
 
       ${features}
-    ''}## PATH
+    ''}## Journal
+
+    ${journal}
+    ## PATH
 
     ${path}${config.environmentText}
   '';
@@ -75,11 +79,11 @@ let
   # takes an injected attribute, and documents a name, only from a store that types it
   launcherStore = pkgs.writeText "agent-sandbox-launcher${ids.suffix}.memo" (
     ''
-      What the launcher of this sandbox adds to the core's and the app's stores: its mounts, features and PATH.
+      What the launcher of this sandbox adds to the core's and the app's stores: its mounts, features, journal and PATH.
       -- store/properties --
       version=1.0
       name=agent-sandbox/launcher
-      description=The mounts, features and PATH of the launcher of the sandbox you run in.
+      description=The mounts, features, journal and PATH of the launcher of the sandbox you run in.
       -- store/types --
       environment.container=string
       environment.app=string
@@ -98,6 +102,7 @@ let
         "On for this launcher; what each adds is among its mounts and in the other memos of the sandbox.\n\n" + features
       )
     )
+    + memo "launcher-journal" "topic=agent-sandbox component=systemd environment.container=agent-sandbox" journal
     + memo "launcher-path" "topic=agent-sandbox component=tools environment.container=agent-sandbox" ("The launcher's PATH: " + path)
     + lib.optionalString (config.environmentText != "") (
       memo "launcher-notes" "session.phase=start environment.container=agent-sandbox" config.environmentText

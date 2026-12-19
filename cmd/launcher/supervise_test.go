@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -208,5 +209,14 @@ func TestSuperviseStateWarning(t *testing.T) {
 	expectMsg(t, msgs, "READY=1")
 	if !strings.Contains(buf.String(), `level=WARN msg="Prepare the sandbox's home" output="app-state: Left x as it was"`) {
 		t.Errorf("Logged:\n%s", buf.String())
+	}
+}
+
+// Without a namespace of the sandbox on the host, the output of the app reaches no journal: stderr is the host side
+func TestAppLogNowhere(t *testing.T) {
+	w, end := appLog(&config{})
+	defer end()
+	if w != io.Discard {
+		t.Errorf("The output of the app goes to %v", w)
 	}
 }

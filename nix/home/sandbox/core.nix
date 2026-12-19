@@ -289,24 +289,7 @@ in
               bubblewrap = {
                 bindEntireStore = false;
                 bind.rw = bwrapArgs true;
-                # After the /dev of nixpak
-                bind.dev = [
-                  [
-                    "/run/systemd/journal.${ids.sandboxJournal}/dev-log"
-                    "/dev/log"
-                  ]
-                ];
-                # Where sd-journal and systemd-cat look. None of the sockets of the host-side journal
-                bind.ro = bwrapArgs false ++ [
-                  [
-                    "/run/systemd/journal.${ids.sandboxJournal}/socket"
-                    "/run/systemd/journal/socket"
-                  ]
-                  [
-                    "/run/systemd/journal.${ids.sandboxJournal}/stdout"
-                    "/run/systemd/journal/stdout"
-                  ]
-                ];
+                bind.ro = bwrapArgs false;
                 sockets = {
                   wayland = true;
                   # Not `permissions` options, so the audio feature has no body for them

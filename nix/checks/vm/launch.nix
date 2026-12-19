@@ -216,6 +216,40 @@
           "journalctl --namespace=claude-desktop_sandbox --no-pager -o cat --output-fields=_SYSTEMD_CGROUP -t probe-in -n 1").strip()
       assert cgroup.endswith("/claude-desktop-app.service/sandbox/app"), cgroup
 
+  with subtest("a journal of the sandbox's own: journald as alice in its systemd --user, /dev/log, kept in the state dir across a restart, nothing of the journald of the host"):
+      offline_state = "/home/alice/.local/share/agent-sandbox/claude-desktop-offline"
+      def offline_cmd(cmd):
+          return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-offline --exec {cmd}")
+      def in_offline(cmd):
+          return workstation.succeed(offline_cmd(cmd))
+      probes = offline_cmd("journalctl --no-pager -o cat -t probe-log -t probe-cat") + " | grep -c hello-from | grep -qx 2"
+      launch("claude-desktop-offline", f"{offline_state}/home")
+      offline_id = in_offline("cat /etc/machine-id").strip()
+      assert in_offline("readlink /dev/log").strip() == "/run/systemd/journal/dev-log"
+      in_offline("logger -t probe-log hello-from-dev-log")
+      in_offline("systemd-cat -t probe-cat echo hello-from-cat")
+      workstation.wait_until_succeeds(probes, timeout=30)
+      journald = in_offline("systemctl --user show -P MainPID claude-desktop-journald").strip()
+      status = in_offline(f"cat /proc/{journald}/status")
+      fields = dict(l.split(":", 1) for l in status.splitlines() if ":" in l)
+      assert fields["Uid"].split()[0] == "1000" and int(fields["CapEff"], 16) == 0, status
+      assert in_offline("ls /var/log/journal").split() == [offline_id]
+      assert workstation.succeed(f"ls {offline_state}/journal").split() == [offline_id]
+      workstation.succeed(f"test -z \"$(find {offline_state}/journal ! -user alice)\"")
+      hostname = in_offline("journalctl --no-pager -o cat --output-fields=_HOSTNAME -t probe-log -n 1").strip()
+      assert hostname == "claude-desktop-offline", hostname
+      workstation.fail("systemctl is-active systemd-journald@claude-desktop-offline_sandbox.socket")
+      assert "claude-desktop-offline_sandbox" not in workstation.succeed("systemctl show -P Wants sockets.target")
+      workstation.fail("ls -d /var/log/journal/*.claude-desktop-offline_sandbox")
+      host = workstation.succeed("journalctl --namespace=claude-desktop-offline --no-pager -o cat")
+      assert "level=INFO msg=Step step=sandbox" in host and "agent-sandbox: ready" not in host, host
+      workstation.succeed("systemctl --user -M alice@ stop claude-desktop-offline-app")
+      as_alice(f"/run/current-system/sw/bin/rm {offline_state}/home/stub-app.log")
+      launch("claude-desktop-offline", f"{offline_state}/home")
+      workstation.wait_until_succeeds(probes, timeout=30)
+      workstation.succeed("systemctl --user -M alice@ stop claude-desktop-offline-app")
+      as_alice(f"/run/current-system/sw/bin/rm {offline_state}/home/stub-app.log")
+
   with subtest("the launch replaced the planted links and left alice's files alone"):
       victims_untouched()
       for link in planted:

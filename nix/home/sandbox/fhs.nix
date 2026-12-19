@@ -69,7 +69,7 @@ let
       wants = suffix: lib.filter (lib.hasSuffix suffix) (lib.attrNames config.build.userUnits);
     in
     pkgs.runCommand "${app}-user-units" { } ''
-      mkdir -p $out/timers.target.wants $out/paths.target.wants
+      mkdir -p $out/timers.target.wants $out/paths.target.wants $out/sockets.target.wants
       for u in default.target basic.target sockets.target timers.target paths.target shutdown.target exit.target         systemd-exit.service app.slice background.slice session.slice; do
         cp ${stock}/$u $out/
       done
@@ -89,6 +89,8 @@ let
 ") (wants ".timer")}
       ${lib.concatMapStrings (n: "ln -s ../${n} $out/paths.target.wants/
 ") (wants ".path")}
+      ${lib.concatMapStrings (n: "ln -s ../${n} $out/sockets.target.wants/
+") (wants ".socket")}
     '';
   appRunScript = sl.script "app-run.sh" {
     name = "${app}-app-run";

@@ -206,16 +206,19 @@ func readNoFollow(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, 4096))
 }
 
+var hostMachineID = "/etc/machine-id"
+
 // journalctl takes the folder named after the machine id it reads as the journal of the machine, here the namespace of
-// the sandbox, and the host side by its name; both are missing until the tmpfiles rules of the NixOS module ran
+// the sandbox, and the host side by its name; both are missing until the tmpfiles rules of the NixOS module ran. Bound
+// only with the journal of the host, as their entries carry the hostname and machine id of the host
 func identityArgs(l *attach.List, u *hostUnits) ([]string, error) {
 	name, err := hostnameIn(l)
 	if err != nil {
 		return nil, fmt.Errorf("The sandbox has no hostname: %w", err)
 	}
 	args := []string{"--hostname", name}
-	host, err := os.ReadFile("/etc/machine-id")
-	if err != nil || u.Journal == "" {
+	host, err := os.ReadFile(hostMachineID)
+	if err != nil || u.Journal == "" || u.Sandbox == "" {
 		return args, nil
 	}
 	own, err := machineIDIn(l)

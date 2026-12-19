@@ -69,9 +69,12 @@ in
     mcpServers = internal (types.attrsOf (pkgs.formats.json { }).type) // {
       description = "The mcpServers of the launcher as the app gets them. An app that doesn't hand them to the agents it runs leaves the tools of the broker out of their reach.";
     };
+    sandboxJournal = internal (types.nullOr types.str) // {
+      description = "The journald namespace of the host the sandbox writes to, with `permissions.journal` host.";
+    };
     userUnits = internal (types.attrsOf types.lines) // {
       default = { };
-      description = "Units of the systemd --user of the sandbox, by file name. A timer or path unit is wanted by timers.target or paths.target.";
+      description = "Units of the systemd --user of the sandbox, by file name. A timer, path or socket unit is wanted by timers.target, paths.target or sockets.target.";
     };
     userUnitsDir = internal types.package;
     devices = internal (types.listOf types.str);
