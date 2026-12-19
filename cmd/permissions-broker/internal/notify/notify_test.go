@@ -14,8 +14,7 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// fakeNotifications is a notification server on a bus of its own. Like Plasma's, it replaces a notification by its id
-// whoever asks, and emits ActionInvoked for the key of the button clicked. Its name in GetServerInformation is name
+// Replaces a notification by its id whoever asks, as Plasma does
 type fakeNotifications struct {
 	conn   *dbus.Conn
 	name   string
@@ -25,7 +24,7 @@ type fakeNotifications struct {
 	bodies map[uint32]string
 	sums   map[uint32]string
 	posted chan uint32
-	// Whether it closes a notification on any action, as a server without the resident hint does
+	// Closes a notification on any action, as a server without the resident hint does
 	closes bool
 	closed map[uint32]bool
 }
@@ -57,7 +56,6 @@ func (f *fakeNotifications) Notify(app string, replaces uint32, icon, summary, b
 
 func (f *fakeNotifications) CloseNotification(id uint32) *dbus.Error { return nil }
 
-// click clicks the button labelled label (a prefix of it) on notification id
 func (f *fakeNotifications) click(t *testing.T, id uint32, label string) {
 	t.Helper()
 	f.mu.Lock()
@@ -75,8 +73,7 @@ func (f *fakeNotifications) click(t *testing.T, id uint32, label string) {
 	t.Fatalf("No button %q on notification %d: %q", label, id, actions)
 }
 
-// clickBody clicks the body of notification id as cosmic-notifications does: the action named default, or without one
-// the first
+// As cosmic-notifications does: the action named default, or without one the first
 func (f *fakeNotifications) clickBody(t *testing.T, id uint32) {
 	t.Helper()
 	f.mu.Lock()
@@ -97,7 +94,6 @@ func (f *fakeNotifications) clickBody(t *testing.T, id uint32) {
 	f.closeOnAction(t, id)
 }
 
-// closeOnAction closes notification id after an action, when the server does
 func (f *fakeNotifications) closeOnAction(t *testing.T, id uint32) {
 	t.Helper()
 	f.mu.Lock()
@@ -106,7 +102,7 @@ func (f *fakeNotifications) closeOnAction(t *testing.T, id uint32) {
 	if !closes {
 		return
 	}
-	// A moment after the action, as a server does once its animation ends: the broker may have asked again by then
+	// Later, as a server does once its animation ends: the broker may have asked again by then
 	time.AfterFunc(50*time.Millisecond, func() {
 		f.mu.Lock()
 		f.closed[id] = true
@@ -115,7 +111,6 @@ func (f *fakeNotifications) closeOnAction(t *testing.T, id uint32) {
 	})
 }
 
-// key is the action key of the button labelled label on notification id
 func (f *fakeNotifications) key(id uint32, label string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -128,7 +123,6 @@ func (f *fakeNotifications) key(id uint32, label string) string {
 	return ""
 }
 
-// testBus starts a dbus-daemon of its own with a fake notification server on it, and returns its address
 func testBus(t *testing.T) (string, *fakeNotifications) {
 	t.Helper()
 	dir := t.TempDir()
@@ -180,7 +174,6 @@ func busConn(t *testing.T, addr string) *dbus.Conn {
 	return conn
 }
 
-// ask asks on a connection of its own to the test bus, and returns the notification's id and a channel for the answer
 func ask(t *testing.T, addr string, f *fakeNotifications) (uint32, <-chan string) {
 	t.Helper()
 	return askWith(t, addr, f, Prompt{Agent: "Claude", Summary: "the test thing", Reason: "testing", Lease: "PT1H"})
@@ -218,8 +211,7 @@ func answered(t *testing.T, answer <-chan string) string {
 	return ""
 }
 
-// P7: the sandbox replaces the broker's notification by its id with a "Deny" button whose key is allow, or sends
-// ActionInvoked with the broker's own key itself. Neither grants
+// P7
 func TestNotificationForged(t *testing.T) {
 	notifyMature = 0
 	t.Cleanup(func() { notifyMature = time.Second })
@@ -242,7 +234,7 @@ func TestNotificationForged(t *testing.T) {
 	if err := sandbox.Emit(notifyPath, notifyIface+".ActionInvoked", id, f.key(id, "Allow")); err != nil {
 		t.Fatal(err)
 	}
-	// The first action labelled Deny is the body's
+	// The first action labelled Deny is that of the body
 	f.click(t, id, "Deny")
 	if a := answered(t, answer); a != Body {
 		t.Errorf("The sandbox's ActionInvoked answered %q", a)
@@ -255,8 +247,6 @@ func TestNotificationForged(t *testing.T) {
 	}
 }
 
-// A click on the body sends the default action, first in the list: it denies, and on COSMIC, which draws no buttons and
-// would otherwise send the first action, it opens the window when there is one
 func TestNotificationDefault(t *testing.T) {
 	notifyMature = 0
 	t.Cleanup(func() { notifyMature = time.Second })
@@ -287,7 +277,7 @@ func TestNotificationDefault(t *testing.T) {
 	}
 }
 
-// The sandbox's own ActionInvoked of default is ignored, and a default within notifyMature asks again
+// P6
 func TestNotificationDefaultGuards(t *testing.T) {
 	notifyMature = 0
 	t.Cleanup(func() { notifyMature = time.Second })
@@ -333,8 +323,6 @@ func TestNotificationDefaultGuards(t *testing.T) {
 	t.Fatal("Clicks on the body later were all asked again")
 }
 
-// A host command's notification says what Claude wants to do and for how long in its summary, by the consent's title
-// when there is one, and what the grant covers ahead of the reason. The lease is said in hours and minutes
 func TestNotificationCovers(t *testing.T) {
 	addr, f := testBus(t)
 	id, _ := askWith(t, addr, f, Prompt{Agent: "Claude", Summary: `control the VM "win<11>"`, Reason: "testing", Lease: "PT1H30M",
@@ -351,7 +339,6 @@ func TestNotificationCovers(t *testing.T) {
 	if _, body := Text(Prompt{Agent: "Claude", Summary: "x", Lease: "lock", Scope: "Take screenshots", Bounds: `vm "a", n 1`}, ""); !strings.HasPrefix(body, `On vm "a", n 1 until the screen locks: Take screenshots`+"\n") {
 		t.Errorf("Body %q", body)
 	}
-	// With the consent's title, the summary leaves the bounding values to the body: a server cuts it to a line
 	if summary, _ := Text(Prompt{Agent: "Claude", Summary: `control the VM "a-very-long-name"`, Title: "control the VM", Lease: "PT1H",
 		Scope: "Take screenshots", Bounds: `"a-very-long-name"`}, ""); summary != "Claude wants to control the VM for 1 h" {
 		t.Errorf("Summary with a title %q", summary)
@@ -367,7 +354,6 @@ func TestNotificationCovers(t *testing.T) {
 	}
 }
 
-// The words name the agent the broker's config does, escaped as the rest
 func TestTextAgent(t *testing.T) {
 	summary, body := Text(Prompt{Agent: "Codex <x>", Summary: "a folder", Reason: "notes", Lease: "PT1H"}, "")
 	if summary != "Codex &lt;x&gt; asks for a folder" || !strings.HasPrefix(body, "Codex &lt;x&gt;'s reason") {

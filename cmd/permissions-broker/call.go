@@ -17,23 +17,16 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
-// Calls of host commands: validated, covered by a grant or asked for, run as a transient user unit with the arguments
-// on stdin, answered with what the command printed
-
 const (
-	// More than this on stdout fails the call
-	maxOutput = 16 << 20
-	// The tail of stderr a failed call reports
-	maxStderr = 4 << 10
-	// Calls kept for the window, and how much of a string argument each keeps
+	maxOutput   = 16 << 20
+	maxStderr   = 4 << 10
 	maxCalls    = 200
-	maxRecorded = 200
+	maxRecorded = 200 // characters of a string argument, per call kept
 )
 
-// A call as the window shows it
 type callRecord struct {
 	Grant string `json:"grant"`
-	// The grant's capability, which the window names once the grant has ended
+	// The window names it once the grant has ended
 	Capability string          `json:"capability"`
 	Time       time.Time       `json:"time"`
 	Command    string          `json:"command"`
@@ -42,8 +35,6 @@ type callRecord struct {
 	Error      string          `json:"error,omitempty"`
 }
 
-// call runs a host command under a grant that covers it, asking the user for one if none does. Everything the call
-// carries is checked before the user is asked
 func (b *broker) call(p peer, req wire.Request) (response, error) {
 	c, ok := b.caps[req.Capability]
 	if !ok || c.Type != "command" {
@@ -74,14 +65,14 @@ func (b *broker) call(p peer, req wire.Request) (response, error) {
 		return response{}, err
 	}
 	if g.Lease == "once" {
-		// It covers this call only: made for it, never found by another
+		// Made for this call: no other finds it
 		defer g.end("its call was answered")
 	}
 	return b.runCall(c, req.Command, cmd, g, args)
 }
 
-// runCall runs cmd under g, once the instance's slot and a call slot are free. The grant must still be live then
-// and when the output is handed out: a call may wait for a slot while the grant is revoked or runs out
+// A call may wait for its slots while the grant ends, so the grant is checked after the wait and again before the
+// output goes out
 func (b *broker) runCall(c *capability, name string, cmd *hostcmd.Command, g *grant, args json.RawMessage) (response, error) {
 	release, err := c.callSlot(string(g.Params))
 	if err != nil {
@@ -99,8 +90,8 @@ func (b *broker) runCall(c *capability, name string, cmd *hostcmd.Command, g *gr
 		return response{}, errors.New("The grant ended: ask again")
 	}
 	unit := unitPrefix(b.cfg.Sandbox) + "call-" + randomID()
-	// The grant ending stops the unit, whatever it started included. Until the call returns, as the end may come
-	// before systemd has the unit; the call returns once the stopping did, so no stop comes after it
+	// The end of the grant stops the unit, and stops it again until the call returns, as the end may come before
+	// systemd has the unit. The call returns after the stopping, so no stop comes after it
 	finished, stopped := make(chan struct{}), make(chan struct{})
 	defer func() {
 		close(finished)
@@ -129,7 +120,6 @@ func (b *broker) runCall(c *capability, name string, cmd *hostcmd.Command, g *gr
 	if b.cfg.Unit != "" {
 		runArgs = append(runArgs, "--property=BindsTo="+b.cfg.Unit, "--property=After="+b.cfg.Unit)
 	}
-	// The launcher's slice, under its memory limits
 	if b.cfg.Slice != "" {
 		runArgs = append(runArgs, "--slice="+b.cfg.Slice)
 	}
@@ -179,8 +169,6 @@ func (b *broker) runCall(c *capability, name string, cmd *hostcmd.Command, g *gr
 	return res, nil
 }
 
-// callValidity is what a call is told its output may be valid for: the time g has left, at most cmd's maxValidity.
-// None when neither bounds it
 func (b *broker) callValidity(g *grant, cmd *hostcmd.Command) (time.Duration, error) {
 	v, _ := duration.Parse(cmd.MaxValidity)
 	if !g.Expires.IsZero() {
@@ -195,13 +183,11 @@ func (b *broker) callValidity(g *grant, cmd *hostcmd.Command) (time.Duration, er
 	return v, nil
 }
 
-// How long a call waits for its slot before it gives up, and how long past its timeout for systemd-run
 var (
 	callWait = 2 * time.Minute
 	runSlack = 15 * time.Second
 )
 
-// callSlot waits until no other call with the same bounding values runs, and a call slot is free, callWait at most
 func (c *capability) callSlot(instance string) (func(), error) {
 	c.slotsMu.Lock()
 	if c.slots == nil {
@@ -240,7 +226,6 @@ func (b *broker) recordCall(rec callRecord) {
 	}
 }
 
-// capped keeps what's written up to max bytes, and fails the write past it
 type capped struct {
 	buf  bytes.Buffer
 	max  int
@@ -255,7 +240,6 @@ func (w *capped) Write(p []byte) (int, error) {
 	return w.buf.Write(p)
 }
 
-// tail keeps the last max bytes written
 type tail struct {
 	buf []byte
 	max int

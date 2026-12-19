@@ -19,7 +19,7 @@ func TestParseDuration(t *testing.T) {
 	}
 }
 
-// A duration past what time.Duration holds is refused, not wrapped around to another: PT5124096H was 25 minutes
+// PT5124096H wraps around to 25 minutes in an int64 of nanoseconds
 func TestParseOverflow(t *testing.T) {
 	if got, err := Parse("PT2562047H47M16S"); err != nil || got != 2562047*time.Hour+47*time.Minute+16*time.Second {
 		t.Errorf("Parse(PT2562047H47M16S) = %v, %v", got, err)

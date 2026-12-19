@@ -23,8 +23,6 @@ func absentOf(t *testing.T, overview json.RawMessage) []string {
 	return o.Absent
 }
 
-// An optional bind or a device without a mount at its path is absent; a bind that isn't optional never is, and the
-// rest of the overview stays as it was
 func TestWithAbsent(t *testing.T) {
 	overview := json.RawMessage(`{"network":"its own","binds":[{"path":"/etc/group","optional":true},` +
 		`{"path":"/etc/passwd","optional":true},{"path":"/home/alice","rw":true}],"devices":["/dev/kvm","/dev/null"]}`)
@@ -47,7 +45,6 @@ func TestWithAbsent(t *testing.T) {
 	}
 }
 
-// control.sock's state marks what the sandbox's mount namespace lacks, read from a stand-in with a mount of its own
 func TestStateOverviewAbsent(t *testing.T) {
 	b, _ := testBroker(t)
 	dir := t.TempDir()

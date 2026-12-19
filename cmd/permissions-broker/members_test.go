@@ -15,9 +15,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
-// reenter starts sh -c script in the sandbox's user namespace, and its mount namespace with mnt, through nsenter from
-// here, as <sandbox> --shell does: no descendant of the sandbox's pid. env is its environment. Returns the pid
-// script prints
+// As the launcher re-enters with --shell: no descendant of the sandbox pid
 func reenter(t *testing.T, sb *sandbox, mnt bool, env []string, script string) int {
 	t.Helper()
 	args := []string{fmt.Sprintf("--user=/proc/%d/ns/user", sb.pid), "--preserve-credentials"}
@@ -40,7 +38,7 @@ func reenter(t *testing.T, sb *sandbox, mnt bool, env []string, script string) i
 	return pid
 }
 
-// P5: a re-entry with its working directory on a folder grant is listed as a holder, and can be ended
+// P5
 func TestHoldersReentry(t *testing.T) {
 	src := t.TempDir()
 	b, _, _ := sandboxC(t, "allow")
@@ -70,7 +68,7 @@ func TestHoldersReentry(t *testing.T) {
 	t.Error("The re-entry wasn't ended")
 }
 
-// L9: share after a process of the sandbox is in a copy of M1 (the FHS env's bwrap ran) would reach nothing: refused
+// L9: once the bwrap of the FHS env copied M1, a share would reach nothing
 func TestShareTooLate(t *testing.T) {
 	b, _ := testBroker(t)
 	standIn(t, b)
@@ -80,8 +78,8 @@ func TestShareTooLate(t *testing.T) {
 	}
 }
 
-// The host's processes in the sandbox's user namespace are no copy of M1: net-setup's ip on the host's mounts, and
-// a helper in a mount namespace of its own made from them, as the clone helper is
+// Host helpers in the user namespace of the sandbox hold no copy of M1: ip of the network setup runs on the host
+// mounts, the clone helper in a mount namespace made from them
 func TestShareHostHelpers(t *testing.T) {
 	b, _ := testBroker(t)
 	standIn(t, b)
@@ -92,7 +90,7 @@ func TestShareHostHelpers(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
-		// nsenter and sh exec in place: sleep runs once the namespaces are joined (and the mount one made)
+		// nsenter and sh exec in place, so sleep runs once the namespaces are joined and the mount one made
 		waitUntil(t, "the helper to run", func() bool {
 			comm, _ := os.ReadFile(fmt.Sprintf("/proc/%d/comm", cmd.Process.Pid))
 			return string(comm) == "sleep\n"
@@ -103,8 +101,7 @@ func TestShareHostHelpers(t *testing.T) {
 	}
 }
 
-// P5: holders are shown however the grant ended, released from inside too, and ending them signals only the process
-// recorded, not a later one with its pid
+// P5
 func TestHoldersOnRelease(t *testing.T) {
 	src := t.TempDir()
 	b, hold, out := sandboxC(t, "allow")
@@ -126,7 +123,7 @@ func TestHoldersOnRelease(t *testing.T) {
 	if len(res.Held) != 1 || res.Held[0].Grant != g.ID || len(res.Held[0].Holders) != 1 || res.Held[0].Holders[0].Pid != pid {
 		t.Fatalf("Held after a release: %+v", res.Held)
 	}
-	// Recorded with another start time: a process that reused the pid isn't signalled
+	// Another start time stands for a process that reused the pid
 	stale := res.Held[0].Holders[0]
 	stale.Start++
 	if err := b.endHolders([]mounts.Holder{stale}); err != nil {

@@ -12,13 +12,8 @@ import (
 	"github.com/orbit-online/agent-sandbox/internal/proc"
 )
 
-// What still holds an attach grant after it ended, however it ended (revoked, released from inside, its lease ran out):
-// the window shows each and offers to end them
-
-// How many ended grants' holders are kept for the window
 const maxHeld = 20
 
-// The holders of a grant that ended
 type held struct {
 	Grant   string          `json:"grant"`
 	Summary string          `json:"summary"`
@@ -27,7 +22,6 @@ type held struct {
 	Holders []mounts.Holder `json:"holders"`
 }
 
-// recordHeld keeps what still holds g after it ended for the window
 func (b *broker) recordHeld(g *grant, why string) {
 	if len(g.Holders) == 0 {
 		return
@@ -41,7 +35,6 @@ func (b *broker) recordHeld(g *grant, why string) {
 	b.event("held", g.ID)
 }
 
-// heldViews is what's still held, without the processes gone since
 func (b *broker) heldViews() []held {
 	b.mu.Lock()
 	all := slices.Clone(b.heldGrants)
@@ -59,7 +52,6 @@ func (b *broker) heldViews() []held {
 	return out
 }
 
-// endHeld ends what still holds an ended grant, as recorded, and forgets it
 func (b *broker) endHeld(grant string) error {
 	b.mu.Lock()
 	i := slices.IndexFunc(b.heldGrants, func(h held) bool { return h.Grant == grant })
@@ -73,15 +65,13 @@ func (b *broker) endHeld(grant string) error {
 	return b.endHolders(hs)
 }
 
-// endHolders ends holders with SIGKILL, which no process can ignore or handle, each through a pidfd taken first, and
-// only while the pidfd's process is the one recorded (its start time) and in the sandbox, as checked after those reads:
-// a pid since reused isn't signalled
+// Through a pidfd taken before the start time and the sandbox are checked, so a pid since reused isn't signalled
 func (b *broker) endHolders(hs []mounts.Holder) error {
 	var errs []error
 	for _, h := range hs {
 		fd, err := unix.PidfdOpen(h.Pid, 0)
 		if err != nil {
-			continue // gone already
+			continue
 		}
 		start, ok := mounts.StartTime(h.Pid)
 		switch {

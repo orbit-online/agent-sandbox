@@ -11,8 +11,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Check: after every action, the broker's state and the window's view against the reference, and
-// the properties of models/README.md as invariants
 func (mc *machine) Check(t *rapid.T) {
 	m, b := mc.m, mc.b
 	b.mu.Lock()
@@ -29,7 +27,7 @@ func (mc *machine) Check(t *rapid.T) {
 	pendingIDs := slices.Sorted(maps.Keys(b.pending))
 	b.mu.Unlock()
 
-	// P1, P4: the broker's grants are the reference's, with their leases and expiry
+	// P1, P4
 	if !slices.Equal(slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(m.grants))) {
 		mc.fatalf(t, "Live grants %v, want %v", describeGrants(got, func(s seen) grant { return s.g }), describeRef(m.grants))
 	}
@@ -40,16 +38,16 @@ func (mc *machine) Check(t *rapid.T) {
 			mc.fatalf(t, "Grant %s is %s %s %s until %v, want %s %s %s until %v", id, s.g.Capability, s.g.Params, s.g.Lease,
 				s.g.Expires, r.cap, r.params, r.lease, r.expires)
 		}
-		// P1: only after an Allow, or a standing grant from the config the user hasn't ended
+		// P1
 		if r.lease == "standing" && !m.isStanding(r.cap, r.params) ||
 			r.lease != "standing" && !m.consented[storeKey{r.cap, r.params}] {
 			mc.fatalf(t, "Grant %s (%s %s %s) without consent or a standing grant", id, r.cap, r.params, r.lease)
 		}
-		// P3: a folder beneath its ceiling
+		// P3
 		if r.cap == capFolder && !strings.HasPrefix(s.g.Source, mc.w.root+"/") {
 			mc.fatalf(t, "Folder grant %s of %s", id, s.g.Source)
 		}
-		// P9: no lock lease while the lock isn't watched
+		// P9
 		if r.lease == "lock" && !lockOK {
 			mc.fatalf(t, "Lock lease %s while the lock isn't watched", id)
 		}
@@ -60,7 +58,7 @@ func (mc *machine) Check(t *rapid.T) {
 	mc.checkDelivery(t)
 	mc.checkConns(t)
 	mc.checkWindow(t)
-	// P14: one question per capability, and the refusal block
+	// P14
 	for _, c := range slices.Sorted(maps.Keys(mc.caps)) {
 		g, r := gates[c], m.gate(c)
 		if !maps.Equal(g.asking, r.asking) && len(g.asking)+len(r.asking) > 0 || g.refused != r.refused || !g.blockedUntil.Equal(r.blockedUntil) {
@@ -76,8 +74,7 @@ func (mc *machine) Check(t *rapid.T) {
 	}
 }
 
-// checkDelivery: P4, P11, P13. Mounts and mountpoints for live folder grants only, exclusive locks for what's granted
-// here or at the other launcher, and the consoles' addresses where the broker listens
+// P4, P11, P13
 func (mc *machine) checkDelivery(t *rapid.T) {
 	var folders []string
 	locks := map[string]string{}
@@ -117,7 +114,6 @@ func (mc *machine) checkDelivery(t *rapid.T) {
 	}
 }
 
-// checkWindow: what control.sock's state shows the window, pending requests in arrival order
 func (mc *machine) checkWindow(t *rapid.T) {
 	res := mc.b.handleControl(nil, mc.w.host, wire.Request{Op: "state"})
 	if res.Error != "" {
@@ -145,8 +141,6 @@ func (mc *machine) checkWindow(t *rapid.T) {
 	}
 }
 
-// checkStandingView: the window's standing grants are the config's, each ended as the user ended it and with its live
-// grant
 func checkStandingView(m *model, views []standingGrant) error {
 	if len(views) != len(m.standing) {
 		return fmt.Errorf("The window shows %d standing grants, want %d", len(views), len(m.standing))

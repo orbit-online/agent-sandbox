@@ -10,11 +10,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The state machine's other actions: ends of grants (release, revoke, leases), the daemon's life (crash, start,
-// share), the environment (instances, the other launcher) and the attacker's reach for control.sock.
-// protocol_events.als and protocol_system.als. Connections to host sockets are in machine_connect_test.go
-
-// drawGrant picks a live grant's id, one that ended, or garbage
 func (mc *machine) drawGrant(t *rapid.T) string {
 	var live []string
 	for _, g := range mc.m.ordered() {
@@ -23,7 +18,6 @@ func (mc *machine) drawGrant(t *rapid.T) string {
 	return drawGrantID(t, live, mc.m.stale)
 }
 
-// Release: release from inside, which ends the grant
 func (mc *machine) Release(t *rapid.T) {
 	id := mc.drawGrant(t)
 	pr, done := mc.w.peerOfPid(mc.w.anonymous().pid)
@@ -43,13 +37,13 @@ func (mc *machine) Release(t *rapid.T) {
 	mc.waitEnded(t, mc.m.endWhere(func(o *refGrant) bool { return o == g })...)
 }
 
-// Lock: the screen locks or the machine sleeps; lock leases end (P9)
+// P9
 func (mc *machine) Lock(t *rapid.T) {
 	mc.b.lockEvent("the screen locked")
 	mc.waitEnded(t, mc.m.endWhere(func(g *refGrant) bool { return g.lease == "lock" })...)
 }
 
-// LockLost: the system bus is gone, as at lockSignals' end: no lock leases any more, and those there end (P9)
+// P9: the system bus went away
 func (mc *machine) LockLost(t *rapid.T) {
 	mc.b.mu.Lock()
 	mc.b.lockOK = false
@@ -59,7 +53,6 @@ func (mc *machine) LockLost(t *rapid.T) {
 	mc.waitEnded(t, mc.m.endWhere(func(g *refGrant) bool { return g.lease == "lock" })...)
 }
 
-// LockWatched: watchLogind found the graphical session
 func (mc *machine) LockWatched(t *rapid.T) {
 	mc.b.mu.Lock()
 	mc.b.lockOK = true
@@ -67,7 +60,6 @@ func (mc *machine) LockWatched(t *rapid.T) {
 	mc.m.lockOK = true
 }
 
-// Advance: time passes. Duration leases run out, unanswered notifications and the window time out, blocks lift
 func (mc *machine) Advance(t *rapid.T) {
 	d := rapid.SampledFrom([]time.Duration{time.Second, 59 * time.Second, wire.AskTimeout, wire.OptionsTimeout, 31 * time.Minute,
 		time.Hour}).Draw(t, "by")
@@ -82,7 +74,6 @@ func (mc *machine) Advance(t *rapid.T) {
 	}
 }
 
-// Revoke: the user revokes a grant in the window; a standing grant stays ended until a restart
 func (mc *machine) Revoke(t *rapid.T) {
 	id := mc.drawGrant(t)
 	res := mc.b.handleControl(nil, mc.w.host, wire.Request{Op: "revoke", Grant: id})
@@ -100,9 +91,7 @@ func (mc *machine) Revoke(t *rapid.T) {
 	mc.waitEnded(t, mc.m.endWhere(func(o *refGrant) bool { return o == g })...)
 }
 
-// Restart: the daemon dies and systemd starts it again. What it had dies with it: its grants, timers, listeners and
-// spliced connections, its questions. The new one cleans up and starts from its standing grants alone, the ended ones
-// too (P12)
+// P12
 func (mc *machine) Restart(t *rapid.T) {
 	old := mc.b
 	old.closeSockets()
@@ -118,7 +107,6 @@ func (mc *machine) Restart(t *rapid.T) {
 	mc.startBroker(t)
 }
 
-// Share: the sandbox's outer mount namespace asks for the grant directory shared, once
 func (mc *machine) Share(t *rapid.T) {
 	pr, done := mc.w.peerOfPid(mc.w.sb.pid)
 	res := mc.b.handleRequest(nil, pr, wire.Request{Op: "share"})
@@ -135,7 +123,7 @@ func (mc *machine) Share(t *rapid.T) {
 	mc.m.shared, mc.m.shareAsked = true, true
 }
 
-// ShareFromElsewhere: a process outside the sandbox's outer mount namespace asks for the share: refused (S9)
+// S9
 func (mc *machine) ShareFromElsewhere(t *rapid.T) {
 	pr, done := mc.w.peerOfPid(mc.w.anonymous().pid)
 	defer done()
@@ -144,8 +132,6 @@ func (mc *machine) ShareFromElsewhere(t *rapid.T) {
 	}
 }
 
-// Instances: the instances there are change (a VM started or shut down). One gone takes its console's connections
-// along
 func (mc *machine) Instances(t *rapid.T) {
 	var names []string
 	for _, n := range mc.names {
@@ -157,7 +143,7 @@ func (mc *machine) Instances(t *rapid.T) {
 	mc.hungUp(t, func(c *openConn) bool { return !mc.m.listed[c.name] })
 }
 
-// OtherLauncher: another launcher's daemon takes or lets go of an instance of the exclusive host commands (P13)
+// P13
 func (mc *machine) OtherLauncher(t *rapid.T) {
 	n := rapid.SampledFrom(mc.names).Draw(t, "instance")
 	if mc.m.other[n] {
@@ -177,7 +163,7 @@ func (mc *machine) OtherLauncher(t *rapid.T) {
 	}
 }
 
-// AttackControl: the sandbox sends control.sock's operations (S6, P6): answering, revoking, ending holders
+// S6, P6
 func (mc *machine) AttackControl(t *rapid.T) {
 	req := wire.Request{Op: rapid.SampledFrom([]string{"answer", "revoke", "state", "end"}).Draw(t, "op"),
 		Allow: true, Lease: "PT8H", Grant: mc.drawGrant(t), Grants: slices.Collect(maps.Keys(mc.m.grants))}

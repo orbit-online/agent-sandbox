@@ -34,8 +34,6 @@ func (b *broker) checkLease(lease string) error {
 	return nil
 }
 
-// grant makes a grant live, as its capability's kind does (mounts a folder, gives a host socket its address), and ties
-// it to its lease
 func (b *broker) grant(c *capability, params json.RawMessage, summary, reason, lease string) (*grant, error) {
 	unlock, err := c.exclusiveLock(b.cfg.Sandbox, params)
 	if err != nil {
@@ -65,8 +63,7 @@ func (b *broker) grant(c *capability, params json.RawMessage, summary, reason, l
 			b.event("ended", g.ID)
 		})
 	}
-	// A lock lease only while the lock is watched: checked under b.mu, so lockSignals losing the bus either finds the
-	// grant to end or makes this refuse it
+	// Under b.mu, so lockSignals losing the bus either finds the grant to end or makes this refuse it
 	b.mu.Lock()
 	if lease == "lock" && !b.lockOK {
 		b.mu.Unlock()
@@ -75,7 +72,7 @@ func (b *broker) grant(c *capability, params json.RawMessage, summary, reason, l
 	}
 	b.grants[g.ID] = g
 	b.mu.Unlock()
-	// The timer of the lease starts before the grant is handed out, so it runs from the time of the grant
+	// Started before the grant is handed out, so it runs from the time of the grant
 	var expiry <-chan time.Time
 	if !g.Expires.IsZero() {
 		expiry = b.clock.after(g.Expires.Sub(b.now()))
@@ -89,7 +86,6 @@ func (b *broker) grant(c *capability, params json.RawMessage, summary, reason, l
 	return g, nil
 }
 
-// lease ends g when expiry fires, none for a lease without an end. Lock leases end through lockEvent
 func (b *broker) lease(g *grant, expiry <-chan time.Time) {
 	if expiry == nil {
 		return
@@ -101,8 +97,7 @@ func (b *broker) lease(g *grant, expiry <-chan time.Time) {
 	}
 }
 
-// lockEvent ends every lock lease: the screen locked or the machine went to sleep. Counted first, for the lock leases
-// whose grants aren't recorded yet: obtain ends one it made across a lock
+// Counted first, for the lock leases not recorded yet: obtain ends one it made across a lock
 func (b *broker) lockEvent(why string) {
 	b.mu.Lock()
 	b.locks++
@@ -114,15 +109,12 @@ func (b *broker) lockEvent(why string) {
 	}
 }
 
-// lockCount is how many times lock leases ended so far
 func (b *broker) lockCount() uint64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.locks
 }
 
-// revoke ends a grant for the user and returns what still held files on it (attach grants). A standing grant stays
-// ended until the daemon starts again
 func (b *broker) revoke(id string) ([]mounts.Holder, error) {
 	b.mu.Lock()
 	g, ok := b.grants[id]
@@ -135,8 +127,7 @@ func (b *broker) revoke(id string) ([]mounts.Holder, error) {
 	return g.Holders, nil
 }
 
-// release ends a grant from inside: that only takes access away. A standing grant released so stays ended until the
-// daemon starts again
+// From inside, with no check: it only takes access away
 func (b *broker) release(id, why string) error {
 	b.mu.Lock()
 	g, ok := b.grants[id]
@@ -155,9 +146,7 @@ func (b *broker) endAll(why string) {
 	}
 }
 
-// watchLogind ends lock leases when the graphical session locks or the machine sleeps. The watch is set up before it
-// returns, and serve calls it before b.run, so no request finds lock leases refused because the watch is still being
-// set up; the signals are then read in a goroutine. Lock leases are refused if setup fails
+// The watch is set up before it returns, so no request finds lock leases refused while the setup runs
 func watchLogind(b *broker, setup func() (<-chan *dbus.Signal, string, error)) {
 	signals, session, err := setup()
 	if err != nil {
@@ -171,9 +160,8 @@ func watchLogind(b *broker, setup func() (<-chan *dbus.Signal, string, error)) {
 	go b.lockSignals(signals)
 }
 
-// logindSignals subscribes to the lock and sleep signals and returns them with the graphical session's ID. The daemon
-// runs in a user unit, outside any login session, so it finds the user's graphical session through user/self's Display
-// property; logind sends no signals on the self aliases
+// The daemon runs in a user unit, outside any login session, so it finds the graphical session through the Display
+// of user/self. logind sends no signals on the self aliases
 func logindSignals() (<-chan *dbus.Signal, string, error) {
 	conn, err := dbus.ConnectSystemBus()
 	if err != nil {
@@ -209,7 +197,6 @@ func logindSignals() (<-chan *dbus.Signal, string, error) {
 	return signals, display.ID, nil
 }
 
-// lockSignals ends lock leases on the signals until the bus goes, then refuses lock leases and ends those there
 func (b *broker) lockSignals(signals <-chan *dbus.Signal) {
 	for s := range signals {
 		switch s.Name {

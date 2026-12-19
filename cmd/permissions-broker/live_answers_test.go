@@ -8,11 +8,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The user's answers in the live state machine (live_test.go), as machine_answers_test.go has them: in the window,
-// through control.sock
-
-// WindowAnswer: the user answers a pending request in the window: deny, or allow with any lease, the parameters
-// narrowed or not
 func (mc *liveMachine) WindowAnswer(t *rapid.T) {
 	if len(mc.m.pending) == 0 {
 		t.Skip("Nothing pending")
@@ -47,8 +42,7 @@ func (mc *liveMachine) answer(t *rapid.T, p *refPending, ans wire.Request) {
 	mc.allowed(t, p, ans.Lease, ans.Params, res, before)
 }
 
-// allowed: the user allowed p with a lease and parameters (none: the request's), checked again (P3, P9) before the
-// grant
+// P3, P9
 func (mc *liveMachine) allowed(t *rapid.T, p *refPending, lease string, params json.RawMessage, res response, before int) {
 	m := mc.m
 	v := m.answered(p, lease, params)
@@ -75,7 +69,6 @@ func (mc *liveMachine) allowed(t *rapid.T, p *refPending, lease string, params j
 	g, _ := m.grant(made[0], p.cap, v.params, v.lease)
 	mc.delivered(t, g, res, p.isCall)
 	if v.lease == "once" {
-		// Made for the call, ended once it's answered
 		mc.waitEnded(t, m.endWhere(func(o *refGrant) bool { return o == g })...)
 	}
 }

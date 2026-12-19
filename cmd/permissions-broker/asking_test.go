@@ -18,7 +18,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
-// heldAsker holds each question until the test answers it by its summary, or the broker takes it down
 type heldAsker struct {
 	mu     sync.Mutex
 	held   map[string]chan string
@@ -56,7 +55,6 @@ func (h *heldAsker) answer(t *testing.T, summary, action string) {
 	ch <- action
 }
 
-// waitAsked waits for the question about summary, failing on a result that came instead
 func (h *heldAsker) waitAsked(t *testing.T, summary string, results <-chan error) {
 	t.Helper()
 	select {
@@ -73,8 +71,7 @@ func (h *heldAsker) waitAsked(t *testing.T, summary string, results <-chan error
 
 func pathSummary(path string) string { return fmt.Sprintf("use the test thing %q", path) }
 
-// Requests of one capability with other parameters are questions of their own, each answered by its own answer;
-// the same parameters again wait for the first; and at most maxAsking are open per capability
+// P14
 func TestAskedPerParams(t *testing.T) {
 	b, _ := testBroker(t)
 	h := newHeldAsker()
@@ -129,8 +126,7 @@ func TestAskedPerParams(t *testing.T) {
 	}
 }
 
-// A caller that hangs up while the user is asked takes its question with it: the notification comes down, the
-// request leaves the window, and the same request asks again at once. It counts as no refusal
+// P14
 func TestCallerHangUp(t *testing.T) {
 	b, _ := testBroker(t)
 	h := newHeldAsker()
@@ -194,8 +190,6 @@ func TestCallerHangUp(t *testing.T) {
 	}
 }
 
-// No answer in time and a notification closed unanswered are refused as unanswered, not as the user's no; a deny on
-// the notification's body is a no
 func TestUnanswered(t *testing.T) {
 	b, f := testBroker(t, "", "body", "foreign", "deny")
 	c := testCap(t, "command")
@@ -228,7 +222,6 @@ func TestUnanswered(t *testing.T) {
 	}
 }
 
-// syncBuffer is a log the broker's goroutines write to
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf strings.Builder
@@ -246,9 +239,6 @@ func (s *syncBuffer) String() string {
 	return s.buf.String()
 }
 
-// The journal tells a morning's questions and answers apart: each request asked with its id, capability and summary,
-// each answer by that id with how it came, each timeout, each refusal with its category. An opaque value shows only by
-// digest, and the reason not at all
 func TestAskLog(t *testing.T) {
 	var log syncBuffer
 	prev := slog.Default()

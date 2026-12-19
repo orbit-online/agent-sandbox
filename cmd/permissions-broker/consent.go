@@ -14,7 +14,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
-// request asks the user for a grant, or finds one already there that covers it
 func (b *broker) request(p peer, req wire.Request) (*grant, error) {
 	c, ok := b.caps[req.Capability]
 	if !ok && req.Capability == portID {
@@ -25,8 +24,6 @@ func (b *broker) request(p peer, req wire.Request) (*grant, error) {
 		return nil, refusef(refUnknown, "No capability %q: see list", req.Capability)
 	}
 	if c.grantor != nil {
-		// A host socket that comes with a host command grant: asked for as that, for the same instance, and the
-		// answer names the socket's address (sockets.go)
 		c = c.grantor
 	}
 	params, err := c.validate(req.Params)
@@ -40,10 +37,8 @@ func (b *broker) request(p peer, req wire.Request) (*grant, error) {
 	return b.obtain(p, c, params, reason, req.Lease, nil)
 }
 
-// A request or a call that names no lease proposes this one
 const defaultLease = "PT1H"
 
-// foldReason folds whitespace and control characters to single spaces and cuts the reason to maxReason
 func foldReason(r string) (string, error) {
 	reason := strings.Join(strings.FieldsFunc(r, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 	if reason == "" {
@@ -55,14 +50,11 @@ func foldReason(r string) (string, error) {
 	return reason, nil
 }
 
-// The call that asks for a grant, which the window shows: its command and free arguments
 type askingCall struct {
 	Command   string
 	Arguments json.RawMessage
 }
 
-// obtain finds a grant covering c with params, or asks the user for one. A once lease, which only a call may ask for,
-// makes a grant nothing else finds. call is the call asking, nil for a request
 func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, lease string, call *askingCall) (*grant, error) {
 	if lease == "once" && call == nil {
 		return nil, refusef(refLease, "A once lease is for host command calls: ask for a duration")
@@ -79,8 +71,7 @@ func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, l
 	if err := b.checkLease(lease); err != nil {
 		return nil, err
 	}
-	// Checked before asking: what the kind refuses (a folder outside the ceiling) or no instance is, without bothering
-	// the user
+	// Refused before the user is asked
 	summary, err := c.kind().describe(b, c, params)
 	if err != nil {
 		return nil, refuse(refCeiling, err)
@@ -89,9 +80,8 @@ func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, l
 		return nil, refuse(refInstance, err)
 	}
 
-	// Already granted: a live grant, or a standing grant from the config with exactly these parameters, serves without
-	// asking. One request per capability at a time here, so concurrent requests find the grant the first made instead
-	// of each making one
+	// One request of the capability at a time here, so concurrent requests find the grant the first made instead of
+	// each making one
 	c.covered.Lock()
 	g := b.matching(c, params)
 	if g == nil && b.isStanding(c, params) {
@@ -140,8 +130,7 @@ func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, l
 	}
 	lease = answer.Lease
 	if len(answer.Params) > 0 && (c.Type == "command" || c.Type == "port") {
-		// The call needs these bounding values, a port grant the port the sandbox listens on: the window may change
-		// only the lease
+		// The call needs these bounding values, and a port grant the port the sandbox listens on
 		if p, err := c.validate(answer.Params); err != nil || string(p) != string(params) {
 			return nil, refusef(refParams, "The parameters of a host command or port grant can't be changed: only its lease")
 		}
@@ -153,21 +142,18 @@ func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, l
 			return nil, refuse(refCeiling, err)
 		}
 	}
-	// The instances may have changed while the user was asked (a VM shut down): checked at grant time. An attach
-	// grant's source is checked again when it's mounted
+	// The instance may have gone while the user was asked
 	if err := c.inList(params); err != nil {
 		return nil, refuse(refInstance, err)
 	}
-	// A grant of the same may have appeared while the user was asked (the window narrowing to what's granted): that
-	// one serves, rather than a second of the same
+	// A grant of the same may have appeared while the user was asked (the window narrowing to what is granted)
 	c.covered.Lock()
 	if g = b.matching(c, params); g == nil {
 		if g, err = b.grant(c, params, summary, reason, lease); err != nil {
 			c.covered.Unlock()
 			return nil, err
 		}
-		// The screen may have locked since the answer, while the grant was made live: lockEvent ended the lock leases
-		// recorded by then, and counted before it looked
+		// The screen may have locked while the grant was made live, before lockEvent could find it
 		if lease == "lock" && b.lockCount() != locks {
 			c.covered.Unlock()
 			g.end("the screen locked")
@@ -179,7 +165,6 @@ func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, l
 	return g, nil
 }
 
-// logDecision records the user's answer for the window, the last maxLog of them
 func (b *broker) logDecision(summary, reason, decision string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -189,7 +174,6 @@ func (b *broker) logDecision(summary, reason, decision string) {
 	}
 }
 
-// isLive reports whether g is still granted
 func (b *broker) isLive(g *grant) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -200,7 +184,6 @@ func (b *broker) matching(c *capability, params json.RawMessage) *grant {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, g := range b.grants {
-		// A once grant covers the call it was made for only
 		if g.cap == c && string(g.Params) == string(params) && g.Lease != "once" {
 			return g
 		}
@@ -208,9 +191,6 @@ func (b *broker) matching(c *capability, params json.RawMessage) *grant {
 	return nil
 }
 
-// openGate allows one open request per capability and parameters, maxAsking per capability, and none for a while
-// after maxRefusals in a row of the capability. The returned function closes it with the user's decision, a refusal
-// counted only when counts
 func (b *broker) openGate(c *capability, params json.RawMessage) (func(allowed, counts bool), error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -247,9 +227,6 @@ func (b *broker) openGate(c *capability, params json.RawMessage) (func(allowed, 
 	}, nil
 }
 
-// consent asks with a notification. Options hands the request to the window, which answers through control.sock.
-// A caller that hangs up takes the question down with it. Each question, answer and timeout goes to the journal by
-// the request's id, with the daemon's summary (opaque values by digest), never the reason
 func (b *broker) consent(caller peer, c *capability, params json.RawMessage, summary, reason, lease string, call *askingCall) (d decision, err error) {
 	p := &pending{ID: randomID(), Capability: c.id(), Params: params, Summary: summary, Reason: reason, Lease: lease,
 		answer: make(chan wire.Request, 1)}
@@ -302,7 +279,7 @@ func (b *broker) consent(caller peer, c *capability, params json.RawMessage, sum
 		case r.err != nil:
 			return decision{}, r.err
 		case errors.Is(context.Cause(ctx), context.DeadlineExceeded):
-			// Taken down for the timeout: whatever the notification answered then
+			// Taken down for the timeout: whatever it answered then
 			return decision{How: howTimeout}, nil
 		case r.action == "allow":
 			return decision{Allow: true, Lease: lease, How: howButton}, nil
@@ -318,7 +295,6 @@ func (b *broker) consent(caller peer, c *capability, params json.RawMessage, sum
 			slog.Warn("Open the window", "err", err)
 		}
 	case a := <-p.answer:
-		// Answered in the window while the notification was up
 		cancel(notify.ErrAnswered)
 		return windowDecision(a, lease), nil
 	case <-caller.hungUp:

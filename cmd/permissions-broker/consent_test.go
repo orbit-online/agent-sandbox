@@ -35,11 +35,9 @@ func TestConsent(t *testing.T) {
 	if f.asked[1].Summary != `use the test thing "/a"` || f.asked[1].Reason != "testing" {
 		t.Errorf("Asked %+v", f.asked[1])
 	}
-	// The window shows the grant with the reason it was allowed for
 	if g.Reason != "testing" {
 		t.Errorf("Grant's reason %q", g.Reason)
 	}
-	// A call's validity is the shorter of the lease's remainder and maxValidity
 	res, err := callRun(b, peerAt(t, os.Getpid()), `{"path": "/a"}`, "")
 	if err != nil {
 		t.Fatalf("Call under the grant: %v", err)
@@ -47,7 +45,6 @@ func TestConsent(t *testing.T) {
 	if in := calledWith(t, res); in.Validity != "PT3600S" || string(in.Bounding) != `{"path":"/a"}` || in.Grant != g.ID {
 		t.Errorf("Called with %+v, want the lease's hour", in)
 	}
-	// A live grant covers the same request without asking; other parameters ask again
 	if again, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "/a"}`, "PT1H")); err != nil || again.ID != g.ID {
 		t.Errorf("Same request got %v, %v", again, err)
 	}
@@ -59,8 +56,7 @@ func TestConsent(t *testing.T) {
 	}
 }
 
-// With instances, a request matching none of them is refused without asking; one matches when it has the instance's
-// value
+// P3
 func TestListed(t *testing.T) {
 	b, f := testBroker(t, "allow")
 	c := testCap(t, "command")
@@ -77,7 +73,6 @@ func TestListed(t *testing.T) {
 	if _, err := b.request(peerAt(t, os.Getpid()), req(c.id(), `{"path": "a", "ro": true}`, "PT1H")); err != nil {
 		t.Errorf("Refused an instance: %v", err)
 	}
-	// The window's answer can't name another instance either
 	b, _ = testBroker(t, "options")
 	b.caps[c.id()] = c
 	go func() {
@@ -101,7 +96,6 @@ func TestListed(t *testing.T) {
 		t.Error("Granted the window's answer of something that isn't an instance")
 	}
 
-	// A glob that fails refuses, and the folders capability's sources decide instead of its instances
 	c.glob, c.listedAt = "[", time.Time{}
 	if err := c.inList(json.RawMessage(`{"path":"a"}`)); err == nil {
 		t.Error("A failed glob let a request through")
@@ -168,7 +162,6 @@ func TestAnsweredInWindow(t *testing.T) {
 	c := testCap(t, "command")
 	b.caps[c.id()] = c
 	cause := make(chan error, 1)
-	// The notification stays up until it's taken down
 	b.ask = func(ctx context.Context, p notify.Prompt) (string, error) {
 		<-ctx.Done()
 		cause <- context.Cause(ctx)
@@ -202,7 +195,7 @@ func TestAnsweredInWindow(t *testing.T) {
 	}
 }
 
-// P3: the instance goes away while the user is asked. Allow grants nothing
+// P3
 func TestListChangedWhileAsking(t *testing.T) {
 	b, _ := testBroker(t)
 	c := testCap(t, "command")
@@ -217,7 +210,7 @@ func TestListChangedWhileAsking(t *testing.T) {
 	}
 }
 
-// The window gets pending requests in the order they came, every time
+// Asked again and again, as a map comes out in another order each time
 func TestPendingOrder(t *testing.T) {
 	b, _ := testBroker(t)
 	var want []string
@@ -237,7 +230,6 @@ func TestPendingOrder(t *testing.T) {
 	}
 }
 
-// The window gets the call that asks: its command and free arguments whole, opaque ones by digest
 func TestPendingCall(t *testing.T) {
 	b, c, _ := commandBroker(t, "cat", "options")
 	c.Commands["run"].Arguments = map[string]json.RawMessage{
@@ -301,8 +293,6 @@ func TestNotificationText(t *testing.T) {
 	}
 }
 
-// A grant covers a request with the same parameters by value, whatever their order or how a number is written: slot 0
-// is slot -0 (found by the state machine's generated parameters)
 func TestCoveredByValue(t *testing.T) {
 	b, f := testBroker(t, "allow")
 	c := &capability{Name: "token", Type: "command", Description: "a token", Title: "get a token",

@@ -14,9 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// movingSandbox stands in for a sandbox whose init runs the attacker's code: a process in a user and mount namespace
-// of its own that, on a line on stdin, moves to new ones as the same pid (exec unshare -Um). Returns it, its stdin and
-// its stdout
+// A sandbox whose init runs code of the attacker: on a line on stdin, it moves to new namespaces as the same pid
 func movingSandbox(t *testing.T) (*exec.Cmd, io.WriteCloser, *bufio.Reader) {
 	t.Helper()
 	cmd := exec.Command("unshare", "--user", "--mount", "--uts", "--map-current-user", "sh", "-c",
@@ -42,7 +40,6 @@ func move(t *testing.T, stdin io.Writer, out *bufio.Reader) {
 	}
 }
 
-// The helpers act on the namespaces the sandbox had when the daemon found it, and refuse once its pid is elsewhere
 func TestPinned(t *testing.T) {
 	cmd, stdin, out := movingSandbox(t)
 	fd, err := unix.PidfdOpen(cmd.Process.Pid, 0)
@@ -68,15 +65,12 @@ func TestPinned(t *testing.T) {
 	if _, err := sb.Mountinfo(); err == nil {
 		t.Error("Read the mount table of where the sandbox's pid moved")
 	}
-	// Found again now, it isn't the sandbox: its user namespace isn't a child of ours
 	if again, err := pinSandbox(cmd.Process.Pid, fd); err == nil {
 		again.close()
 		t.Error("Pinned a sandbox in a user namespace of its own making")
 	}
 }
 
-// findSandbox takes the pid nixpak's instance directory names only while it is in the namespaces bwrap reported,
-// below a process of ours, in a user namespace that is a child of ours
 func TestLookupSandbox(t *testing.T) {
 	cmd, stdin, out := movingSandbox(t)
 	pid := cmd.Process.Pid
@@ -104,12 +98,10 @@ func TestLookupSandbox(t *testing.T) {
 	if sb, err := lookupSandbox(runtime, "other"); err == nil {
 		t.Errorf("Found another app's sandbox: %d", sb.pid)
 	}
-	// A stale instance: its pid is in other namespaces than bwrap made
 	instance(proc.NsIno(pid, "mnt") + 1)
 	if sb, err := lookupSandbox(runtime, "app"); err == nil {
 		t.Errorf("Took a stale instance's pid %d", sb.pid)
 	}
-	// The pid in the namespaces named, but not below ours: a nested sandbox's
 	move(t, stdin, out)
 	instance(proc.NsIno(pid, "mnt"))
 	if sb, err := lookupSandbox(runtime, "app"); err == nil {

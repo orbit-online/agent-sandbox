@@ -20,18 +20,7 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The processes of the live state machine (live_test.go): this test binary again, inside the sandbox, as callers on
-// request.sock, and the host side's clients of control.sock
-
-// liveHelper runs this binary as a process in the sandbox when its arguments say so, and doesn't return then.
-//
-// live-agent <socket>: a caller. Each line on stdin is a tag and a request, sent on a connection of its own; each
-// answer is printed as the tag and the response, as it comes. The op mounts answers with the grant directory's mounts
-// where the agent runs, one per line in Output; connect and probe are connections to a host socket's address
-// (agentConnect). Prints the tag ready first, and exits once stdin ends and every request is answered.
-//
-// live-connect <path>: connects to the socket at path, sends it stdin and prints what comes back, until the connection
-// ends: nc -U, which the sandbox lacks
+// live-connect is nc -U for the VM tests, as the sandbox has none
 func liveHelper() {
 	if len(os.Args) < 3 {
 		return
@@ -94,16 +83,13 @@ func liveAgent(socket string) {
 	wg.Wait()
 }
 
-// The connections an agent keeps open to host sockets, by key
 type heldConns struct {
 	mu    sync.Mutex
 	conns map[string]net.Conn
 	in    map[string]*bufio.Reader
 }
 
-// do serves connect and probe, keyed by the request's Grant. connect connects to the address Capability names in the
-// grant directory, sends a line (the request's Reason) and reads it back, and keeps the connection; probe sends a line
-// on it again. Output is the line read back; Error says the connection was closed, and a closed one is forgotten
+// connect and probe borrow fields: Grant is the key of the connection, Capability its address, Reason the line sent
 func (h *heldConns) do(socket string, req wire.Request) response {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -133,7 +119,6 @@ func (h *heldConns) do(socket string, req wire.Request) response {
 	return response{Output: strings.TrimSuffix(line, "\n")}
 }
 
-// agentMounts lists the mountpoints beneath the grant directory where the agent runs
 func agentMounts(socket string) response {
 	f, err := os.Open("/proc/self/mountinfo")
 	if err != nil {
@@ -154,7 +139,6 @@ func agentMounts(socket string) response {
 	return response{Output: strings.Join(points, "\n")}
 }
 
-// rawCall sends one request on socket and returns the response as it came, its error included
 func rawCall(socket string, req wire.Request) response {
 	conn, err := net.Dial("unix", socket)
 	if err != nil {
@@ -171,8 +155,6 @@ func rawCall(socket string, req wire.Request) response {
 	return res
 }
 
-// liveProc is a process in the sandbox, as the host side sees it: started through the launcher's re-entry, its
-// requests sent by tag
 type liveProc struct {
 	name string
 	cmd  *exec.Cmd
@@ -180,11 +162,9 @@ type liveProc struct {
 	mu   sync.Mutex
 	tags int
 	wait map[string]chan response
-	// Closed when its output ends
 	gone chan struct{}
 }
 
-// startProc starts the binary inside the sandbox with args, and waits for its agent to be ready
 func (lv *liveEnv) startProc(t *rapid.T, name, exe string, args ...string) *liveProc {
 	cmd := exec.Command(lv.launcher, append([]string{"--exec", exe}, args...)...)
 	cmd.Stderr = os.Stderr
@@ -231,7 +211,6 @@ func (p *liveProc) read(out io.Reader) {
 	}
 }
 
-// send sends a request and returns where its response arrives
 func (p *liveProc) send(req wire.Request) chan response {
 	ch := make(chan response, 1)
 	data, _ := json.Marshal(req)
@@ -246,7 +225,6 @@ func (p *liveProc) send(req wire.Request) chan response {
 	return ch
 }
 
-// do sends a request and waits for its response
 func (p *liveProc) do(t *rapid.T, req wire.Request) response {
 	select {
 	case res := <-p.send(req):
@@ -257,7 +235,6 @@ func (p *liveProc) do(t *rapid.T, req wire.Request) response {
 	}
 }
 
-// kill ends the process and what it started in the sandbox: its stdin closes, which ends an agent
 func (p *liveProc) kill() {
 	p.in.Close()
 	select {
@@ -268,15 +245,12 @@ func (p *liveProc) kill() {
 	_ = p.cmd.Wait()
 }
 
-// liveEvents follows the daemon's watch events on control.sock, again after each restart
 type liveEvents struct {
 	mu      sync.Mutex
 	granted []string
 	ended   map[string]bool
-	// The pid of the daemon whose events are followed, from its watching event: a restart's new daemon once it's the
-	// unit's main pid
-	pid  int
-	stop chan struct{}
+	pid     int
+	stop    chan struct{}
 }
 
 func (lv *liveEnv) watch() *liveEvents {
@@ -297,7 +271,7 @@ func (lv *liveEnv) watch() *liveEvents {
 				conn.Close()
 				continue
 			}
-			// The daemon's pid, as it listened
+			// SO_PEERCRED holds the pid of the listener at listen()
 			var pid int
 			if raw, err := conn.(*net.UnixConn).SyscallConn(); err == nil {
 				_ = raw.Control(func(fd uintptr) {

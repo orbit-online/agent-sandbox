@@ -12,9 +12,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/schema"
 )
 
-// A declaration the broker can't stand behind stops it: every argument described, a title and every command's phrase
-// for the consent, each on one line and short, no names it uses, names that make MCP tools, a result it can wrap, one
-// instances glob on a string with one *
 func TestCommandsRefused(t *testing.T) {
 	desc := `"description": "d"`
 	for name, change := range map[string]func(c *capability){
@@ -76,7 +73,7 @@ func TestCommandsRefused(t *testing.T) {
 	}
 }
 
-// Phrases are counted in characters, as the module counts them: Danish of 46 and of 80 (87 bytes), CJK of 80
+// In characters, as the module counts them: the second phrase is 80 characters in 87 bytes
 func TestPhraseCharacters(t *testing.T) {
 	for _, p := range []string{"Læs og ret filer på din virtuelle maskine, Åse",
 		"Ændr, flyt og slet filer på den virtuelle maskine også når den kører, på én gang", strings.Repeat("画", 80)} {
@@ -88,8 +85,6 @@ func TestPhraseCharacters(t *testing.T) {
 	}
 }
 
-// The config's host commands load under their names, with their consent as the module writes it; a name taken twice
-// stops the daemon
 func TestLoadCommands(t *testing.T) {
 	var cfg commandConfig
 	if err := json.Unmarshal([]byte(`{"name": "vm", "description": "a VM", "consent": {"title": "use the VM"},
@@ -114,7 +109,6 @@ func TestLoadCommands(t *testing.T) {
 	}
 }
 
-// Instances come from the glob: the part of the segment the * matched, valid for the argument's schema
 func TestGlobInstances(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("VMS", dir)
@@ -149,9 +143,6 @@ func TestGlobInstances(t *testing.T) {
 	}
 }
 
-// The scope's parts in detail, as the window gets them with the capability: unrestricted free arguments first, each
-// with what its schema allows. The summary has the title and the bounding values, each after its name when there are
-// several, opaque ones by digest
 func TestScopeItems(t *testing.T) {
 	c := testCap(t, "command")
 	c.Params["cert"] = json.RawMessage(`{"type": "string", "opaque": true, "description": "the key"}`)
@@ -192,8 +183,6 @@ func TestScopeItems(t *testing.T) {
 	}
 }
 
-// The consent's lines: a phrase each, the commands sharing one on one line, marked unrestricted when a free argument
-// of any of them takes any text whatever the phrase says, those first
 func TestConsentItems(t *testing.T) {
 	c := testCap(t, "command")
 	free := func(desc string) map[string]json.RawMessage {
@@ -204,7 +193,7 @@ func TestConsentItems(t *testing.T) {
 	c.Commands["keys"] = &hostcmd.Command{Description: "Press keys", Consent: "Use the keyboard",
 		Run: []string{"/bin/true"}, Arguments: map[string]json.RawMessage{"key": json.RawMessage(`{"type": "string",
 			"enum": ["a", "b"], "description": "a key"}`)}}
-	// After type, so that its free argument decides nothing
+	// Sorts after type: a restricted command after an unrestricted one mustn't clear the mark of their line
 	c.Commands["zoom"] = &hostcmd.Command{Description: "Zoom", Consent: "Use the keyboard", Run: []string{"/bin/true"},
 		Arguments: map[string]json.RawMessage{"in": json.RawMessage(`{"type": "boolean", "description": "in"}`)}}
 	c.Commands["exec"] = &hostcmd.Command{Description: "Run PowerShell", Consent: "Run a harmless script",

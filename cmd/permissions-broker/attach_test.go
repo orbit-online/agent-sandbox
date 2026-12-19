@@ -20,7 +20,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// folders is the folders capability with sources, as JSON objects, as its ceiling
 func folders(t *testing.T, sources string) *capability {
 	t.Helper()
 	var src []mounts.Source
@@ -34,8 +33,6 @@ func folders(t *testing.T, sources string) *capability {
 	return c
 }
 
-// sandboxC is a broker on a sandbox stand-in, with the grant directory shared. Returns the stand-in's stdin and stdout
-// for hold, run and bind
 func sandboxC(t *testing.T, answers ...string) (*broker, io.WriteCloser, *bufio.Reader) {
 	t.Helper()
 	b, _ := testBroker(t, answers...)
@@ -46,14 +43,12 @@ func sandboxC(t *testing.T, answers ...string) (*broker, io.WriteCloser, *bufio.
 	return b, stdin, out
 }
 
-// standIn puts b on a sandbox stand-in: a child in a user and mount namespace of its own, with the grant directory
-// bound in from outside, as the launcher has it
 func standIn(t *testing.T, b *broker) (io.WriteCloser, *bufio.Reader) {
 	t.Helper()
 	if err := os.MkdirAll(b.cfg.GrantDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	inside := filepath.Join(t.TempDir(), "permissions") // stands in for /run/permissions
+	inside := filepath.Join(t.TempDir(), "permissions")
 	if err := os.Mkdir(inside, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -61,10 +56,10 @@ func standIn(t *testing.T, b *broker) (io.WriteCloser, *bufio.Reader) {
 	cmd := exec.Command("/proc/self/exe")
 	cmd.Env = append(os.Environ(), "BROKER_TEST=bind", "MOUNT_FROM="+b.cfg.GrantDir, "MOUNT_AT="+inside)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		// The user's ids as themselves, as the sandbox maps them, so the helpers keep their capabilities through
-		// nsenter's exec only as ambient ones (--keep-caps). A uts namespace of its own, as the sandbox has, which
-		// the helpers join for that. The child itself keeps CAP_SYS_ADMIN for its bind mount the same way, and its
-		// children CAP_SYS_CHROOT too, for a holder by its root
+		// The ids of the user map to themselves, as in the sandbox, so the helpers keep their capabilities through the
+		// exec of nsenter only as ambient ones (--keep-caps). A uts namespace of its own for the helpers to join, as
+		// the sandbox has. The child keeps CAP_SYS_ADMIN the same way for its bind mount, and its children
+		// CAP_SYS_CHROOT for a holder by its root.
 		Cloneflags:  syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWUTS,
 		UidMappings: []syscall.SysProcIDMap{{ContainerID: os.Getuid(), HostID: os.Getuid(), Size: 1}},
 		GidMappings: []syscall.SysProcIDMap{{ContainerID: os.Getgid(), HostID: os.Getgid(), Size: 1}},
@@ -121,7 +116,6 @@ func TestFolder(t *testing.T) {
 			}
 		}
 	}
-	// Not in our own mount namespace: the grant directory outside holds only the empty mountpoint
 	if entries, _ := os.ReadDir(filepath.Join(b.cfg.GrantDir, g.ID)); len(entries) != 0 {
 		t.Errorf("The mount reached the host: %v", entries)
 	}
@@ -182,7 +176,6 @@ func TestFolderOutsideCeiling(t *testing.T) {
 	}
 }
 
-// A daemon started again while the sandbox runs takes over the shared grant directory: folders are granted into it
 func TestAdoptShared(t *testing.T) {
 	src := t.TempDir()
 	b, _, _ := sandboxC(t)
@@ -203,8 +196,6 @@ func TestAdoptShared(t *testing.T) {
 	}
 }
 
-// What a daemon leaves when it stops, a crash included, ExecStopPost ends: its units, its locks, its folder grants,
-// its host sockets' addresses
 func TestCleanup(t *testing.T) {
 	log := fakeSystemd(t)
 	src := t.TempDir()
@@ -233,7 +224,7 @@ func TestCleanup(t *testing.T) {
 	if _, err := hostsock.Listen(b.cfg.GrantDir, socketsDir+"/echo"); err != nil {
 		t.Fatal(err)
 	}
-	// The daemon is gone (its grants still in its memory): cleanup knows them only from the sandbox and the host
+	// cleanup knows nothing of b: it finds the grants in the sandbox and on the host
 	cleanup(b.cfg, b.sb, realClock{})
 	if _, err := os.Stat(inside); err == nil {
 		t.Error("The folder grant is still mounted")
@@ -250,7 +241,6 @@ func TestCleanup(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(b.cfg.GrantDir, socketsDir)); err == nil {
 		t.Error("The host sockets' addresses are left")
 	}
-	// Without the sandbox, what's left on the host goes all the same
 	if err := os.Mkdir(filepath.Join(b.cfg.GrantDir, "stale"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +250,6 @@ func TestCleanup(t *testing.T) {
 	}
 }
 
-// share is served once
 func TestShareOnce(t *testing.T) {
 	b, _, _ := sandboxC(t)
 	if err := b.shareFrom(peerAt(t, b.sb.pid)); err == nil {
@@ -268,8 +257,7 @@ func TestShareOnce(t *testing.T) {
 	}
 }
 
-// The detach comes before the holders' scan, whose cost the sandbox chooses: when the scan starts, the grant is
-// unmounted where the app sees it
+// The sandbox chooses how long the scan of holders takes, so the detach comes first
 func TestDetachFirst(t *testing.T) {
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "file"), []byte("notes"), 0o600); err != nil {

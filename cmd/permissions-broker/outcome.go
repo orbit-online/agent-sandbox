@@ -5,17 +5,14 @@ import (
 	"log/slog"
 )
 
-// What came of asking the user, and its line in the journal
-
-// How an answer came, or why there was none
 const (
-	howButton  = "button"  // Allow or Deny on the notification
-	howBody    = "body"    // a click on the notification's body, which denies
-	howForeign = "foreign" // an action key that isn't the broker's: a replacement's button
+	howButton  = "button" // Allow or Deny on the notification
+	howBody    = "body"
+	howForeign = "foreign" // an action key that isn't ours: the button of a replacement
 	howWindow  = "window"
-	howClosed  = "closed"  // the notification closed unanswered
-	howTimeout = "timeout" // no answer in time
-	howGone    = "gone"    // the caller hung up
+	howClosed  = "closed"
+	howTimeout = "timeout"
+	howGone    = "gone"
 )
 
 type decision struct {
@@ -25,7 +22,6 @@ type decision struct {
 	How    string
 }
 
-// logAnswer puts how p ended into the journal; options: the window had it
 func logAnswer(p *pending, options bool, d decision, err error) {
 	attrs := []any{"pending", p.ID, "capability", p.Capability}
 	switch {

@@ -15,53 +15,42 @@ import (
 )
 
 type capability struct {
-	// How requests name it: a host command or host socket capability's name, or folders/folder
 	Name        string
 	Type        string
 	Description string
-	// Host commands: the consent's title, for the user
-	Title     string
-	Params    map[string]json.RawMessage
-	Exclusive bool
-	// Host commands: by name
-	Commands map[string]*hostcmd.Command
-	// Folders: the ceiling, what may be granted at all
+	Title       string
+	Params      map[string]json.RawMessage
+	Exclusive   bool
+	Commands    map[string]*hostcmd.Command
+	// Folders: the ceiling
 	Sources []mounts.Source
-	// Host sockets: the host's socket, or none with an instances glob, whose matches are the sockets
-	Path string
-	// The bounding argument whose values the instances glob gives, and the glob
+	// Host sockets: the host socket, or none with an instances glob, whose matches are the sockets
+	Path          string
 	glob, globArg string
-	// Host sockets: the host command capability whose grant opens it, by name, and that capability; a grant of the
-	// socket itself there is none
-	GrantedBy string
-	grantor   *capability
+	GrantedBy     string
+	grantor       *capability
 
 	schemas map[string]*schema.Schema
 
 	// Held while a request looks for a grant covering it
 	covered sync.Mutex
-	// Host commands: one call per instance (its bounding values) at a time
 	slotsMu sync.Mutex
 	slots   map[string]chan struct{}
-	// This daemon's exclusive locks, by file, and how many of its grants hold each (once grants beside another)
+	// How many grants of this daemon hold each exclusive lock: a once grant may hold one beside another grant
 	locksMu sync.Mutex
 	locks   map[string]int
-	// The instances for a few seconds, so the sandbox asking again and again doesn't glob each time
+	// Cached for a few seconds, so a sandbox asking again and again doesn't glob each time
 	listMu   sync.Mutex
 	listed   json.RawMessage
 	listErr  error
 	listedAt time.Time
 }
 
-// At most this many host command calls run at once, whatever the sandbox sends
 var callSlots = make(chan struct{}, 4)
 
-// A parameter's string value is at most this long: the notification shows it whole. An opaque one, data for a
-// host command that the user has nothing to read in (a CSR), is shown as a digest instead and may be up to
-// schema.MaxOpaque long
+// The notification shows a string parameter whole, unless it is opaque
 const maxParam = 200
 
-// id is how requests name a capability
 func (c *capability) id() string { return c.Name }
 
 func (c *capability) check() error {
@@ -84,8 +73,7 @@ func (c *capability) check() error {
 	return k.check(c)
 }
 
-// validate checks params against the capability's declared ones: no others, each of its schema. Returns them re-encoded
-// with sorted keys and numbers written one way, so equal requests compare equal
+// Re-encoded canonically, so equal requests compare equal
 func (c *capability) validate(raw json.RawMessage) (json.RawMessage, error) {
 	params, err := schema.DecodeObject(raw)
 	if err != nil {
@@ -104,8 +92,6 @@ func (c *capability) validate(raw json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(params) // maps marshal with sorted keys
 }
 
-// describe is the notification's summary of a validated request, built from its parameters, not from the reason. A
-// host command capability's is its title and the bounding values, which the notification puts after "Claude wants to"
 func (c *capability) describe(params json.RawMessage) string {
 	if c.Type == "command" {
 		if v := c.boundValues(params); v != "" {
@@ -141,13 +127,11 @@ func (c *capability) describe(params json.RawMessage) string {
 	return desc + " (" + strings.Join(parts, ", ") + ")"
 }
 
-// unitPrefix starts the names of a sandbox's call units: perm-<sandbox>_. Sandbox names can't contain _, so no
-// sandbox's prefix starts another's
+// Sandbox names can't contain _, so the prefix of no sandbox starts that of another
 func unitPrefix(sandbox string) string {
 	return "perm-" + sandbox + "_"
 }
 
-// stopAllCalls stops every call unit of the sandbox's, left from a daemon that ended without cleaning up
 func stopAllCalls(sandbox string) {
 	_ = exec.Command(systemctl, "--user", "stop", unitPrefix(sandbox)+"*").Run()
 }

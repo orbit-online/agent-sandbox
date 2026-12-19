@@ -10,8 +10,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostsock"
 )
 
-// A glob's match that's a link, or reached through one, or isn't a socket, is no instance: a link planted where the
-// glob looks can't lead the broker to a refused socket
 func TestSocketLinkedMatch(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	c := testSocket(t, b, "a")
@@ -38,8 +36,6 @@ func TestSocketLinkedMatch(t *testing.T) {
 	}
 }
 
-// A declared socket swapped for a link after the grant: the next connection isn't spliced to where the link leads.
-// Nor is one to a path through /proc, or to something that isn't a socket
 func TestSocketLinkSwapped(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	dir := t.TempDir()
@@ -81,8 +77,6 @@ func TestSocketLinkSwapped(t *testing.T) {
 	}
 }
 
-// An instance's name is its address's: one too long for a socket path, even through /proc/self/fd, isn't an instance,
-// and a request naming it is refused for its length
 func TestInstanceNameLength(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	b.cfg.GrantDir = filepath.Join(t.TempDir(), strings.Repeat("g", 120))
@@ -109,14 +103,11 @@ func TestInstanceNameLength(t *testing.T) {
 	}
 }
 
-// The limit is the address's bytes: 60 é are 60 characters the schema takes, but 120 bytes no address holds. No
-// instance, so a request is refused before the user is asked, not after the Allow (found by the state machine's
-// generated instance names)
 func TestInstanceNameBytes(t *testing.T) {
 	b, f := testBroker(t, "allow")
 	wide := strings.Repeat("é", 60)
 	c := testSocket(t, b)
-	// The name a directory's, as no socket's file name could be
+	// The name is a directory, as no socket can be bound under a file name that long
 	dir := t.TempDir()
 	c.glob = filepath.Join(dir, "*", "agent.sock")
 	e := startEcho(t, dir, wide+"/agent.sock")
@@ -130,7 +121,6 @@ func TestInstanceNameBytes(t *testing.T) {
 	}
 }
 
-// A sync that looked for instances before a grant's did can't close the listener the grant opened
 func TestSyncRacesGrant(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	c := testSocket(t, b)

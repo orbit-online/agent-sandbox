@@ -23,32 +23,22 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The world the state machine tests (machine_test.go) run the broker in: a sandbox stand-in as the attach tests have
-// it, a process inside it as the caller, and on the host the instances: a directory each, with an echo server on its
-// console socket
-
-// How long an action waits for what the broker does on its own (a lease's end, a request returning)
 const settle = 3 * time.Second
 
-// The capabilities: host commands on the instances, one launcher at a time; the instances' host sockets; host
-// commands whose call prints what it's given; and folders beneath a ceiling
 const (
-	capVM      = "vm"
-	capConsole = "console"
-	capToken   = "token"
-	capFolder  = foldersID
-	// The host command's
+	capVM       = "vm"
+	capConsole  = "console"
+	capToken    = "token"
+	capFolder   = foldersID
 	maxValidity = 30 * time.Minute
 )
 
-// The standing grants: a host socket of an instance, a grant of the exclusive host commands and a host command
 var standingGrants = []standingConfig{
 	{Capability: capConsole, Params: json.RawMessage(`{"name":"a"}`)},
 	{Capability: capVM, Params: json.RawMessage(`{"name":"b"}`)},
 	{Capability: capToken, Params: json.RawMessage(`{"scope":"read"}`)},
 }
 
-// fixture is what a test's iterations share: a directory and the fake systemd's log
 type fixture struct {
 	dir, units string
 }
@@ -59,7 +49,6 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{dir: t.TempDir(), units: fakeSystemd(t)}
 }
 
-// world is one iteration's: its directories, the stand-in, the instances and the process in the sandbox
 type world struct {
 	f                  *fixture
 	t                  *rapid.T
@@ -72,11 +61,9 @@ type world struct {
 	procs              []*exec.Cmd
 	pipes              []io.WriteCloser
 	anon               *caller
-	// The instances' echo servers, by name
-	echoes map[string]*echoServer
+	echoes             map[string]*echoServer
 }
 
-// A process in the sandbox that sends requests
 type caller struct {
 	pid int
 }
@@ -94,7 +81,7 @@ func newWorld(t *rapid.T, f *fixture) *world {
 			t.Fatal(err)
 		}
 	}
-	// A link the sandbox could have planted beneath the ceiling, leading out of it
+	// A link the sandbox could have planted, leading out of the ceiling
 	if err := os.Symlink(w.outside, w.root+"/x/link"); err != nil {
 		t.Fatal(err)
 	}
@@ -109,8 +96,6 @@ func newWorld(t *rapid.T, f *fixture) *world {
 	return w
 }
 
-// startStandIn starts the sandbox: a child in a user and mount namespace of its own with the grant directory bound in,
-// as standIn does
 func (w *world) startStandIn() {
 	cmd := exec.Command("/proc/self/exe")
 	cmd.Env = append(os.Environ(), "BROKER_TEST=bind", "MOUNT_FROM="+w.cfg.GrantDir, "MOUNT_AT="+w.cfg.SandboxGrantDir)
@@ -158,7 +143,6 @@ func (w *world) close() {
 	os.RemoveAll(w.dir)
 }
 
-// inSandbox starts exe in the stand-in's user namespace, as nsenter starts a process there
 func (w *world) inSandbox(exe string, env ...string) (*exec.Cmd, *bufio.Reader) {
 	cmd := exec.Command("nsenter", fmt.Sprintf("--user=/proc/%d/ns/user", w.sb.pid), "--preserve-credentials", "--", exe)
 	for _, kv := range os.Environ() {
@@ -167,7 +151,7 @@ func (w *world) inSandbox(exe string, env ...string) (*exec.Cmd, *bufio.Reader) 
 		}
 	}
 	cmd.Env = append(cmd.Env, env...)
-	// Held open: the processes wait for its end
+	// Held open: the processes run until it ends
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		w.t.Fatal(err)
@@ -178,7 +162,7 @@ func (w *world) inSandbox(exe string, env ...string) (*exec.Cmd, *bufio.Reader) 
 		w.t.Fatal(err)
 	}
 	w.procs = append(w.procs, cmd)
-	// Once nsenter has run exe in there
+	// nsenter runs first, then execs exe
 	for deadline := time.Now().Add(settle); ; time.Sleep(time.Millisecond) {
 		if e, _ := os.Readlink(fmt.Sprintf("/proc/%d/exe", cmd.Process.Pid)); e == exe && w.sb.contains(cmd.Process.Pid) {
 			break
@@ -190,7 +174,6 @@ func (w *world) inSandbox(exe string, env ...string) (*exec.Cmd, *bufio.Reader) 
 	return cmd, bufio.NewReader(out)
 }
 
-// anonymous is a process in the sandbox
 func (w *world) anonymous() *caller {
 	if w.anon == nil {
 		self, _ := os.Executable()
@@ -200,7 +183,6 @@ func (w *world) anonymous() *caller {
 	return w.anon
 }
 
-// peerOfPid is the peer serveOn would find at pid, closed by the returned function
 func (w *world) peerOfPid(pid int) (peer, func()) {
 	fd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
@@ -217,7 +199,6 @@ func (w *world) script(name, body string) []string {
 	return []string{path}
 }
 
-// capabilities makes the capabilities
 func (w *world) capabilities() map[string]*capability {
 	glob := filepath.Join(w.dir, "instances", "*", "console.sock")
 	name := json.RawMessage(fmt.Sprintf(declVMName, glob))
@@ -249,8 +230,6 @@ func (w *world) capabilities() map[string]*capability {
 	return caps
 }
 
-// setInstances makes the instances names, each a directory with an echo server on its console socket, and ends the
-// others, their connections included
 func (w *world) setInstances(cs []*capability, names []string) {
 	for n, e := range w.echoes {
 		if !slices.Contains(names, n) {
@@ -270,7 +249,6 @@ func (w *world) setInstances(cs []*capability, names []string) {
 	}
 }
 
-// echoServer is a host socket that sends back what it reads
 type echoServer struct {
 	ln    *net.UnixListener
 	path  string
@@ -299,7 +277,6 @@ func startEcho(t interface{ Fatal(...any) }, dir, rel string) *echoServer {
 	return e
 }
 
-// stop ends the server and its connections, and removes its directory
 func (e *echoServer) stop() {
 	e.ln.Close()
 	e.mu.Lock()
@@ -310,7 +287,6 @@ func (e *echoServer) stop() {
 	os.RemoveAll(filepath.Dir(e.path))
 }
 
-// mounted lists the grants mounted in the stand-in's mount namespace, by their names in the grant directory
 func (w *world) mounted() map[string]bool {
 	lines, err := w.sb.Mountinfo()
 	if err != nil {
@@ -325,7 +301,6 @@ func (w *world) mounted() map[string]bool {
 	return names
 }
 
-// listening lists the console's addresses in the grant directory, by instance
 func (w *world) listening() map[string]bool {
 	entries, _ := os.ReadDir(filepath.Join(w.cfg.GrantDir, socketsDir, capConsole))
 	names := map[string]bool{}
@@ -335,8 +310,6 @@ func (w *world) listening() map[string]bool {
 	return names
 }
 
-// ceilingDirs are the folders beneath the ceiling's root: a source read-only, w beneath it read-write, d with a denied
-// folder beneath it
 func ceilingDirs(root string) []string {
 	var dirs []string
 	for _, d := range []string{"", "x", "x/sub", "w", "w/sub", "d", "d/secret", "d/sub", ".h", ".h/sub"} {
@@ -345,15 +318,12 @@ func ceilingDirs(root string) []string {
 	return dirs
 }
 
-// sources is the folders' ceiling of the config: the root read-only, w read-write, sub beneath any folder but a hidden
-// one read-write by a glob, and x/sub read-only, which wins over the glob
+// The glob matches no hidden folder, and x/sub, read-only, wins over it
 func (w *world) sources() []mounts.Source {
 	return []mounts.Source{{Path: w.root}, {Path: w.root + "/w", RW: true}, {Path: w.root + "/*/sub", RW: true},
 		{Path: w.root + "/x/sub"}}
 }
 
-// ceiling is the folders' ceiling as the oracle reads the config: the sources, the denied folder, and the folders
-// there are beneath, x/link being a link
 func (w *world) ceiling() *ceiling {
 	c := &ceiling{denied: []string{w.root + "/d/secret"}, folders: map[string]bool{}}
 	for _, s := range w.sources() {
@@ -365,7 +335,6 @@ func (w *world) ceiling() *ceiling {
 	return c
 }
 
-// lockHolders reads the exclusive locks: the launcher holding each of the VMs names
 func lockHolders(names []string) map[string]string {
 	dir := lockDir()
 	held := map[string]string{}

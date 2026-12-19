@@ -17,27 +17,19 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/schema"
 )
 
-// Host commands (docs/permissions.md): scripts the module declares, run on the host per call under a grant of their
-// capability. A capability fixes its bounding arguments in the grant; each command takes free arguments of its own.
-// Bounding arguments and instances serve host sockets too
-
-// A capability of host commands, as the config declares it. The MCP server reads the same without run
 type commandConfig struct {
 	Name        string                      `json:"name"`
 	Description string                      `json:"description"`
 	Bounding    map[string]json.RawMessage  `json:"bounding"`
 	Exclusive   bool                        `json:"exclusive"`
 	Commands    map[string]*hostcmd.Command `json:"commands"`
-	// For the user, where Description is for the agent
-	Consent struct {
-		// Completes "Claude wants to …": "control the Windows VM"
+	Consent     struct {
 		Title string `json:"title"`
 	} `json:"consent"`
 }
 
 var commandName = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 
-// loadCommands makes the config's host command capabilities, each under its own name
 func loadCommands(cfgs []commandConfig, caps map[string]*capability) error {
 	for _, cc := range cfgs {
 		c := &capability{Name: cc.Name, Type: "command", Description: cc.Description, Title: cc.Consent.Title,
@@ -53,8 +45,6 @@ func loadCommands(cfgs []commandConfig, caps map[string]*capability) error {
 	return nil
 }
 
-// checkCommands checks a host command capability: names that make MCP tool names, a title and every command's
-// phrase for the consent, every argument described, bounding and free arguments apart, at most one instances glob
 func (c *capability) checkCommands() error {
 	if !commandName.MatchString(c.Name) {
 		return fmt.Errorf("name %q: letters, digits and -", c.Name)
@@ -76,8 +66,6 @@ func (c *capability) checkCommands() error {
 	return nil
 }
 
-// checkBounding checks a capability's bounding arguments: each described, none named as the broker's own, and at most
-// one with an instances glob
 func (c *capability) checkBounding() error {
 	for name, s := range c.schemas {
 		if s.Description == "" {
@@ -99,7 +87,6 @@ func (c *capability) checkBounding() error {
 	return nil
 }
 
-// expandPath expands the environment's variables in a declared path, and a leading ~
 func expandPath(path string) string {
 	path = os.ExpandEnv(path)
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
@@ -108,9 +95,7 @@ func expandPath(path string) string {
 	return path
 }
 
-// globMatches is what a capability's instances glob matches now: each bounding value, the part of its path segment
-// the * matched, with the path it matched (for a host socket, the socket). A host socket's match the broker refuses, or
-// that isn't a socket reached without links, isn't one
+// By bounding value, the part of its segment the * matched: the path matched
 func (c *capability) globMatches() (map[string]string, error) {
 	pattern := expandPath(c.glob)
 	segs := strings.Split(pattern, "/")
@@ -130,8 +115,8 @@ func (c *capability) globMatches() (map[string]string, error) {
 			continue
 		}
 		v := strings.TrimSuffix(strings.TrimPrefix(ms[i], prefix), suffix)
-		// A host socket's instance names its address, bound as a file name of at most MaxAddrName bytes: a value
-		// of as many characters may be twice that and more
+		// The instance of a host socket names its address, a file name of at most MaxAddrName bytes: a value of as
+		// many characters may be more bytes
 		if c.Type == "socket" && (!hostsock.IsSocket(m) || len(v) > hostsock.MaxAddrName) {
 			continue
 		}
@@ -142,8 +127,6 @@ func (c *capability) globMatches() (map[string]string, error) {
 	return found, nil
 }
 
-// globInstances is what a capability's instances glob matches now, as list shows instances: objects naming each
-// bounding value
 func (c *capability) globInstances() (json.RawMessage, error) {
 	found, err := c.globMatches()
 	if err != nil {
@@ -157,8 +140,6 @@ func (c *capability) globInstances() (json.RawMessage, error) {
 	return json.Marshal(inst)
 }
 
-// boundValues says the bounding values of params for the consent's summary, after the title: a value alone, quoted, or
-// with several, each after its name. Opaque values by digest
 func (c *capability) boundValues(params json.RawMessage) string {
 	m, _ := schema.DecodeObject(params)
 	var parts []string
@@ -182,10 +163,8 @@ func (c *capability) boundValues(params json.RawMessage) string {
 	return strings.Join(parts, ", ")
 }
 
-// How often the broker looks again for the instances grants are of
 var instanceEvery = 30 * time.Second
 
-// watchInstance ends g once its instance is gone: a VM shut down
 func (b *broker) watchInstance(g *grant) {
 	for {
 		select {
@@ -200,7 +179,6 @@ func (b *broker) watchInstance(g *grant) {
 	}
 }
 
-// commandKind is the kind of host command capabilities: their grants make nothing live, calls run under them
 type commandKind struct{ baseKind }
 
 func (commandKind) check(c *capability) error { return c.checkCommands() }
@@ -210,7 +188,7 @@ func (commandKind) scope(c *capability, params json.RawMessage) (string, string)
 }
 
 func (commandKind) info(c *capability, i *capabilityInfo) {
-	// What the sandbox may call, not what runs on the host
+	// The sandbox sees no run
 	i.Commands = map[string]*hostcmd.Command{}
 	for name, cmd := range c.Commands {
 		v := *cmd

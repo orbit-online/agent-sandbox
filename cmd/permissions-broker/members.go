@@ -9,12 +9,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Which processes are the sandbox's: by namespace, not by ancestry. A re-entry (<sandbox> --shell, claude://)
-// joins the app's namespaces through nsenter from the host, so it and everything it starts are no descendants of the
-// sandbox's pid, yet they are in U2, below U1. A process is the sandbox's when its user namespace, or the one owning
-// its mount namespace, is the sandbox's pinned user namespace or below it
-
-// nsKey identifies a namespace by its nsfs device and inode
 type nsKey struct{ dev, ino uint64 }
 
 func keyOf(fd int) (nsKey, error) {
@@ -25,9 +19,7 @@ func keyOf(fd int) (nsKey, error) {
 	return nsKey{st.Dev, st.Ino}, nil
 }
 
-// below reports whether the user namespace fd is the sandbox's or a descendant of it, walking up with NS_GET_PARENT
-// until the sandbox's, or until the walk can't go further (our own user namespace, whose parent we may not open).
-// Takes fd
+// Takes fd. The walk ends at our own user namespace, whose parent we may not open
 func (s *sandbox) below(fd int, seen map[nsKey]bool) bool {
 	if s.userns == nil {
 		unix.Close(fd)
@@ -68,7 +60,8 @@ func (s *sandbox) below(fd int, seen map[nsKey]bool) bool {
 	return result
 }
 
-// contains reports whether pid is the sandbox's, as of now: the caller rechecks a pidfd after, where it matters
+// By namespace, not by ancestry: a re-entry (--shell, claude://) joins through nsenter from the host, so it descends
+// from no process of the sandbox. As of now: the caller checks a pidfd after, where it matters
 func (s *sandbox) contains(pid int) bool { return s.containsCached(pid, map[nsKey]bool{}) }
 
 func (s *sandbox) containsCached(pid int, seen map[nsKey]bool) bool {
@@ -91,7 +84,6 @@ func (s *sandbox) containsCached(pid int, seen map[nsKey]bool) bool {
 	return s.below(owner, seen)
 }
 
-// Members lists the sandbox's processes, from /proc
 func (s *sandbox) Members() []int {
 	entries, _ := os.ReadDir("/proc")
 	seen := map[nsKey]bool{}
@@ -108,10 +100,8 @@ func (s *sandbox) Members() []int {
 	return pids
 }
 
-// copied reports whether a process of the sandbox is in a copy of M1: a mount namespace owned by a user namespace
-// below the sandbox's. The FHS env's bwrap (or anything else in the sandbox) made it, and a share now wouldn't reach
-// it. Not one owned by the sandbox's user namespace itself: only the host has the capabilities to make those (the
-// clone helper's), from the host's mounts, as it has for joining U1 on the host's mounts (net-setup's ip)
+// A copy of M1 is a mount namespace owned by a user namespace below that of the sandbox: a share now wouldn't reach
+// it. Only the host can make one owned by that user namespace itself, as the clone helper does, so those don't count
 func (s *sandbox) copied() (bool, error) {
 	if s.mnt == nil || s.userns == nil {
 		return false, errors.New("The sandbox's namespaces aren't known")

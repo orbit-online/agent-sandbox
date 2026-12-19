@@ -16,12 +16,9 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/notify"
 )
 
-// The MCP server, internal/mcpserver, against the broker
-
-// mcpSession is a client of the MCP server for the broker at sock, with the host commands of cfgs as the module
-// declares them
 func mcpSession(t *testing.T, sock string, cfgs ...commandConfig) *mcp.ClientSession {
 	t.Helper()
+	// Through JSON, as the module declares the commands to the MCP server
 	data, err := json.Marshal(cfgs)
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +40,6 @@ func mcpSession(t *testing.T, sock string, cfgs ...commandConfig) *mcp.ClientSes
 	return cs
 }
 
-// The MCP server lists every host command from its start, and a call runs it
 func TestCommandTools(t *testing.T) {
 	b, c, _ := commandBroker(t, "cat", "allow")
 	if err := os.MkdirAll(b.cfg.GrantDir, 0o700); err != nil {
@@ -91,7 +87,6 @@ func TestCommandTools(t *testing.T) {
 	}
 }
 
-// A call made before the daemon listens waits for it
 func TestCallWaitsForBroker(t *testing.T) {
 	b, c, _ := commandBroker(t, "cat", "allow")
 	if err := os.MkdirAll(b.cfg.GrantDir, 0o700); err != nil {
@@ -116,7 +111,6 @@ func TestCallWaitsForBroker(t *testing.T) {
 	}
 }
 
-// A grant held a while brings the nudge into the MCP server's tool results, from the broker's status
 func TestNudgeLive(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	c := testCap(t, "command")
@@ -144,8 +138,6 @@ func TestNudgeLive(t *testing.T) {
 	}
 }
 
-// A tool call the client cancels (Claude Code giving up on it) hangs up on the broker, which takes the question down
-// and asks again for the next request
 func TestMCPCancelWithdraws(t *testing.T) {
 	b, _ := testBroker(t)
 	h := newHeldAsker()

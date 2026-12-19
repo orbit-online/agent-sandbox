@@ -6,12 +6,11 @@ import (
 	"time"
 )
 
-// fakeClock is a clock tests advance by hand: its timers fire when it passes their time
 type fakeClock struct {
 	mu     sync.Mutex
 	t      time.Time
 	timers []fakeTimer
-	// How many timers were asked for, by duration
+	// Timers asked for, by duration
 	made map[time.Duration]int
 }
 
@@ -21,8 +20,7 @@ type fakeTimer struct {
 	owner *clockView
 }
 
-// clockView is a fake clock as one daemon sees it: when that daemon dies, its timers die with it, also those it asks
-// for after
+// The clock of one daemon: after die, no timer of it fires, not even one asked for later
 type clockView struct {
 	c    *fakeClock
 	dead bool // under c.mu
@@ -34,7 +32,6 @@ func (v *clockView) now() time.Time { return v.c.now() }
 
 func (v *clockView) after(d time.Duration) <-chan time.Time { return v.c.afterFor(v, d) }
 
-// die forgets the view's timers, which then never fire
 func (v *clockView) die() {
 	v.c.mu.Lock()
 	defer v.c.mu.Unlock()
@@ -70,7 +67,6 @@ func (c *fakeClock) afterFor(owner *clockView, d time.Duration) <-chan time.Time
 	return ch
 }
 
-// advance moves the time on and fires the timers due
 func (c *fakeClock) advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -86,14 +82,13 @@ func (c *fakeClock) advance(d time.Duration) {
 	c.timers = kept
 }
 
-// jump moves the time on without firing timers: they're late
+// jump leaves the timers due unfired, as if they were late
 func (c *fakeClock) jump(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.t = c.t.Add(d)
 }
 
-// asked is how many timers of d were asked for
 func (c *fakeClock) asked(d time.Duration) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()

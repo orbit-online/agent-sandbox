@@ -22,7 +22,6 @@ func newBroker(cfg config, caps map[string]*capability, sb *sandbox, ask asker) 
 		gates: map[string]*gate{}, watches: map[chan []byte]bool{}, clock: realClock{}, standing: standing}, nil
 }
 
-// run starts the daemon and serves until the sandbox ends
 func (b *broker) run() error {
 	reqLn, ctlLn, err := b.start()
 	if err != nil {
@@ -46,16 +45,14 @@ func (b *broker) run() error {
 	return nil
 }
 
-// start reconciles what a previous daemon left, listens at the host sockets' addresses, grants the standing grants and
-// listens on both sockets: served, the daemon has its standing grants
+// The standing grants come before the sockets listen: a daemon that answers has them
 func (b *broker) start() (reqLn, ctlLn *net.UnixListener, err error) {
-	// What an earlier daemon left, if its ExecStopPost didn't get to it
+	// What an earlier daemon left, if its ExecStopPost didn't run
 	cleanup(b.cfg, b.sb, b.clock)
 	if err := os.MkdirAll(b.cfg.GrantDir, 0o700); err != nil {
 		return nil, nil, fmt.Errorf("Create the grant directory: %w", err)
 	}
-	// The launcher creates it; nothing in the sandbox can write there (it's bound read-only), but it must be
-	// ours and a directory, not a link to elsewhere
+	// The launcher creates it: it must be ours and a directory, not a link to elsewhere
 	if fi, err := os.Lstat(b.cfg.GrantDir); err != nil || !fi.IsDir() || fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
 		return nil, nil, fmt.Errorf("The grant directory %s isn't a directory of ours", b.cfg.GrantDir)
 	}
@@ -74,7 +71,6 @@ func (b *broker) start() (reqLn, ctlLn *net.UnixListener, err error) {
 	return reqLn, ctlLn, nil
 }
 
-// serve runs the daemon for the config at path, until the sandbox ends
 func serve(path string) error {
 	cfg, err := readConfig(path)
 	if err != nil {

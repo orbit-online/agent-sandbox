@@ -6,9 +6,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mountinfo"
 )
 
-// overviewState is the config's overview for the window, with `absent` added: the optional binds and the devices
-// that aren't mounted in the sandbox's mount namespace, which nixpak binds only where they exist at launch. As
-// configured, without `absent`, when the sandbox's mount table can't be read
+// nixpak binds the optional binds and the devices only where they exist at launch
 func (b *broker) overviewState() json.RawMessage {
 	if len(b.cfg.Overview) == 0 || b.sb == nil {
 		return b.cfg.Overview
@@ -20,8 +18,6 @@ func (b *broker) overviewState() json.RawMessage {
 	return withAbsent(b.cfg.Overview, lines)
 }
 
-// withAbsent adds to overview the paths of its optional binds and its devices that no line of a mount table has as its
-// mount point, an empty list when all are there. The overview unchanged when it isn't an object
 func withAbsent(overview json.RawMessage, lines []mountinfo.Line) json.RawMessage {
 	var o map[string]json.RawMessage
 	if err := json.Unmarshal(overview, &o); err != nil || o == nil {

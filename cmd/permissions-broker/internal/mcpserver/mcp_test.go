@@ -13,8 +13,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
-// fakeBroker answers status on a socket of its own with a grant of the test thing, granted at granted. The broker's
-// own answers reach the nudge in TestNudgeLive, in the broker's tests
 func fakeBroker(t *testing.T, granted time.Time) string {
 	t.Helper()
 	sock := filepath.Join(t.TempDir(), "request.sock")
@@ -58,7 +56,6 @@ func TestNudge(t *testing.T) {
 	}
 }
 
-// The nudge reaches tool results
 func TestNudgeAdds(t *testing.T) {
 	sock := fakeBroker(t, time.Now())
 	n := &nudger{socket: sock, now: func() time.Time { return time.Now().Add(nudgeAfter + time.Minute) }}

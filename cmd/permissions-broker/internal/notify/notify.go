@@ -16,32 +16,25 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/duration"
 )
 
-// The notification's question and the user's answer: allow, deny or options
 type Prompt struct {
-	// Who asks: the agent's name, as the broker's config has it
 	Agent                  string
 	Summary, Reason, Lease string
-	// Host commands: what the grant covers, shown before the reason, and the bounding values it's on. With them, the
-	// summary says what the agent wants to do, and for how long
-	Scope, Bounds string
-	// Host commands: the consent's title, which the summary uses without the bounding values: a server cuts the
-	// summary to a line, and the body has them
-	Title string
-	// Whether to offer Options, which needs the window
+	Scope, Bounds          string
+	// The summary takes the title without the bounding values, as a server cuts the summary to a line; the body has
+	// them
+	Title   string
 	Options bool
 }
 
-// Answers that deny besides Deny: a click on the body, and an action key that isn't the broker's (a replacement's
-// button)
+// Answers that deny besides Deny: a click on the body, and an action key that isn't ours (the button of a
+// replacement)
 const (
 	Body    = "body"
 	Foreign = "foreign"
 )
 
-// Why a notification is taken down early: the user answered in the window
 var ErrAnswered = errors.New("answered in the window")
 
-// Why a notification is taken down early: the caller stopped waiting for the answer
 var ErrGone = errors.New("the caller stopped waiting")
 
 const (
@@ -50,10 +43,8 @@ const (
 	notifyIface = "org.freedesktop.Notifications"
 )
 
-// An action within this long of the notification appearing is ignored, and the question asked again
 var notifyMature = time.Second
 
-// Ask asks with a notification on the session bus, as askOn describes
 func Ask(ctx context.Context, p Prompt) (string, error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
@@ -63,14 +54,9 @@ func Ask(ctx context.Context, p Prompt) (string, error) {
 	return askOn(ctx, conn, p)
 }
 
-// askOn asks with a notification that has Allow, Deny and Options buttons and returns allow, deny, options or "" (closed
-// unanswered). A click on its body sends the action named default, which denies, or on COSMIC opens the window (see
-// bodyClick). The sandbox talks to the notification server too: it can replace the broker's notification by its id
-// with buttons of its own, and send signals. So each button's action key is random, per notification, and only
-// ActionInvoked and NotificationClosed from the server itself (the current owner of its name) count. A replaced
-// notification can still be clicked, but its keys aren't the broker's: that's a deny. An answer within a second of
-// the notification appearing is ignored and the question asked again, against look-alikes timed to sit where the user
-// is about to click. Not answering in time denies, and the notification is replaced by one without buttons
+// The sandbox reaches the notification server too: it can replace this notification by its id with buttons of its
+// own, and send signals. So the action keys are random per notification, and only the signals of the current owner
+// of the name of the server count
 func askOn(ctx context.Context, conn *dbus.Conn, p Prompt) (string, error) {
 	match := []dbus.MatchOption{dbus.WithMatchObjectPath(notifyPath), dbus.WithMatchInterface(notifyIface)}
 	if err := conn.AddMatchSignal(match...); err != nil {
@@ -151,14 +137,11 @@ func askOn(ctx context.Context, conn *dbus.Conn, p Prompt) (string, error) {
 	}
 }
 
-// What a notification asked again after an early click says, ahead of the rest of its body
 const tooSoon = "That answer came too soon after this appeared, so it didn't count: answer again."
 
-// How long a server that closes notifications on an action takes to say so
 var closeWait = 200 * time.Millisecond
 
-// closedSoon reports whether the server closes notification id within closeWait. Other signals meanwhile are dropped:
-// a second click of the same early answer
+// Other signals meanwhile are dropped: a second click of the same early answer
 func closedSoon(signals <-chan *dbus.Signal, owner string, id uint32) bool {
 	deadline := time.After(closeWait)
 	for {
@@ -179,8 +162,7 @@ func closedSoon(signals <-chan *dbus.Signal, owner string, id uint32) bool {
 	}
 }
 
-// Text is the notification's summary and body, markup escaped, with hint, a line saying what a click on the body does,
-// before the reason
+// hint says what a click on the body does
 func Text(p Prompt, hint string) (string, string) {
 	summary := escapeMarkup(p.Agent) + " asks for " + escapeMarkup(p.Summary)
 	if p.Scope != "" {
@@ -190,8 +172,7 @@ func Text(p Prompt, hint string) (string, string) {
 		}
 		summary = escapeMarkup(p.Agent) + " wants to " + escapeMarkup(what) + " " + leaseLabel(p.Lease)
 	}
-	// Ahead of the reason: a server may cut what's long, and the scope is what's granted. The bounding values and the
-	// lease again, since the sandbox chose the values and a long one pushes the rest of a summary out where it's cut
+	// Ahead of the reason, as a server may cut what's long: what is granted, on what and for how long
 	var lines []string
 	if p.Scope != "" {
 		head := leaseLabel(p.Lease)
@@ -209,13 +190,10 @@ func Text(p Prompt, hint string) (string, string) {
 	return summary, strings.Join(append(lines, reason), "\n")
 }
 
-// The name cosmic-notifications gives in GetServerInformation
 const cosmicServer = "cosmic-notifications"
 
-// bodyClick is what the default action, a click on the notification's body, answers, its label, and a line for the body
-// saying so. It denies, as closing the notification does. cosmic-notifications draws no buttons, so there it opens the
-// window with the request still pending, when there is one. Only the server's name picks it: a wrong match costs the
-// window, and a failed GetServerInformation denies
+// cosmic-notifications draws no buttons. Only the name of the server picks it: a wrong match costs the window, a failed
+// GetServerInformation denies
 func bodyClick(ctx context.Context, server dbus.BusObject, p Prompt) (string, string, string) {
 	var name, vendor, version, spec string
 	if err := server.CallWithContext(ctx, notifyIface+".GetServerInformation", 0).
@@ -225,9 +203,6 @@ func bodyClick(ctx context.Context, server dbus.BusObject, p Prompt) (string, st
 	return Body, "Deny", ""
 }
 
-// awaitAction waits for the server's answer to notification id: the action of the key clicked, deny for a key that
-// isn't one of keys (a replacement's button), "" when it closed unanswered, and "" when ctx ends. Signals from
-// anything other than owner, the server, are ignored
 func awaitAction(ctx context.Context, signals <-chan *dbus.Signal, owner string, id uint32, keys map[string]string) (string, error) {
 	for {
 		select {
@@ -274,7 +249,6 @@ func leaseLabel(lease string) string {
 	return lease
 }
 
-// spokenDuration says d in hours and minutes, as "1 h 30 min", or in seconds when it's shorter than a minute
 func spokenDuration(d time.Duration) string {
 	if d < time.Minute {
 		return fmt.Sprintf("%d s", int(d.Seconds()))
@@ -289,7 +263,6 @@ func spokenDuration(d time.Duration) string {
 	return fmt.Sprintf("%d h %d min", h, m)
 }
 
-// randomKey is an action key the sandbox can't guess
 func randomKey() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)

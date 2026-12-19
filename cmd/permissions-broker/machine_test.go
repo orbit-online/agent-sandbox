@@ -16,27 +16,17 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Stateful property tests: rapid runs random sequences of the protocol model's actions (models/protocol_events.als,
-// protocol_system.als) against the real broker in a sandbox stand-in, and Check (machine_check_test.go) compares the
-// broker's state, its store file and the window's view with the reference (machine_model_test.go) after every step.
-// The actions are in machine_requests_test.go, machine_answers_test.go, machine_actions_test.go and
-// machine_connect_test.go, the world they run in in machine_world_test.go. Not here: the notification's own checks
-// (forge, mature: notify_test.go), commands waiting for a call slot (TestNoOutputAfterEnd), instances looked for again
-// on a timer (TestInstanceGone, TestSocketInstances), the connection budget (TestSpliceBudget), renames beneath a
-// ceiling (attach_test.go, swap_test.go) and the sandbox's end.
-//
-// The package build runs 150 sequences; more with -rapid.checks=1000 -rapid.steps=100 (or RAPID_CHECKS and
-// RAPID_STEPS), a failure again with -rapid.seed or -rapid.failfile as rapid prints them.
+// models/protocol_events.als and protocol_system.als against the broker
 func TestBrokerMachine(t *testing.T) {
 	f := newFixture(t)
 	rapidDefault(t, "rapid.checks", "150")
-	// Instances are looked for at requests, answers and grants only: the model has no timers of their own
+	// The model looks for instances at requests, answers and grants only
 	old := instanceEvery
 	instanceEvery = 1000 * time.Hour
 	t.Cleanup(func() { instanceEvery = old })
 	rapid.Check(t, func(rt *rapid.T) {
 		actions := rapid.StateMachineActions(newMachine(rt, f))
-		// Weights: Repeat picks actions evenly
+		// Repeat picks actions evenly: each name here adds a share to its action
 		for _, a := range []string{"Request", "Request", "Request", "NotifyAllow", "WindowAnswer", "Share", "LockWatched",
 			"Restart", "Instances", "Connect", "Connect"} {
 			actions[a+strconv.Itoa(len(actions))] = actions[a]
@@ -45,7 +35,6 @@ func TestBrokerMachine(t *testing.T) {
 	})
 }
 
-// rapidDefault sets a rapid flag for this test unless the command line or the environment did
 func rapidDefault(t *testing.T, name, value string) {
 	set := os.Getenv(strings.ToUpper(strings.ReplaceAll(name, ".", "_"))) != ""
 	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
@@ -58,21 +47,18 @@ func rapidDefault(t *testing.T, name, value string) {
 }
 
 type machine struct {
-	w    *world
-	m    *model
-	b    *broker
-	clk  *fakeClock
-	view *clockView // the daemon's
-	n    *notifier
-	caps map[string]*capability
-	ev   *events
-	tags int
-	// The other launcher's exclusive locks
+	w          *world
+	m          *model
+	b          *broker
+	clk        *fakeClock
+	view       *clockView
+	n          *notifier
+	caps       map[string]*capability
+	ev         *events
+	tags       int
 	otherLocks map[string]func()
-	// Connections to the consoles the sandbox keeps open
-	conns []*openConn
-	// The instances' names this iteration may make: a and b, which the standing grants name, and drawn ones
-	names []string
+	conns      []*openConn
+	names      []string
 }
 
 func newMachine(t *rapid.T, f *fixture) *machine {
@@ -95,9 +81,7 @@ func newMachine(t *rapid.T, f *fixture) *machine {
 	return mc
 }
 
-// startBroker starts a daemon as run does, without serving request.sock and control.sock: requests come straight to the
-// handlers. It listens at the consoles of the instances there are, and grants the standing grants that pass the
-// ceiling and the exclusive locks, in the config's order (P12)
+// P12
 func (mc *machine) startBroker(t *rapid.T) {
 	mc.n = &notifier{calls: make(chan *askCall, 8)}
 	b, err := newBroker(mc.w.cfg, mc.caps, mc.w.sb, mc.n.ask)
@@ -141,7 +125,6 @@ func (mc *machine) setListed(names []string) {
 	}
 }
 
-// events records the broker's watch events: the grants made, in order, and those ended, once their end is done
 type events struct {
 	mu      sync.Mutex
 	ch      chan []byte
@@ -149,7 +132,6 @@ type events struct {
 	ended   map[string]bool
 }
 
-// watch subscribes to the broker's events, as a watch stream does
 func (mc *machine) watch() {
 	mc.ev.ch = make(chan []byte, 4096)
 	mc.b.mu.Lock()
@@ -157,7 +139,7 @@ func (mc *machine) watch() {
 	mc.b.mu.Unlock()
 }
 
-// drain takes the events sent so far, under ev.mu
+// Under ev.mu
 func (ev *events) drain() {
 	for {
 		select {
@@ -192,8 +174,7 @@ func (mc *machine) grantedCount() int {
 
 var hexID = regexp.MustCompile(`\b[0-9a-f]{16}\b`)
 
-// compressRuns writes a run of one character past 16 as the character and its count, so a failure with a boundary
-// length's string reads
+// A string of a boundary length reads in a failure as a character and its count
 func compressRuns(s string) string {
 	var b strings.Builder
 	r := []rune(s)
@@ -212,8 +193,8 @@ func compressRuns(s string) string {
 	return b.String()
 }
 
-// fatalf fails with the same message whenever rapid replays the case, which it needs to minimise it: the iteration's
-// directory and the broker's random ids left out, grants named by the order they were made
+// rapid shrinks a failure only while each replay fails with the same message: no directory of the iteration, no
+// random ids
 func (mc *machine) fatalf(t *rapid.T, format string, args ...any) {
 	t.Helper()
 	msg := compressRuns(strings.ReplaceAll(fmt.Sprintf(format, args...), mc.w.dir, "…"))
@@ -225,7 +206,6 @@ func (mc *machine) fatalf(t *rapid.T, format string, args ...any) {
 	}))
 }
 
-// waitFor waits until cond holds
 func (mc *machine) waitFor(t *rapid.T, what string, cond func() bool) {
 	for deadline := time.Now().Add(settle); !cond(); time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -234,7 +214,7 @@ func (mc *machine) waitFor(t *rapid.T, what string, cond func() bool) {
 	}
 }
 
-// waitEnded waits until the grants ended: gone from the broker, their connections closed and mounts detached
+// The broker sends ended once the end is done: connections closed, mounts detached
 func (mc *machine) waitEnded(t *rapid.T, ids ...string) {
 	for _, id := range ids {
 		mc.waitFor(t, "the end of grant "+id, func() bool {
@@ -246,7 +226,6 @@ func (mc *machine) waitEnded(t *rapid.T, ids ...string) {
 	}
 }
 
-// waitDone waits for a pending request's caller to get its answer
 func (mc *machine) waitDone(t *rapid.T, p *refPending) response {
 	select {
 	case res := <-p.done:

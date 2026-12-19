@@ -29,7 +29,6 @@ func listen(path string) (*net.UnixListener, error) {
 	return ln, nil
 }
 
-// serveOn serves request.sock or control.sock until it's closed, within acceptLoop's budget
 func (b *broker) serveOn(ln *net.UnixListener, handle func(*net.UnixConn, peer, wire.Request) response) {
 	acceptLoop(ln, func(conn *net.UnixConn) {
 		defer conn.Close()
@@ -45,8 +44,7 @@ func (b *broker) serveOn(ln *net.UnixListener, handle func(*net.UnixConn, peer, 
 			return
 		}
 		_ = conn.SetReadDeadline(time.Time{})
-		// A peer gone by now gets nothing. The checks below read its /proc entries by pid and check again after
-		// each read, since the pid could be another process's by then
+		// A peer gone by now gets nothing
 		if p.gone() {
 			return
 		}
@@ -61,17 +59,15 @@ func (b *broker) serveOn(ln *net.UnixListener, handle func(*net.UnixConn, peer, 
 	})
 }
 
-// A client: its pid in our pid namespace and a pidfd for it (SO_PEERPIDFD), which tells whether the pid still names
-// that process. What is read from /proc/<pid> counts only if the process is still alive after the read. hungUp, for a
-// request or a call on request.sock, closes once the client hangs up: nil (never) elsewhere
+// What is read from /proc/<pid> counts only if the pidfd shows the process alive after the read: the pid could name
+// another process by then. hungUp is nil (never closes) but for a request or a call
 type peer struct {
 	pid, pidfd int
 	hungUp     <-chan struct{}
 }
 
-// watchHangUp closes its channel once the client hangs up, or sends more: a client sends one request, then only
-// waits for the answer. The read ends when the connection is closed after the answer. Whitespace isn't more: the
-// newline json.Encoder ends the request with is still unread when the request ends where the decoder's buffer did
+// A client sends one request and then only waits, so more counts as a hang-up. Whitespace doesn't: the newline
+// json.Encoder ends the request with is still unread when the request ends where the buffer of the decoder did
 func watchHangUp(conn *net.UnixConn) <-chan struct{} {
 	gone := make(chan struct{})
 	go func() {
@@ -144,8 +140,7 @@ func (b *broker) handleRequest(_ *net.UnixConn, p peer, req wire.Request) respon
 	return res
 }
 
-// handleControl serves the Permissions window and the launcher, which run on the host: a peer in another user
-// namespace (anything in the sandbox, whatever path it reaches the socket by) gets nothing
+// Anything in the sandbox is in another user namespace, whatever path it reaches the socket by
 func (b *broker) handleControl(_ *net.UnixConn, p peer, req wire.Request) response {
 	if !proc.SameNs(p.pid, "user") || p.gone() {
 		return response{Error: "Only from the host"}
@@ -192,9 +187,6 @@ func (b *broker) handleControl(_ *net.UnixConn, p peer, req wire.Request) respon
 	return res
 }
 
-// shareFrom makes the sandbox's grant directory shared in M1, asked by the FHS env's launcher script in M1 before the
-// FHS env's bwrap copies it. Once per sandbox: a later share (of another process in M1, after the FHS env's failed)
-// would come after the copy, and attach grants would never reach the app
 func (b *broker) shareFrom(p peer) error {
 	if b.sb.mnt == nil || !sameFile(b.sb.mnt, fmt.Sprintf("/proc/%d/ns/mnt", p.pid)) || p.gone() {
 		return errors.New("Only from the sandbox's outer mount namespace")
@@ -206,7 +198,6 @@ func (b *broker) shareFrom(p peer) error {
 	}
 	b.shareAsked = true
 	b.mu.Unlock()
-	// Too late once a process of the sandbox is in a copy of M1: what's mounted would never reach it
 	if copied, err := b.sb.copied(); err != nil || copied {
 		return errors.New("Too late to share: the sandbox's mount namespace was copied already")
 	}
@@ -223,7 +214,6 @@ func (b *broker) shareFrom(p peer) error {
 	return nil
 }
 
-// adoptShared takes over a grant directory an earlier daemon shared
 func (b *broker) adoptShared() {
 	if !mounts.IsShared(b.sb, b.cfg.SandboxGrantDir) {
 		return
@@ -233,7 +223,6 @@ func (b *broker) adoptShared() {
 	b.mu.Unlock()
 }
 
-// event tells watch streams (the window) that something changed; they ask for the state
 func (b *broker) event(kind, id string) {
 	line, _ := json.Marshal(map[string]string{"event": kind, "id": id})
 	b.mu.Lock()
@@ -246,8 +235,7 @@ func (b *broker) event(kind, id string) {
 	}
 }
 
-// streamEvents sends the events from now on, after a first one, watching, once it follows them: a client that reads
-// the state after that misses no change
+// watching goes out once ch is registered: a client that reads the state after it misses no change
 func (b *broker) streamEvents(conn *net.UnixConn) {
 	ch := make(chan []byte, 16)
 	b.mu.Lock()

@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// standingBroker is a test broker with c and the standing grants given, as the config names them
 func standingBroker(t *testing.T, c *capability, grants ...string) (*broker, *fakeAsker) {
 	t.Helper()
 	b, f := testBroker(t)
@@ -24,7 +23,6 @@ func standingBroker(t *testing.T, c *capability, grants ...string) (*broker, *fa
 	return again, f
 }
 
-// A config error stops the daemon: a capability there isn't, folders, parameters it doesn't take, one twice
 func TestStandingConfig(t *testing.T) {
 	cmd, attach := testCap(t, "command"), folders(t, `{"path": "/srv"}`)
 	caps := map[string]*capability{cmd.id(): cmd, attach.id(): attach}
@@ -48,7 +46,7 @@ func TestStandingConfig(t *testing.T) {
 	}
 }
 
-// At start: the standing grants whose instance is there; not one whose instance isn't
+// P12
 func TestStandingAtStart(t *testing.T) {
 	c := testCap(t, "command")
 	instancesIn(t, c, "a")
@@ -63,8 +61,7 @@ func TestStandingAtStart(t *testing.T) {
 	}
 }
 
-// A host command's standing grant covers calls without asking, told maxValidity; other parameters ask. Revoked, it's
-// asked for until the daemon starts again
+// P1
 func TestStandingRevoke(t *testing.T) {
 	c := testCap(t, "command")
 	b, f := standingBroker(t, c, `{"path": "/a"}`)
@@ -86,7 +83,6 @@ func TestStandingRevoke(t *testing.T) {
 	if v := b.standingViews(); !v[0].Ended || v[0].Grant != "" {
 		t.Errorf("The window's standing grant: %+v", v)
 	}
-	// Started again: back
 	again, err := newBroker(b.cfg, b.caps, b.sb, f.ask)
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +94,7 @@ func TestStandingRevoke(t *testing.T) {
 	}
 }
 
-// Released from inside so that it ends, a standing grant stays ended too
+// P1
 func TestStandingRelease(t *testing.T) {
 	c := testCap(t, "command")
 	b, f := standingBroker(t, c, `{"path": "/a"}`)
@@ -112,7 +108,7 @@ func TestStandingRelease(t *testing.T) {
 	}
 }
 
-// A standing grant not live (its instance wasn't listed at start) is granted once however many ask at once
+// No grantStanding: as when the instance wasn't there at start
 func TestStandingConcurrent(t *testing.T) {
 	c := testCap(t, "command")
 	b, f := standingBroker(t, c, `{}`)

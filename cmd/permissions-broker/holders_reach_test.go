@@ -12,10 +12,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mounts"
 )
 
-// What the sandbox reaches anyway is no holder of an ended grant: another live grant's mount, or a bind the sandbox
-// started with, at or beneath the ended grant's folder
-
-// grantFolder grants path of the folders capability c, read-only or not
 func grantFolder(t *testing.T, b *broker, c *capability, path string, ro bool) *grant {
 	t.Helper()
 	g, err := b.request(peerAt(t, os.Getpid()), req(c.id(), fmt.Sprintf(`{"path": %q, "ro": %v}`, path, ro), "PT1H"))
@@ -25,8 +21,7 @@ func grantFolder(t *testing.T, b *broker, c *capability, path string, ro bool) *
 	return g
 }
 
-// P5: a folder granted twice, read-only and read-write, and a folder beneath it granted too: the end of one lists no
-// process for the mounts of those still live
+// P5
 func TestHoldersOtherGrant(t *testing.T) {
 	src := t.TempDir()
 	if err := os.Mkdir(filepath.Join(src, "sub"), 0o700); err != nil {
@@ -53,8 +48,7 @@ func TestHoldersOtherGrant(t *testing.T) {
 	}
 }
 
-// P5: a read-write re-bind of a grant in a nested mount namespace is a holder though a read-only grant of the same
-// folder is still live: that one gives no write access
+// P5: the read-only grant still live gives no write access, so the read-write re-bind holds
 func TestHoldersOtherGrantReadOnly(t *testing.T) {
 	src := t.TempDir()
 	b, stdin, out := sandboxC(t, "allow", "allow")
@@ -72,7 +66,7 @@ func TestHoldersOtherGrantReadOnly(t *testing.T) {
 	}
 }
 
-// P5: a bind the sandbox started with, of a folder beneath the grant's, makes nobody a holder of the grant
+// P5
 func TestHoldersStaticBind(t *testing.T) {
 	src, at := t.TempDir(), t.TempDir()
 	if err := os.Mkdir(filepath.Join(src, "sub"), 0o700); err != nil {
@@ -95,7 +89,6 @@ func TestHoldersStaticBind(t *testing.T) {
 	}
 }
 
-// sharedGroup is the peer group of the mount at point in the mount namespace of pid, none when it isn't shared there
 func sharedGroup(pid int, point string) string {
 	data, _ := os.ReadFile(fmt.Sprintf("/proc/%d/mountinfo", pid))
 	for _, line := range strings.Split(string(data), "\n") {
@@ -112,8 +105,7 @@ func sharedGroup(pid int, point string) string {
 	return ""
 }
 
-// P5: the grant's peer group is free once it's detached, and the next shared mount gets its id. One of another
-// filesystem, made in the sandbox's mount namespace before the scan reads it, is no copy of the grant
+// P5: once the grant is detached, its peer group id is free for the next shared mount, which is no copy of the grant
 func TestHoldersGroupReused(t *testing.T) {
 	src := t.TempDir()
 	b, stdin, out := sandboxC(t, "allow")
@@ -157,8 +149,7 @@ func TestHoldersGroupReused(t *testing.T) {
 	}
 }
 
-// P5: no folder is attached while the holders of an ended one are listed: the scan would take its mount, missing from
-// the sandbox's mount table as it read it, for a copy of the ended grant's
+// P5: the scan would take a mount missing from the table it read for a copy of the ended grant
 func TestAttachWaitsForScan(t *testing.T) {
 	src := t.TempDir()
 	if err := os.Mkdir(filepath.Join(src, "sub"), 0o700); err != nil {

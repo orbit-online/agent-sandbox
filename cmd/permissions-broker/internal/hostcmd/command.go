@@ -1,6 +1,4 @@
-// Package hostcmd is the host commands' declarations (docs/permissions.md): a command's checks, its free arguments
-// validated, what a grant covers as the consent says it (each command's phrase, and in detail), and what the command reads on stdin. Running one under a
-// grant is the broker's
+// Package hostcmd is the declaration of a host command: its checks, its free arguments, and what a grant of it covers
 package hostcmd
 
 import (
@@ -17,11 +15,8 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/schema"
 )
 
-// Command is a host command as the config declares it
 type Command struct {
-	// For the agent: what the command does, its MCP tool's description
-	Description string `json:"description"`
-	// For the user: what the command lets the agent do, in a short phrase the consent shows
+	Description string                     `json:"description"`
 	Consent     string                     `json:"consent"`
 	Arguments   map[string]json.RawMessage `json:"arguments"`
 	Result      string                     `json:"result"`
@@ -33,27 +28,19 @@ type Command struct {
 }
 
 const (
-	// A free string without maxLength may be this long: the consent covers it whole, the window shows it
-	MaxFree = 64 << 10
-	// MCP tool names: <capability>_<command>
-	MaxToolName = 64
-	// A call's timeout unless its command declares one
+	MaxFree        = 64 << 10
+	MaxToolName    = 64
 	DefaultTimeout = "PT1M"
-	// A consent phrase, a command's or a capability's title, is at most this long: the notification shows them
-	// together on a line or two
+	// The notification shows a title and a phrase together on a line or two
 	MaxPhrase = 80
 )
 
-// A command's name: it makes an MCP tool name with its capability's
 var nameRe = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 
 // ReservedArgs are the names the broker adds to every command's arguments, or uses itself
 var ReservedArgs = []string{"reason", "lease"}
 
-// Check checks the command name of capability capName, whose bounding arguments are bounding: a name that makes an
-// MCP tool name, a description and run, a result, timeout and maxValidity that parse, and every free argument
-// described, of a schema the broker checks, and named apart from the bounding ones and the broker's. Fills in the
-// defaults
+// Check also fills in the defaults
 func (cmd *Command) Check(capName, name string, bounding map[string]*schema.Schema) error {
 	if !nameRe.MatchString(name) || len(capName)+1+len(name) > MaxToolName {
 		return fmt.Errorf("command %q: letters, digits and -, and %s_%s at most %d characters", name, capName,
@@ -101,7 +88,6 @@ func (cmd *Command) Check(capName, name string, bounding map[string]*schema.Sche
 	return nil
 }
 
-// CheckPhrase checks a phrase the consent shows the user: there, one line of at most MaxPhrase characters
 func CheckPhrase(p string) error {
 	switch {
 	case strings.TrimSpace(p) == "":
@@ -114,8 +100,6 @@ func CheckPhrase(p string) error {
 	return nil
 }
 
-// ValidateArgs checks a call's free arguments: each declared one, of its schema, and no other. Returns them re-encoded
-// with sorted keys
 func (cmd *Command) ValidateArgs(raw json.RawMessage) (json.RawMessage, error) {
 	args, err := schema.DecodeObject(raw)
 	if err != nil {
@@ -138,8 +122,7 @@ func (cmd *Command) ValidateArgs(raw json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(args)
 }
 
-// Shown is a call's arguments as the window shows them: opaque ones by digest, strings longer than cut cut (none with
-// cut 0, for the call asking the user, whose script they read whole)
+// Cut 0 cuts nothing: the user reads the script of the asking call whole
 func (cmd *Command) Shown(args json.RawMessage, cut int) json.RawMessage {
 	m, _ := schema.DecodeObject(args)
 	for k, v := range m {
@@ -165,21 +148,17 @@ type Input struct {
 	Validity   string          `json:"validity,omitempty"`
 }
 
-// ScopeItem is one part of what a grant of a host command capability covers in detail: a command without free
-// arguments, or one free argument of a command with its declaration's description and what its schema lets through.
-// The window shows them under Details, and counts the free arguments in its badges
+// ScopeItem is a line of the Details of the window: a command without free arguments, or one free argument of a
+// command
 type ScopeItem struct {
-	Command     string `json:"command"`
-	Description string `json:"description"`
-	Argument    string `json:"argument,omitempty"`
-	About       string `json:"about,omitempty"`
-	Allows      string `json:"allows,omitempty"`
-	// Any text: no enum or pattern
-	Unrestricted bool `json:"unrestricted,omitempty"`
+	Command      string `json:"command"`
+	Description  string `json:"description"`
+	Argument     string `json:"argument,omitempty"`
+	About        string `json:"about,omitempty"`
+	Allows       string `json:"allows,omitempty"`
+	Unrestricted bool   `json:"unrestricted,omitempty"`
 }
 
-// ScopeItems is what a grant of a capability with cmds covers: unrestricted free arguments first, then the rest, each by command and
-// argument name
 func ScopeItems(cmds map[string]*Command) []ScopeItem {
 	var open, bounded []ScopeItem
 	for _, name := range slices.Sorted(maps.Keys(cmds)) {
@@ -201,17 +180,13 @@ func ScopeItems(cmds map[string]*Command) []ScopeItem {
 	return append(open, bounded...)
 }
 
-// ConsentItem is a line of the consent: a phrase, the commands that have it (commands sharing a phrase share the
-// line), and whether a free argument of one of them takes any text, which the broker derives from the schema rather
-// than trusting the phrase
+// ConsentItem is a line of the consent: commands sharing a phrase share it
 type ConsentItem struct {
 	Consent      string   `json:"consent"`
 	Commands     []string `json:"commands"`
 	Unrestricted bool     `json:"unrestricted,omitempty"`
 }
 
-// ConsentItems is what a grant of a capability with cmds covers, a line per phrase: unrestricted ones first, then the
-// rest, each in the order of its first command's name
 func ConsentItems(cmds map[string]*Command) []ConsentItem {
 	var items []ConsentItem
 	at := map[string]int{}
@@ -240,11 +215,8 @@ func ConsentItems(cmds map[string]*Command) []ConsentItem {
 	return items
 }
 
-// Warning marks an unrestricted command's phrase in the notification
 const Warning = "⚠ "
 
-// Covers says what a grant of a capability with cmds covers, for the notification: the commands' phrases in
-// ConsentItems' order, an unrestricted one marked
 func Covers(cmds map[string]*Command) string {
 	var parts []string
 	for _, item := range ConsentItems(cmds) {

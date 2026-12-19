@@ -14,15 +14,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// threadHoldMain holds $HOLD on one thread only, as $HOLD_MODE says: cwd (its working directory, in a filesystem
-// context of its own), fd (an open file, in a file table of its own), root (chroot), bind (a bind of it in a mount
-// namespace of its own, at $HOLD_AT) or opentree (a clone of it by open_tree, in no mount table: in a mount namespace
-// of its own, whose copy of the grant at $HOLD_GRANT it unmounts), map (a shared mapping of it, its fd closed) or
-// bindprivate (a bind as bind, made private, the namespace's copy of the grant unmounted), bindlong, maplong and
-// binddeep (holders_long_test.go). The process's main thread holds nothing. Writes "ready" or the
-// error to $READY
 func threadHoldMain() {
-	// The main thread, the thread group leader, stays this goroutine's: the holder is another thread
+	// The thread group leader stays on this goroutine, so the holder is another thread
 	runtime.LockOSThread()
 	errs := make(chan error, 1)
 	go func() {
@@ -53,7 +46,7 @@ func threadHoldMain() {
 				unix.Close(fd)
 			}
 		case "bindprivate":
-			// A bind the detach doesn't reach, read-write as the grant is
+			// A bind that the detach of the grant doesn't reach
 			if err = unix.Unshare(unix.CLONE_FS | unix.CLONE_NEWNS); err == nil {
 				err = unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, "")
 			}
@@ -71,7 +64,7 @@ func threadHoldMain() {
 			err = holdBindDeep(path, os.Getenv("HOLD_AT"))
 		case "opentree":
 			if err = unix.Unshare(unix.CLONE_FS | unix.CLONE_NEWNS); err == nil {
-				// Private first: an unmount of a peer of M1's would propagate there
+				// Private first, or the unmount would propagate to the peers in M1
 				err = unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, "")
 			}
 			if err == nil {
@@ -82,8 +75,8 @@ func threadHoldMain() {
 			}
 		}
 		errs <- err
-		// Blocked in the kernel for good: with a file table of its own, the thread mustn't run Go's scheduler, which
-		// polls the runtime's epoll fd
+		// Blocked in the kernel for good: with a file table of its own, the thread must not run the Go scheduler, which
+		// polls the epoll fd of the runtime
 		for {
 			unix.Syscall(unix.SYS_PAUSE, 0, 0, 0)
 		}
@@ -97,7 +90,6 @@ func threadHoldMain() {
 	time.Sleep(time.Hour)
 }
 
-// threadHold starts threadHoldMain in the stand-in, holding hold as mode says, and waits until it does
 func threadHold(t *testing.T, stdin io.Writer, out io.Reader, grant, hold, mode string) int {
 	t.Helper()
 	self, _ := os.Executable()
@@ -121,8 +113,7 @@ func threadHold(t *testing.T, stdin io.Writer, out io.Reader, grant, hold, mode 
 	return 0
 }
 
-// P5: a process holding a grant on one thread alone is a holder: by that thread's working directory, open file,
-// root, a re-bind in that thread's mount namespace, or a clone of the grant in no mount namespace
+// P5: a thread other than the leader holds the grant
 func TestHoldersThreads(t *testing.T) {
 	for _, mode := range []string{"cwd", "fd", "root", "bind", "opentree"} {
 		t.Run(mode, func(t *testing.T) {
@@ -146,7 +137,6 @@ func TestHoldersThreads(t *testing.T) {
 	}
 }
 
-// Ending a holder works on one that ignores SIGTERM: the window's End sends SIGKILL
 func TestEndIgnoresTerm(t *testing.T) {
 	src := t.TempDir()
 	b, stdin, out := sandboxC(t, "allow")
@@ -156,7 +146,7 @@ func TestEndIgnoresTerm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// exec keeps the ignored signal
+	// An ignored signal stays ignored across exec
 	fmt.Fprintf(stdin, "run trap '' TERM && cd %s && exec sleep 600\n", g.Path)
 	var pid int
 	if _, err := fmt.Fscan(out, &pid); err != nil || pid <= 0 {
@@ -179,7 +169,7 @@ func TestEndIgnoresTerm(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 100 {
-		// A zombie until the stand-in reaps it, which startTime doesn't count
+		// The stand-in reaps it later; StartTime counts a zombie as ended
 		if _, ok := mounts.StartTime(pid); !ok {
 			return
 		}
@@ -188,8 +178,7 @@ func TestEndIgnoresTerm(t *testing.T) {
 	t.Errorf("%d, ignoring SIGTERM, still runs after End", pid)
 }
 
-// P5: a file of the grant's filesystem on a detached mount that the daemon can't tie to the grant's files, here a
-// clone of a file of the grant, which /proc names "/", makes its process a possible holder
+// P5: /proc names a clone of a file "/", which can't be tied to the grant
 func TestHoldersPossible(t *testing.T) {
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "file"), []byte("notes"), 0o600); err != nil {
@@ -212,8 +201,7 @@ func TestHoldersPossible(t *testing.T) {
 	}
 }
 
-// P5: a shared mapping of a file of the grant, its fd closed, makes its process a holder; a possible one once the file
-// is deleted
+// P5: a shared mapping holds the file after its fd is closed
 func TestHoldersMapping(t *testing.T) {
 	for _, deleted := range []bool{false, true} {
 		t.Run(fmt.Sprint("deleted=", deleted), func(t *testing.T) {

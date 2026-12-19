@@ -11,7 +11,6 @@ import (
 
 var durationRe = regexp.MustCompile(`^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$`)
 
-// Parse reads the ISO 8601 durations leases use: PT1H, PT30M, PT1H30M
 func Parse(s string) (time.Duration, error) {
 	m := durationRe.FindStringSubmatch(s)
 	if m == nil || s == "PT" {

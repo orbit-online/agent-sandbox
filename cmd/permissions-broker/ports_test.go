@@ -14,9 +14,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// fakeNetkit stands in for netns-netkit: a port granted is a file in its ports directory, every run a line of its log,
-// and a command fails while a file fail-<command> is there (fail-revoke-all for revoke --all) and takes 300 ms while
-// slow-<command> is
 type fakeNetkit struct{ dir string }
 
 func newFakeNetkit(t *testing.T) (fakeNetkit, string) {
@@ -47,7 +44,6 @@ esac
 	return f, path
 }
 
-// ports is what the fake has granted, sorted: tcp-8080 and such
 func (f fakeNetkit) ports() []string {
 	entries, _ := os.ReadDir(filepath.Join(f.dir, "ports"))
 	var out []string
@@ -62,7 +58,6 @@ func (f fakeNetkit) log() string {
 	return string(data)
 }
 
-// fail makes cmd fail, or succeed again
 func (f fakeNetkit) fail(t *testing.T, cmd string, on bool) { f.set(t, "fail-"+cmd, on) }
 
 func (f fakeNetkit) set(t *testing.T, name string, on bool) {
@@ -77,7 +72,6 @@ func (f fakeNetkit) set(t *testing.T, name string, on bool) {
 	os.Remove(path)
 }
 
-// portBroker is a test broker with the port capability over a fake helper, for a sandbox that runs
 func portBroker(t *testing.T, answers ...string) (*broker, *fakeAsker, fakeNetkit) {
 	t.Helper()
 	b, f := testBroker(t, answers...)
@@ -88,6 +82,7 @@ func portBroker(t *testing.T, answers ...string) (*broker, *fakeAsker, fakeNetki
 		t.Fatal(err)
 	}
 	b.caps[c.id()] = c
+	// A sandbox that runs: this process
 	pidfd, err := unix.PidfdOpen(os.Getpid(), 0)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +92,6 @@ func portBroker(t *testing.T, answers ...string) (*broker, *fakeAsker, fakeNetki
 	return b, f, nk
 }
 
-// A grant switches the port on and says where the host reaches it; its release switches it off
 func TestPortGrant(t *testing.T) {
 	b, f, nk := portBroker(t, "allow")
 	g, err := b.request(peerAt(t, os.Getpid()), req(portID, `{"protocol": "tcp", "port": 8080}`, "PT1H"))
@@ -124,7 +118,6 @@ func TestPortGrant(t *testing.T) {
 	}
 }
 
-// A grant ends on its lease, on revoke and with the daemon: each switches its port off
 func TestPortEnds(t *testing.T) {
 	b, _, nk := portBroker(t, "allow", "allow", "allow")
 	clk := newFakeClock()
@@ -153,7 +146,7 @@ func TestPortEnds(t *testing.T) {
 	}
 }
 
-// The helper failing: no grant, and no port left on
+// P18
 func TestPortHelperFails(t *testing.T) {
 	b, _, nk := portBroker(t, "allow", "allow")
 	p := peerAt(t, os.Getpid())
@@ -170,7 +163,6 @@ func TestPortHelperFails(t *testing.T) {
 	}
 }
 
-// What's refused before the user is asked, and a window answer for another port
 func TestPortRefused(t *testing.T) {
 	b, f, nk := portBroker(t)
 	p := peerAt(t, os.Getpid())
@@ -217,7 +209,6 @@ func TestPortRefused(t *testing.T) {
 	}
 }
 
-// Without the helper (a launcher without a network) no port capability, and a request says why
 func TestPortNoNetwork(t *testing.T) {
 	b, f := testBroker(t, "allow")
 	if c, err := portCap(b.cfg); c != nil || err != nil {
@@ -229,7 +220,6 @@ func TestPortNoNetwork(t *testing.T) {
 	}
 }
 
-// Standing grants of ports at start, and the cleanup a daemon stopping runs
 func TestPortStandingAndCleanup(t *testing.T) {
 	b, f, nk := portBroker(t)
 	b.cfg.Grants = []standingConfig{{Capability: portID, Params: json.RawMessage(`{"port": 3000, "protocol": "tcp"}`)}}
@@ -246,7 +236,7 @@ func TestPortStandingAndCleanup(t *testing.T) {
 	if len(nk.ports()) != 0 || !strings.HasSuffix(nk.log(), "revoke --name=test --all\n") {
 		t.Errorf("Cleanup: ports %v, runs\n%s", nk.ports(), nk.log())
 	}
-	// Without the sandbox found, its ports are revoked all the same: that needs only the name of the launcher
+	// Without the sandbox found, the name of the launcher is enough to revoke its ports
 	nk.set(t, "ports/tcp-3000", true)
 	cleanup(again.cfg, nil, realClock{})
 	if len(nk.ports()) != 0 || strings.Count(nk.log(), "revoke --name=test --all\n") != 2 {
@@ -254,7 +244,7 @@ func TestPortStandingAndCleanup(t *testing.T) {
 	}
 }
 
-// A cleanup whose revoke of the ports fails tries again while the sandbox runs, and stops once it ended
+// P18
 func TestPortCleanupUntilSandboxEnds(t *testing.T) {
 	b, _, nk := portBroker(t)
 	child := exec.Command("sleep", "60")
@@ -296,8 +286,6 @@ func TestPortCleanupUntilSandboxEnds(t *testing.T) {
 	}
 }
 
-// A grant of a port while the end of another grant of it revokes it: the revoke goes first, then the grant, and the
-// port stays on
 func TestPortGrantDuringRevoke(t *testing.T) {
 	b, _, nk := portBroker(t, "allow", "allow")
 	p := peerAt(t, os.Getpid())
@@ -320,7 +308,6 @@ func TestPortGrantDuringRevoke(t *testing.T) {
 	if gs := b.liveGrants(); len(gs) != 1 || gs[0].ID != again.ID || !slices.Equal(nk.ports(), []string{"tcp-8080"}) {
 		t.Errorf("Live %v, ports %v, runs\n%s", gs, nk.ports(), nk.log())
 	}
-	// And its end switches it off
 	nk.set(t, "slow-revoke", false)
 	if err := b.release(again.ID, "released"); err != nil || len(nk.ports()) != 0 {
 		t.Errorf("Release: %v, ports %v", err, nk.ports())

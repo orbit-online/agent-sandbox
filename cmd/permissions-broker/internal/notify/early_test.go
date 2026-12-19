@@ -6,10 +6,6 @@ import (
 	"time"
 )
 
-// Allow clicked again and again on a notification that keeps coming back, each click within notifyMature of the last
-// time it came back: the first click came too soon after it appeared, and is asked again in place, saying so. The
-// clicks after that count from when the notification first appeared, so the user isn't caught in a loop of early
-// clicks on a notification that reappears under the pointer
 func TestNotificationEarlyClicksAgain(t *testing.T) {
 	notifyMature = 300 * time.Millisecond
 	t.Cleanup(func() { notifyMature = time.Second })
@@ -39,8 +35,6 @@ func TestNotificationEarlyClicksAgain(t *testing.T) {
 	t.Fatal("Every click came too soon after the notification came back")
 }
 
-// A server that closes a notification on any action (no resident hint): an early click is asked again in a new
-// notification, whose clicks count from its own appearance
 func TestNotificationEarlyClosed(t *testing.T) {
 	notifyMature = 300 * time.Millisecond
 	t.Cleanup(func() { notifyMature = time.Second })

@@ -9,19 +9,13 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostcmd"
 )
 
-// The state machine's capabilities as declared (machine_world_test.go builds the broker's from these) and as the
-// oracle reads them: a host command capability whose free arguments use every keyword of the schema subset, bounding
-// values of each scalar type, opaque ones
-
 var (
-	// Bounding: the VMs and their consoles by instance, read-only or not
 	declVMName = `{"type": "string", "description": "the VM", "instances": "%s"}`
 	declRO     = `{"type": "boolean", "description": "read-only"}`
-	// Bounding: a token's scope, a CSR (opaque), a slot
-	declScope = `{"type": "string", "description": "its scope"}`
-	declCSR   = `{"type": "string", "opaque": true, "description": "a CSR"}`
-	declSlot  = `{"type": "integer", "minimum": 0, "maximum": 9, "description": "a slot"}`
-	// The free arguments of token's sign
+	declScope  = `{"type": "string", "description": "its scope"}`
+	declCSR    = `{"type": "string", "opaque": true, "description": "a CSR"}`
+	declSlot   = `{"type": "integer", "minimum": 0, "maximum": 9, "description": "a slot"}`
+	// Every keyword of the schema subset
 	signArgs = map[string]string{
 		"count":  `{"type": "integer", "minimum": 0, "maximum": 7679, "description": "a column"}`,
 		"ratio":  `{"type": "number", "minimum": -1.5, "maximum": 2.5, "description": "a ratio"}`,
@@ -45,15 +39,12 @@ func rawArgs(m map[string]string) map[string]json.RawMessage {
 	return out
 }
 
-// oracleCap is a capability as the oracle knows it from its declaration
 type oracleCap struct {
-	typ      string
-	params   map[string]*decl
-	commands map[string]map[string]*decl
-	// The bounding argument instances name, if any
+	typ         string
+	params      map[string]*decl
+	commands    map[string]map[string]*decl
 	instanceArg string
 	exclusive   bool
-	// The validity the commands' calls are told at most, none if 0
 	maxValidity time.Duration
 }
 
@@ -65,7 +56,6 @@ func declsOf(raw map[string]json.RawMessage) map[string]*decl {
 	return out
 }
 
-// oracleCaps reads the capabilities as the list shows them, the declarations alone
 func oracleCaps(infos []capabilityInfo) map[string]*oracleCap {
 	caps := map[string]*oracleCap{}
 	for _, i := range infos {
@@ -76,7 +66,7 @@ func oracleCaps(infos []capabilityInfo) map[string]*oracleCap {
 		for k, d := range c.params {
 			if d.Instances != "" {
 				c.instanceArg = k
-				// The docs: a host socket's instance names its address, of 80 characters at most
+				// The address an instance of a host socket names: 80 characters, and 80 bytes
 				if c.typ == "socket" && (d.MaxLength == nil || *d.MaxLength > 80) {
 					n := 80
 					d.MaxLength = &n
@@ -88,8 +78,7 @@ func oracleCaps(infos []capabilityInfo) map[string]*oracleCap {
 	return caps
 }
 
-// worldOracle is the oracle's view of the state machine's capabilities: from their declarations, with what the list
-// doesn't show (exclusive, maxValidity) from the config
+// The capability list shows neither exclusive nor maxValidity
 func worldOracle(caps map[string]*capability) map[string]*oracleCap {
 	var infos []capabilityInfo
 	for _, id := range slices.Sorted(maps.Keys(caps)) {

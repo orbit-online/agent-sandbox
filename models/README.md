@@ -339,7 +339,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | properties | model file | Go tests |
 |---|---|---|
 | S1-S4 | `structure-attacker.als` | |
-| S5, S10, S11, S14 | `structure-mounts.als` | |
+| S5, S10, S11, S14 | `structure-mounts.als` | S11: `TestAttackRootSwap`, `TestAttackDeniedLink` |
 | S6, S8 (and L2), S9, S12 | `structure.als` | S6, S9: `TestBrokerMachine`; S12: `TestAttackStoreSwap`, `host-execs` |
 | S7, S13 | `structure-race.als` | S13: `TestPeerGoneAfterRead` |
 | S15 | `journal.als` | |
@@ -362,8 +362,9 @@ every step. `TestBrokerMachine` runs the protocol actions against the broker, an
 of the work launcher in `vm-live`. Their calls run to the answer in one step, and they look for instances only at
 requests, answers and grants, so the tests above cover a call waiting for its slot or running across a revoke, and an
 instance gone on the timer. Also outside the machines: `mature` and `forge` (`notify_test.go`), `withdraw`
-(`TestCallerHangUp`, `TestMCPCancelWithdraws`), renames beneath a ceiling (`attach_test.go`, `swap_test.go`) and the
-end of the sandbox. The live machine has no time passing, no instances and no other launcher. `TestProxyMachine` runs the actions of `proxy.als` against the proxy between a real `dbus-daemon`
-and clients on the wire; `TestJudgeMachine` drives the judge of one connection without sockets, so replies and owner
-changes interleave in any order. Both predict the verdict on generated messages with a model of the D-Bus
-specification written from it alone (`cmd/dbus-proxy/internal/spec`).
+(`TestCallerHangUp`, `TestMCPCancelWithdraws`), renames beneath a ceiling (`attach_test.go`, `swap_test.go`) and the end
+of the sandbox. The live machine has no time passing, no instances, no other launcher, and no notification clicks or
+Options: the notification server of the VM is a fake that never answers. `TestProxyMachine` runs the actions of
+`proxy.als` against the proxy between a real `dbus-daemon` and clients on the wire; `TestJudgeMachine` drives the judge
+of one connection without sockets, so replies and owner changes interleave in any order. Both predict the verdict on
+generated messages with a model of the D-Bus specification written from it alone (`cmd/dbus-proxy/internal/spec`).

@@ -10,11 +10,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// An address's file name is at most this long: bound through /proc/self/fd/<fd>/, it must fit a socket path's 108
-// bytes
+// Bound through /proc/self/fd/<fd>/, the file name of an address must fit the 108 bytes of a socket path
 const MaxAddrName = 80
 
-// UnsetVariable is a variable path names that isn't set, if any
 func UnsetVariable(path string) string {
 	unset := ""
 	os.Expand(path, func(v string) string {
@@ -26,9 +24,8 @@ func UnsetVariable(path string) string {
 	return unset
 }
 
-// Listen listens at rel beneath dir, making the directories between as the daemon's own. Bound through the
-// directory's fd, so the address isn't held to a socket path's 108 bytes, and never unlinked by its path: the fd is
-// gone by then
+// Bound through the fd of the directory, so the address isn't held to the 108 bytes of a socket path. Hence not
+// unlinked by that path on close: the fd is gone by then
 func Listen(dir, rel string) (*net.UnixListener, error) {
 	parent := filepath.Join(dir, filepath.Dir(rel))
 	if err := os.MkdirAll(parent, 0o700); err != nil {
@@ -49,7 +46,7 @@ func Listen(dir, rel string) (*net.UnixListener, error) {
 	return ln, nil
 }
 
-// DialPath connects to the socket at path, through its directory's fd as Listen binds
+// Through the fd of the directory, as Listen binds
 func DialPath(path string, timeout time.Duration) (*net.UnixConn, error) {
 	dfd, err := unix.Open(filepath.Dir(path), unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {

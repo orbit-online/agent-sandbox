@@ -10,10 +10,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The user's answers to pending requests: on the notification (notifAllow, refuse, options) and in the window
-// (windowAllow, refuse), protocol_events.als; and the notification server the test answers for the user
-
-// drawPending picks a pending request; with notification, one whose notification is still up
 func (mc *machine) drawPending(t *rapid.T, notification bool) *refPending {
 	var ps []*refPending
 	for _, p := range mc.m.pending {
@@ -29,7 +25,6 @@ func (mc *machine) drawPending(t *rapid.T, notification bool) *refPending {
 	return p
 }
 
-// NotifyAllow: Allow on the notification, with the lease it offered
 func (mc *machine) NotifyAllow(t *rapid.T) {
 	p := mc.drawPending(t, true)
 	before := mc.grantedCount()
@@ -37,19 +32,16 @@ func (mc *machine) NotifyAllow(t *rapid.T) {
 	mc.allowed(t, p, "", nil, mc.waitDone(t, p), before)
 }
 
-// NotifyDeny: Deny on the notification
 func (mc *machine) NotifyDeny(t *rapid.T) {
 	p := mc.drawPending(t, true)
 	p.call.answer <- "deny"
 	mc.refused(t, p, mc.waitDone(t, p), refDenied)
 }
 
-// NotifyOptions: Options on the notification hands the request to the window, which waits 10 minutes at most
 func (mc *machine) NotifyOptions(t *rapid.T) {
 	p := mc.drawPending(t, true)
 	timers := mc.clk.asked(wire.OptionsTimeout)
 	p.call.answer <- "options"
-	// Its timer starts now
 	for deadline := time.Now().Add(settle); mc.clk.asked(wire.OptionsTimeout) == timers; {
 		if time.Now().After(deadline) {
 			mc.fatalf(t, "Options on %s: the window's wait didn't start", p.tag)
@@ -59,8 +51,7 @@ func (mc *machine) NotifyOptions(t *rapid.T) {
 	p.options, p.optionsAt = true, mc.m.now
 }
 
-// WindowAnswer: an answer in the window, while the notification is up or after Options: deny, or allow with any lease,
-// the parameters narrowed or not (drawn as a request's are: the window is the host's, but its answer is checked again)
+// The parameters are drawn as a request draws them: the window is the host, but the broker checks its answer again
 func (mc *machine) WindowAnswer(t *rapid.T) {
 	p := mc.drawPending(t, false)
 	ans := wire.Request{Op: "answer", Pending: p.id, Allow: rapid.Bool().Draw(t, "allow")}
@@ -83,8 +74,6 @@ func (mc *machine) WindowAnswer(t *rapid.T) {
 	mc.allowed(t, p, ans.Lease, ans.Params, res, before)
 }
 
-// refused: a request denied (want refDenied), or not answered in time (refUnanswered). The third in a row blocks the
-// capability (P14)
 func (mc *machine) refused(t *rapid.T, p *refPending, res response, want refusal) {
 	mc.m.dropPending(p)
 	mc.m.closeGate(p, false)
@@ -93,8 +82,7 @@ func (mc *machine) refused(t *rapid.T, p *refPending, res response, want refusal
 	}
 }
 
-// allowed: the user allowed p with a lease and parameters (none: the request's), checked again (P3, P9) before the
-// grant. before is how many grants were made before the answer
+// P3, P9
 func (mc *machine) allowed(t *rapid.T, p *refPending, lease string, params json.RawMessage, res response, before int) {
 	m := mc.m
 	v := m.answered(p, lease, params)
@@ -119,12 +107,10 @@ func (mc *machine) allowed(t *rapid.T, p *refPending, lease string, params json.
 	g, _ := m.grant(made[0], p.cap, v.params, v.lease)
 	mc.delivered(t, g, res, p.isCall, p.args)
 	if v.lease == "once" {
-		// Made for the call, ended once it's answered
 		mc.waitEnded(t, m.endWhere(func(o *refGrant) bool { return o == g })...)
 	}
 }
 
-// The user's notification server: each question waits for the test's answer, or for the broker to take it down
 type askCall struct {
 	p      notify.Prompt
 	answer chan string
@@ -143,7 +129,7 @@ func (n *notifier) ask(ctx context.Context, p notify.Prompt) (string, error) {
 	case a := <-c.answer:
 		return a, nil
 	case <-ctx.Done():
-		// As awaitAction: taken down, or no answer in time
+		// Taken down or not answered: no action and no error, as from the notification server
 		return "", nil
 	}
 }

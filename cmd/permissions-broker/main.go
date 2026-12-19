@@ -59,7 +59,6 @@ internal/mounts). <dir> is the grant directory where the sandbox sees it,
 <dirid> the device and inode it must have there.
 `
 
-// From PATH: the package's wrapper puts util-linux first and the host system's profile, with its systemd, last.
 // Variables so tests can put fakes in their place
 var (
 	systemdRun = "systemd-run"
@@ -131,7 +130,6 @@ func share(socket string) error {
 	return err
 }
 
-// callBroker sends one request to the broker at socket and reads its answer
 func callBroker(socket string, req wire.Request) (response, error) {
 	var res response
 	if err := wire.Call(socket, req, &res); err != nil {

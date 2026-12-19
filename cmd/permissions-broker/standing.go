@@ -6,19 +6,11 @@ import (
 	"log/slog"
 )
 
-// Standing grants: what the launcher's Nix config grants for as long as the daemon runs (permissions.grants), of host
-// command and host socket capabilities only. The daemon grants them when it starts, and again without asking on a request with
-// exactly their parameters, until the user ends one (revoke, or a release that ends it): then it's asked for like any
-// other until the daemon starts again. What should always be there is declared and reviewed in Nix, not granted with
-// one click in a dialog the sandbox brought up
-
-// A standing grant as the config names it
 type standingConfig struct {
 	Capability string          `json:"capability"`
 	Params     json.RawMessage `json:"params"`
 }
 
-// A standing grant as the window shows it: its live grant if there is one, and whether the user ended it
 type standingGrant struct {
 	Capability string          `json:"capability"`
 	Params     json.RawMessage `json:"params"`
@@ -28,8 +20,6 @@ type standingGrant struct {
 	cap        *capability
 }
 
-// checkStanding checks the config's standing grants against the capabilities: one there, not of the attach type, its
-// parameters valid, none twice. Their instances and exclusive lock are checked when they're granted
 func checkStanding(grants []standingConfig, caps map[string]*capability) ([]*standingGrant, error) {
 	var out []*standingGrant
 	for _, s := range grants {
@@ -59,8 +49,6 @@ func checkStanding(grants []standingConfig, caps map[string]*capability) ([]*sta
 	return out, nil
 }
 
-// grantStanding grants the standing grants at start. One whose instance isn't there, or another launcher holds, is
-// left out: a request for it once it's there gets it without asking
 func (b *broker) grantStanding() {
 	for _, s := range b.standing {
 		if err := s.cap.inList(s.Params); err != nil {
@@ -77,7 +65,6 @@ func (b *broker) grantStanding() {
 	}
 }
 
-// isStanding reports whether c with exactly these parameters is a standing grant the user hasn't ended
 func (b *broker) isStanding(c *capability, params json.RawMessage) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -89,7 +76,6 @@ func (b *broker) isStanding(c *capability, params json.RawMessage) bool {
 	return false
 }
 
-// endStanding records that the user ended g, if it's a standing grant: not granted again until the daemon starts again
 func (b *broker) endStanding(g *grant) {
 	if g.Lease != "standing" {
 		return
@@ -103,7 +89,6 @@ func (b *broker) endStanding(g *grant) {
 	}
 }
 
-// standingViews is the standing grants for the window, each with its live grant
 func (b *broker) standingViews() []standingGrant {
 	b.mu.Lock()
 	defer b.mu.Unlock()

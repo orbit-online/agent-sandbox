@@ -10,9 +10,7 @@ import (
 	"strings"
 )
 
-// Line is a line of a mountinfo file: the mount's id, device (major:minor), root, mount point, whether it's mounted
-// read-only, and optional fields. Cut: the line was longer than a line is read (MaxLine), so only its id and device
-// are known
+// Cut: the line was longer than MaxLine, so only its id and device are known
 type Line struct {
 	ID               uint64
 	Dev, Root, Point string
@@ -21,12 +19,10 @@ type Line struct {
 	Cut              bool
 }
 
-// MaxLine is how much of a line EachLine reads. A path may be any length (a process walks into a directory deeper
-// than PATH_MAX step by step), so a process picks how long its mounts' lines in mountinfo and its mappings' in maps are
+// A path may be any length (a process walks into a directory deeper than PATH_MAX step by step), so a process picks
+// how long the lines of its mounts in mountinfo and of its mappings in maps are
 const MaxLine = 1 << 20
 
-// EachLine calls line for each line of r, a /proc file, until it returns false. A line past MaxLine is cut there and
-// cut says so: what follows such a line is still read
 func EachLine(r io.Reader, line func(text []byte, cut bool) bool) error {
 	br := bufio.NewReaderSize(r, 64<<10)
 	var buf []byte
@@ -56,8 +52,7 @@ func EachLine(r io.Reader, line func(text []byte, cut bool) bool) error {
 	}
 }
 
-// Each calls line for each mount of a mountinfo file, until it returns false: a file of the sandbox's has as many
-// lines, as long, as the sandbox likes, so its reader keeps none of them
+// The sandbox picks how many lines its mountinfo has, and how long, so none is kept
 func Each(r io.Reader, line func(Line) bool) error {
 	return EachLine(r, func(text []byte, cut bool) bool {
 		f := strings.Fields(string(text))
@@ -81,7 +76,6 @@ func Each(r io.Reader, line func(Line) bool) error {
 	})
 }
 
-// Parse reads a mountinfo file's lines
 func Parse(r io.Reader) ([]Line, error) {
 	var lines []Line
 	err := Each(r, func(l Line) bool {
@@ -122,7 +116,6 @@ func unescape(s string) string {
 	return b.String()
 }
 
-// MountsOf reports whether there is a mount of the filesystem dev (major:minor) whose root is root or beneath it
 func MountsOf(lines []Line, dev, root string) bool {
 	for _, l := range lines {
 		if l.Dev == dev && (l.Root == root || strings.HasPrefix(l.Root, strings.TrimSuffix(root, "/")+"/")) {

@@ -12,11 +12,6 @@ import (
 	"time"
 )
 
-// Instances: what a capability's instances glob matches, which requests must match, and the host-wide locks on an
-// exclusive capability's instances
-
-// listInstances is what can be asked for: the instances glob's matches, as a JSON array of objects each naming the
-// value of the bounding argument; for folders, the ceiling's sources
 func (c *capability) listInstances() (json.RawMessage, error) {
 	if c.Type == "attach" {
 		return json.Marshal(c.Sources)
@@ -34,9 +29,7 @@ func (c *capability) listInstances() (json.RawMessage, error) {
 	return c.listed, c.listErr
 }
 
-// instancesOf returns the instances params match: an instance matches when each of its keys has the same value in
-// params. Without an instances glob, and for folders (whose requests may name a folder below a source, so the ceiling
-// decides), none and no error
+// Folders have none: a request may name a folder beneath a source, and the ceiling decides
 func (c *capability) instancesOf(params json.RawMessage) ([]map[string]any, error) {
 	if c.glob == "" || c.Type == "attach" {
 		return nil, nil
@@ -74,16 +67,12 @@ func (c *capability) instancesOf(params json.RawMessage) ([]map[string]any, erro
 	return matched, nil
 }
 
-// inList refuses params that match none of the instances
 func (c *capability) inList(params json.RawMessage) error {
 	_, err := c.instancesOf(params)
 	return err
 }
 
-// exclusiveLock takes the host-wide locks on the instances of an exclusive capability params match, so two launchers'
-// daemons don't grant one at once, whatever other parameters (a mode, read-only) their requests carry. Without an
-// instances glob the parameters are the instance. Returns the release, or the holder's sandbox. A lock holds the name
-// of its sandbox
+// Locks the instance, whatever other parameters (a mode) a request carries
 func (c *capability) exclusiveLock(sandbox string, params json.RawMessage) (func(), error) {
 	if !c.Exclusive {
 		return func() {}, nil
@@ -109,11 +98,11 @@ func (c *capability) exclusiveLock(sandbox string, params json.RawMessage) (func
 	if c.locks == nil {
 		c.locks = map[string]int{}
 	}
-	// Shared only by grants of this sandbox with the same parameters (a once grant beside another): other parameters
-	// are another client of the instance. By sandbox too: tests run two on one capability
+	// Shared only by grants with the same parameters (a once grant beside another): other parameters are another
+	// client of the instance. By sandbox too: tests run two on one capability
 	lockKey := func(name string) string { return sandbox + "\x00" + name + "\x00" + string(params) }
 	var taken []string
-	// Under c.locksMu: drop this grant's holds, and a lock file once no grant of ours holds it
+	// Under c.locksMu
 	drop := func() {
 		for _, name := range taken {
 			if c.locks[lockKey(name)]--; c.locks[lockKey(name)] == 0 {
@@ -143,7 +132,6 @@ func (c *capability) exclusiveLock(sandbox string, params json.RawMessage) (func
 				return nil, err
 			}
 		}
-		// Ours now, or already, held by a grant of this daemon's with the same parameters
 		c.locks[lockKey(name)]++
 		taken = append(taken, name)
 	}
@@ -154,8 +142,7 @@ func (c *capability) exclusiveLock(sandbox string, params json.RawMessage) (func
 	}, nil
 }
 
-// createWith creates name holding data, failing when it exists, and never visible without it: written to a file of its
-// own first, then linked into place. Created empty and written after, a lock would look like any other daemon's lock
+// Linked into place once written: created empty and written after, a lock would look like the lock of another daemon
 // in the making, which no removeLocks may remove
 func createWith(name, data string) error {
 	f, err := os.CreateTemp(filepath.Dir(name), ".new-*")
@@ -173,15 +160,12 @@ func createWith(name, data string) error {
 	return os.Link(f.Name(), name)
 }
 
-// lockDir holds the exclusive locks of every launcher's daemon, in the runtime dir the launchers share, which no
-// sandbox reaches: the module refuses binds there and host sockets refuse it (hostsock.refusedRoots). No sandbox's file
-// there is named locks: theirs start with the sandbox's name and end with a suffix
+// No sandbox reaches it: the module refuses binds there, and host sockets refuse it. No file of a sandbox there is
+// named locks: theirs start with the name of the sandbox and end with a suffix
 func lockDir() string {
 	return filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "agent-sandbox", "locks")
 }
 
-// removeLocks removes the sandbox's exclusive locks. Never one without content, which is no lock of this sandbox's
-// (see createWith)
 func removeLocks(sandbox string) {
 	dir := lockDir()
 	entries, _ := os.ReadDir(dir)

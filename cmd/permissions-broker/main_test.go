@@ -22,10 +22,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Re-executed as the processes the broker inspects. wait: blocks until stdin closes. mount: in a user and mount namespace of its own, mounts a
-// tmpfs on $MOUNT_AT, prints "ready" and waits. swap: see swap_test.go. threadhold: see holders_test.go. live-agent and
-// live-anchor (arguments, not BROKER_TEST, which the launcher's re-entry drops): see live_procs_test.go
 func TestMain(m *testing.M) {
+	// By argument: the re-entry of the launcher drops BROKER_TEST
 	liveHelper()
 	if len(os.Args) > 2 && slices.Contains([]string{"make-shared", "clone-tree", "move-tree", "detach"}, os.Args[1]) {
 		main()
@@ -36,8 +34,6 @@ func TestMain(m *testing.M) {
 		io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	case "bind":
-		// The sandbox's outer mount namespace: the grant directory bound in from outside. Then, for each "hold
-		// <path>" on stdin, a child with its working directory there, whose pid it prints
 		if err := unix.Mount(os.Getenv("MOUNT_FROM"), os.Getenv("MOUNT_AT"), "", unix.MS_BIND|unix.MS_REC, ""); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
@@ -46,7 +42,6 @@ func TestMain(m *testing.M) {
 		sc := bufio.NewScanner(os.Stdin)
 		var held []*exec.Cmd
 		for sc.Scan() {
-			// run <shell command>: something in the sandbox, as a process of its own
 			if script, ok := strings.CutPrefix(sc.Text(), "run "); ok {
 				cmd := exec.Command("sh", "-c", script)
 				cmd.Stderr = os.Stderr
@@ -58,7 +53,6 @@ func TestMain(m *testing.M) {
 				fmt.Println(cmd.Process.Pid)
 				continue
 			}
-			// bind <from> <to>: a bind mount in the sandbox's outer mount namespace, as bwrap makes them
 			if args, ok := strings.CutPrefix(sc.Text(), "bind "); ok {
 				from, to, _ := strings.Cut(args, " ")
 				if err := unix.Mount(from, to, "", unix.MS_BIND|unix.MS_REC, ""); err != nil {
@@ -119,7 +113,7 @@ func testCap(t *testing.T, typ string) *capability {
 			"ro":   json.RawMessage(`{"type": "boolean", "description": "read-only"}`),
 		}}
 	if typ == "command" {
-		// A host command printing its input, so tests see the validity it was given
+		// Prints its input, so a test sees the validity it was given
 		fakeSystemd(t)
 		c.Title = "use the test thing"
 		c.Commands = map[string]*hostcmd.Command{"run": {Description: "print the input", Consent: "Print what it gets",
@@ -131,7 +125,6 @@ func testCap(t *testing.T, typ string) *capability {
 	return c
 }
 
-// fakeAsker answers with the next of its answers and counts the questions
 type fakeAsker struct {
 	mu      sync.Mutex
 	answers []string
@@ -156,8 +149,6 @@ func (f *fakeAsker) count() int {
 	return len(f.asked)
 }
 
-// instancesIn gives c an instances glob on its bounding argument path, over a directory of the test's, and makes the
-// instances names there: entries of the directory, the others removed
 func instancesIn(t *testing.T, c *capability, names ...string) {
 	t.Helper()
 	if c.glob == "" {
@@ -178,8 +169,6 @@ func instancesIn(t *testing.T, c *capability, names ...string) {
 	c.listMu.Unlock()
 }
 
-// fakeSystemd replaces systemd-run and systemctl with scripts that log their arguments. systemd-run --pipe, a host
-// command's call, runs the command after --, as systemd would
 func fakeSystemd(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -215,13 +204,11 @@ func testBroker(t *testing.T, answers ...string) (*broker, *fakeAsker) {
 	return b, f
 }
 
-// callRun calls the test command capability's run under the bounding values params
 func callRun(b *broker, p peer, params, lease string) (response, error) {
 	return b.call(p, wire.Request{Op: "call", Capability: "thing", Command: "run", Params: json.RawMessage(params),
 		Arguments: json.RawMessage(`{}`), Reason: "testing", Lease: lease})
 }
 
-// calledWith is what a call of the test command was given on stdin, which it prints
 func calledWith(t *testing.T, res response) hostcmd.Input {
 	t.Helper()
 	var in hostcmd.Input
@@ -235,7 +222,6 @@ func req(capID, params, lease string) wire.Request {
 	return wire.Request{Op: "request", Capability: capID, Params: json.RawMessage(params), Reason: "testing", Lease: lease}
 }
 
-// ownNs starts the test binary as a mount process in a user, mount and uts namespace of its own, root there
 func ownNs(t *testing.T, mountAt string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.Command("/proc/self/exe")
@@ -258,7 +244,6 @@ func ownNs(t *testing.T, mountAt string) *exec.Cmd {
 	return cmd
 }
 
-// peerAt is a client at pid, as serveOn finds it: with a pidfd
 func peerAt(t *testing.T, pid int) peer {
 	t.Helper()
 	fd, err := unix.PidfdOpen(pid, 0)
@@ -269,7 +254,6 @@ func peerAt(t *testing.T, pid int) peer {
 	return peer{pid: pid, pidfd: fd}
 }
 
-// pinned is the sandbox at pid, its namespaces pinned as findSandbox does
 func pinned(t *testing.T, pid, pidfd int) *sandbox {
 	t.Helper()
 	sb, err := pinSandbox(pid, pidfd)
@@ -280,7 +264,7 @@ func pinned(t *testing.T, pid, pidfd int) *sandbox {
 	return sb
 }
 
-// ownSandbox stands in for a sandbox at pid in our own user namespace: every process of the test's is in it
+// Every process of the test is in this user namespace, so each counts as one of the sandbox
 func ownSandbox(t *testing.T, pid int) *sandbox {
 	t.Helper()
 	userns, err := os.Open("/proc/self/ns/user")
@@ -291,7 +275,7 @@ func ownSandbox(t *testing.T, pid int) *sandbox {
 	return &sandbox{pid: pid, pidfd: -1, userns: userns}
 }
 
-// waitUntil polls until ok holds. The bound is for a failure only: a loaded machine can take seconds
+// The bound only ends a failure: a loaded machine can take seconds
 func waitUntil(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 	for deadline := time.Now().Add(30 * time.Second); !ok(); time.Sleep(10 * time.Millisecond) {

@@ -13,8 +13,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
-// The consent for a declaration shaped like agent-sandbox-plugins' windows-vm: the notification's summary and body,
-// word for word, and the lines the window gets in state, keys and type sharing theirs
+// The declaration is shaped like a host command in use, for a Windows VM
 func TestConsentText(t *testing.T) {
 	b, f := testBroker(t, "deny")
 	arg := func(decl string) map[string]json.RawMessage {
@@ -75,8 +74,6 @@ func TestConsentText(t *testing.T) {
 	}
 }
 
-// A bounding value the sandbox chose as long as a parameter may be pushes the lease out of a summary a server cuts:
-// the body's first line has the value whole and the lease ahead of what the grant covers
 func TestConsentTextLongValue(t *testing.T) {
 	b, f := testBroker(t, "deny")
 	c := testCap(t, "command")
@@ -93,9 +90,7 @@ func TestConsentTextLongValue(t *testing.T) {
 	}
 }
 
-// A bounding value the sandbox chose with a line separator, a right-to-left override and a zero-width space: escaped
-// wherever the consent shows it, the summary, the body and the window's heading in state, so it can't start a line of
-// its own, turn the text around or hide a character
+// P7
 func TestConsentTextInvisibleRunes(t *testing.T) {
 	b, f := testBroker(t, "options")
 	c := testCap(t, "command")

@@ -10,10 +10,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostcmd"
 )
 
-// Host sockets with grantedBy: no grant of their own, opened by a grant of a host command capability for the same
-// bounding values (docs/permissions.md, Host sockets)
-
-// vmCommands is a host command capability vmctl bounded by vm, as nixos-windows-vm's windows-vm is
+// Shaped as a consumer declares a VM: exclusive host commands bounded by vm
 func vmCommands(t *testing.T, extra ...string) *capability {
 	t.Helper()
 	params := map[string]json.RawMessage{"vm": json.RawMessage(`{"type": "string", "description": "the VM"}`)}
@@ -62,7 +59,6 @@ func TestSocketGrantedByDeclarations(t *testing.T) {
 	}
 }
 
-// grantedSocket gives b vmctl and a host socket vm opened by its grants, whose instances are echo servers
 func grantedSocket(t *testing.T, b *broker, names ...string) (sock, cmds *capability) {
 	t.Helper()
 	cmds = vmCommands(t)
@@ -76,7 +72,6 @@ func grantedSocket(t *testing.T, b *broker, names ...string) (sock, cmds *capabi
 	return sock, cmds
 }
 
-// A connection is spliced under a grant of the commands for its instance alone, and closed with that grant's end
 func TestSocketGrantedBySplice(t *testing.T) {
 	b, f := testBroker(t, "allow", "allow")
 	_, cmds := grantedSocket(t, b, "a", "b")
@@ -110,8 +105,6 @@ func TestSocketGrantedBySplice(t *testing.T) {
 	}
 }
 
-// Asking for the socket asks for the commands, for the same instance: the answer is their grant, with the socket's
-// address, and a second request is covered by it
 func TestSocketGrantedByRequest(t *testing.T) {
 	b, f := testBroker(t, "allow")
 	sock, cmds := grantedSocket(t, b, "a")
@@ -133,14 +126,13 @@ func TestSocketGrantedByRequest(t *testing.T) {
 	if again.Grant == nil || again.Grant.ID != res.Grant.ID || f.count() != 1 {
 		t.Errorf("Asked again: %+v, asked %d times", again, f.count())
 	}
-	// The socket's own parameters are the commands': another key is refused before asking
 	bad := b.handleRequest(nil, p, req(sock.id(), `{"vm": "a", "mode": "x"}`, "PT1H"))
 	if bad.Refused != refParams || f.count() != 1 {
 		t.Errorf("Another key: %+v, asked %d times", bad, f.count())
 	}
 }
 
-// A standing grant of such a socket would open nothing: the config is refused, naming the commands
+// A standing grant of the socket would open nothing
 func TestSocketGrantedByStanding(t *testing.T) {
 	b, _ := testBroker(t)
 	sock, cmds := grantedSocket(t, b, "a")
@@ -153,7 +145,6 @@ func TestSocketGrantedByStanding(t *testing.T) {
 	}
 }
 
-// list says which grant opens the socket
 func TestSocketGrantedByList(t *testing.T) {
 	b, _ := testBroker(t)
 	sock, cmds := grantedSocket(t, b, "a")

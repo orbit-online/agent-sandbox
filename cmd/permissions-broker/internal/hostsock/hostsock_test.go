@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// echoAt listens at name in dir and sends back what each connection sends
 func echoAt(t *testing.T, dir, name string) string {
 	t.Helper()
 	ln, err := Listen(dir, name)
@@ -28,9 +27,6 @@ func echoAt(t *testing.T, dir, name string) string {
 	return filepath.Join(dir, name)
 }
 
-// What a host socket may not be: buses beyond the session and system bus (the systemd user manager's, the
-// accessibility bus, proxies), /proc aliases, /var/run, a path that isn't clean, and globs that could match any of
-// those; and nothing at all without $XDG_RUNTIME_DIR
 func TestSocketRefusals(t *testing.T) {
 	run := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", run)
@@ -71,7 +67,6 @@ func TestSocketRefusals(t *testing.T) {
 	}
 }
 
-// The broker makes an address only in a directory of its own, not through a link put where the directory goes
 func TestListenNoFollow(t *testing.T) {
 	dir, elsewhere := t.TempDir(), t.TempDir()
 	if err := os.Symlink(elsewhere, filepath.Join(dir, "sockets")); err != nil {
@@ -86,7 +81,6 @@ func TestListenNoFollow(t *testing.T) {
 	}
 }
 
-// An address a daemon before left behind, a socket nobody listens at, is taken over
 func TestListenStale(t *testing.T) {
 	dir := t.TempDir()
 	old, err := Listen(dir, filepath.Join("sockets", "agent"))
@@ -101,8 +95,7 @@ func TestListenStale(t *testing.T) {
 	ln.Close()
 }
 
-// A socket swapped for a link between the broker's check and its connect: the connect reaches the socket checked, by
-// its fd, not where the link leads
+// Swapped between the check and the connect
 func TestSocketSwappedWhileDialing(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	dir := t.TempDir()

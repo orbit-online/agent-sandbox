@@ -16,11 +16,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The state machine's requests (protocol_events.als: ask, matchLive, fromConfig) and their answers (notifAllow, windowAllow,
-// refuse), drawn from the declarations (machine_gen_test.go) and judged by the oracle (machine_judge_test.go)
-
-// shape is what the machine's requests are drawn from: instances' names from the world's, folders beneath the
-// ceiling's roots and around them
 func (mc *machine) shape() requestShape {
 	return requestShape{caps: mc.m.caps, ids: slices.Sorted(maps.Keys(mc.caps)),
 		callIDs: []string{capToken, capToken, capToken, capVM}, hint: mc.hint}
@@ -35,25 +30,23 @@ func (mc *machine) hint(t *rapid.T, id, arg string) (string, bool) {
 		}
 		return encodeString(t, name), true
 	case arg == "path" && id == capFolder:
-		// The folders beneath the ceiling, the glob's matches and the hidden folder it doesn't match among them
 		return encodeString(t, drawPath(t, append(ceilingDirs(mc.w.root), mc.w.root, mc.w.outside, mc.w.dir))), true
 	}
 	return "", false
 }
 
-// Request: one request from inside, of any type, lease and reason. Callers are anonymous: a grant is the sandbox's
+// Callers are anonymous: a grant belongs to the sandbox, not to the process that asked
 func (mc *machine) Request(t *rapid.T) {
 	mc.tags++
 	mc.request(t, mc.w.anonymous(), mc.shape().draw(t, false, fmt.Sprintf("why%d", mc.tags)), 1)
 }
 
-// Call: a host command's call, run under a grant that covers it, or asking for one (once: for that call only)
 func (mc *machine) Call(t *rapid.T) {
 	mc.tags++
 	mc.request(t, mc.w.anonymous(), mc.shape().draw(t, true, fmt.Sprintf("why%d", mc.tags)), 1)
 }
 
-// Flood: the same request or call several times at once from one process (P14: one question)
+// P14
 func (mc *machine) Flood(t *rapid.T) {
 	mc.tags++
 	req := mc.shape().draw(t, rapid.Bool().Draw(t, "call"), fmt.Sprintf("why%d", mc.tags))
@@ -131,8 +124,7 @@ func (mc *machine) request(t *rapid.T, who *caller, req wire.Request, copies int
 	}
 }
 
-// delivered checks a request's grant, and a call's run: under the grant, with its bounding values and arguments as
-// sent, and its validity (P10)
+// P10
 func (mc *machine) delivered(t *rapid.T, g *refGrant, res response, call bool, args json.RawMessage) {
 	if res.Error != "" || res.Grant == nil || res.Grant.ID != g.id {
 		mc.fatalf(t, "Grant %s %s not delivered: %s %+v", g.cap, g.params, res.Error, res.Grant)
@@ -141,7 +133,6 @@ func (mc *machine) delivered(t *rapid.T, g *refGrant, res response, call bool, a
 		if res.Output != "" {
 			mc.fatalf(t, "Request of %s %s ran something: %q", g.cap, g.params, res.Output)
 		}
-		// A host socket's grant names its stable address
 		want := filepath.Join(mc.w.cfg.SandboxGrantDir, socketsDir, capConsole, fmt.Sprint(g.vals["name"]))
 		if g.cap == capConsole && res.Grant.Socket != want {
 			mc.fatalf(t, "Console grant %s at %q, want %q", g.params, res.Grant.Socket, want)
@@ -161,20 +152,16 @@ func (mc *machine) delivered(t *rapid.T, g *refGrant, res response, call bool, a
 	}
 }
 
-// invisible is a rune the consent never shows raw, since it breaks a line, turns text around or hides: a line or
-// paragraph separator or a format character
 func invisible(r rune) bool { return unicode.In(r, unicode.Zl, unicode.Zp, unicode.Cf) }
 
-// asked checks the question the user was asked (P7: the daemon's summary, the reason folded) and notes it pending
+// P7
 func (mc *machine) asked(t *rapid.T, call *askCall, req wire.Request, v verdict, done chan response) {
 	tag, _, _ := strings.Cut(req.Reason, ":")
 	c := mc.caps[req.Capability]
-	// A host command capability's summary is its consent title and the bounding values, without parentheses
 	desc, open := c.Description, " ("
 	if c.Type == "command" {
 		desc, open = c.Title, " "
 	}
-	// A capability without parameters is its description alone
 	named := strings.HasPrefix(call.p.Summary, desc+open) || len(v.vals) == 0 && call.p.Summary == desc ||
 		req.Capability == capFolder && strings.HasPrefix(call.p.Summary, desc)
 	leaked := strings.HasPrefix(tag, "why") && strings.Contains(call.p.Summary, tag) ||

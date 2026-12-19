@@ -15,11 +15,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The state machine's connections to host sockets (machine_test.go): at the console's stable address, spliced to the
-// instance's echo server while a grant covers it, closed at once otherwise, and closed when the grant ends or the
-// instance goes away
-
-// A connection the sandbox keeps open, spliced under a grant to an instance's console
 type openConn struct {
 	conn  *net.UnixConn
 	in    *bufio.Reader
@@ -27,12 +22,10 @@ type openConn struct {
 	name  string
 }
 
-// At most this many connections stay open: each is checked after every step
+// Each open connection is checked after every step
 const maxOpen = 3
 
-// Connect: something in the sandbox connects to an instance's console. With a live grant and the instance there, what
-// it sends comes back from the host; otherwise the connection is closed at once, or there's nothing to connect to
-// where the broker doesn't listen
+// P17
 func (mc *machine) Connect(t *rapid.T) {
 	n := rapid.SampledFrom(mc.names).Draw(t, "instance")
 	addr := filepath.Join(mc.w.cfg.GrantDir, socketsDir, capConsole, n)
@@ -67,7 +60,6 @@ func (mc *machine) Connect(t *rapid.T) {
 	mc.conns = append(mc.conns, c)
 }
 
-// echoes sends a line and reads it back from the host
 func (c *openConn) echoes(line string) error {
 	_ = c.conn.SetDeadline(time.Now().Add(settle))
 	defer c.conn.SetDeadline(time.Time{})
@@ -81,7 +73,6 @@ func (c *openConn) echoes(line string) error {
 	return nil
 }
 
-// closedAtOnce reads the end of the connection, which comes without anything before it
 func (c *openConn) closedAtOnce() error {
 	defer c.conn.Close()
 	_ = c.conn.SetDeadline(time.Now().Add(settle))
@@ -93,7 +84,6 @@ func (c *openConn) closedAtOnce() error {
 	return nil
 }
 
-// hungUp checks that the open connections gone picks are closed, and forgets them
 func (mc *machine) hungUp(t *rapid.T, gone func(*openConn) bool) {
 	for _, c := range mc.conns {
 		if !gone(c) {
@@ -106,8 +96,7 @@ func (mc *machine) hungUp(t *rapid.T, gone func(*openConn) bool) {
 	mc.conns = slices.DeleteFunc(mc.conns, gone)
 }
 
-// checkConns: the connections of grants that ended are closed (a revoke closes them, P4), the others still reach
-// the host
+// P4
 func (mc *machine) checkConns(t *rapid.T) {
 	mc.hungUp(t, func(c *openConn) bool { return mc.m.grants[c.grant] == nil })
 	for _, c := range mc.conns {

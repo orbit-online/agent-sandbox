@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// Each keyword of the schema subset lets through what it allows and nothing else
 func TestSchemaValues(t *testing.T) {
 	for _, tc := range []struct {
 		schema string
@@ -20,7 +19,6 @@ func TestSchemaValues(t *testing.T) {
 		{`{"type": "string", "maxLength": 3}`, []string{`"abc"`}, []string{`"abcd"`}},
 		{`{"type": "string", "opaque": true}`, []string{`"` + strings.Repeat("x", MaxOpaque) + `"`},
 			[]string{`"` + strings.Repeat("x", MaxOpaque+1) + `"`}},
-		// A pattern matches the whole value
 		{`{"type": "string", "pattern": "[a-z]+"}`, []string{`"abc"`}, []string{`"abc1"`, `"1abc"`, `""`}},
 		{`{"type": "string", "enum": ["a", "b"]}`, []string{`"a"`, `"b"`}, []string{`"c"`}},
 		{`{"type": "integer", "minimum": 0, "maximum": 10}`, []string{`0`, `10`}, []string{`-1`, `11`, `1.5`, `"1"`}},
@@ -28,13 +26,10 @@ func TestSchemaValues(t *testing.T) {
 		{`{"type": "integer", "enum": [1, 3]}`, []string{`3`}, []string{`2`}},
 		// Exactly, past what a float64 tells apart
 		{`{"type": "integer", "maximum": 9007199254740992}`, []string{`9007199254740992`}, []string{`9007199254740993`}},
-		// Numbers against their bounds and enum exactly too: a hair past either is no float64 apart from it (found by
-		// the state machine's generated arguments)
+		// A hair past a bound or an enum member is no float64 apart from it
 		{`{"type": "number", "minimum": -1.5, "maximum": 2.5}`, []string{`2.5`, `25e-1`, `-1.50`},
 			[]string{`2.50000000000000001`, `-1.50000000000000001`, `1e309`}},
-		// What a float64 holds, written in at most 800 digits and an exponent within ±400: its smallest value and an
-		// exact one of 767 significant digits, not a number that rounds to 0 nor one past the bounds, which would cost
-		// the exact arithmetic time quadratic in the exponent
+		// Past 800 digits or an exponent of ±400, the exact arithmetic would cost time quadratic in the exponent
 		{`{"type": "number", "minimum": -1, "maximum": 2}`,
 			[]string{`5e-324`, `-5e-324`, `0e-400`, `0e+400`, `0.` + strings.Repeat("0", 799), `1.` + strings.Repeat("0", 799),
 				`0.` + strings.Repeat("1", 767) + `e-300`, `1.7976931348623157e-308`},
@@ -69,7 +64,6 @@ func TestSchemaValues(t *testing.T) {
 	}
 }
 
-// Schemas the broker can't check, or keywords on types they don't fit, are config errors
 func TestSchemaRefused(t *testing.T) {
 	for _, schema := range []string{
 		`{"type": "object"}`,
@@ -88,7 +82,6 @@ func TestSchemaRefused(t *testing.T) {
 	}
 }
 
-// A long enum (windows-vm's 161 key names) reads as a count, a short one as its values
 func TestSchemaLongEnum(t *testing.T) {
 	names := make([]string, 161)
 	for i := range names {
@@ -109,7 +102,6 @@ func TestSchemaLongEnum(t *testing.T) {
 	}
 }
 
-// Canonical writes equal numbers equally, exactly
 func TestCanonical(t *testing.T) {
 	for in, want := range map[string]string{"-0": "0", "0": "0", "1e2": "100", "2.50": "2.5", "25E-1": "2.5", "-1.5": "-1.5",
 		"0.1": "0.1", "1e-3": "0.001", "2.50000000000000001": "2.50000000000000001", "123456789012345678901234567890": "123456789012345678901234567890"} {

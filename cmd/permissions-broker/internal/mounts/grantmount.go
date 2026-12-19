@@ -11,20 +11,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// GrantMount is an attach grant's mount in M1, found when it's attached by the tree's mount id, not by its path: the sandbox can
-// rename the grant directory in M1 (models/README.md, Attacker 6). Its id, peer group, and device and root, by which
-// copies of it are found; the tree itself, which the daemon keeps open, and its device as stat gives it (srcDev) and
-// as mountinfo and maps give it (sbDev, the superblock's; btrfs's stat gives a subvolume's)
+// GrantMount is found by mount id: the sandbox can rename the grant directory in M1 (models/README.md, Attacker 6)
 type GrantMount struct {
 	id        uint64
 	group     string
 	dev, root string
 	tree      *os.File
-	srcDev    uint64
-	sbDev     uint64
+	srcDev    uint64 // as stat gives it
+	sbDev     uint64 // of the superblock, as mountinfo and maps give it; on btrfs stat gives that of the subvolume
 }
 
-// GrantMountOf finds the mount the tree (attached in M1) is in M1's mountinfo, by its mount id
 func GrantMountOf(s Sandbox, tree *os.File) (*GrantMount, error) {
 	var stx unix.Statx_t
 	if err := unix.Statx(int(tree.Fd()), "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &stx); err != nil ||
@@ -53,12 +49,10 @@ func GrantMountOf(s Sandbox, tree *os.File) (*GrantMount, error) {
 	return nil, fmt.Errorf("The grant's mount (%d) isn't in the sandbox's mount namespace", stx.Mnt_id)
 }
 
-// Close closes the tree, once the grant is detached
 func (m *GrantMount) Close() error { return m.tree.Close() }
 
-// copyOf reports whether l is the grant's mount, or one propagated from it: in its peer group or its slave. Only for
-// a mount of the grant's filesystem, as one propagated from it is: the peer group's id is free once the grant is
-// unmounted, and the next shared mount made anywhere gets it
+// Only for a mount of the filesystem of the grant: the id of its peer group is free once the grant is unmounted, and
+// the next shared mount made anywhere gets it
 func (m *GrantMount) copyOf(l mountinfo.Line) bool {
 	if l.ID == m.id {
 		return true
@@ -68,8 +62,6 @@ func (m *GrantMount) copyOf(l mountinfo.Line) bool {
 	})
 }
 
-// IsShared reports whether dir is a shared mount in the sandbox's mount namespace: a daemon started again finds the
-// grant directory shared by the one before
 func IsShared(s Sandbox, dir string) bool {
 	lines, err := s.Mountinfo()
 	if err != nil {
@@ -83,7 +75,6 @@ func IsShared(s Sandbox, dir string) bool {
 	return false
 }
 
-// parseDev reads a device as mountinfo gives it, major:minor in decimal
 func parseDev(s string) uint64 {
 	major, minor, _ := strings.Cut(s, ":")
 	maj, _ := strconv.ParseUint(major, 10, 32)

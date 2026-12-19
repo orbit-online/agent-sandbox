@@ -15,25 +15,16 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/schema"
 )
 
-// Host sockets (docs/permissions.md): a socket on the host the module declares, reachable at a stable address in the
-// grant directory, sockets/<capability> or sockets/<capability>/<instance> with an instances glob. The broker listens
-// there from its start, or from when the instance appears; splice.go serves the connections
-
-// Where the host sockets' addresses are, in the grant directory
 const socketsDir = "sockets"
 
-// A host socket capability, as the config declares it: a socket, or an instances glob on its one bounding argument
 type socketConfig struct {
 	Name        string                     `json:"name"`
 	Description string                     `json:"description"`
 	Path        string                     `json:"path,omitempty"`
 	Bounding    map[string]json.RawMessage `json:"bounding,omitempty"`
-	// A host command capability whose grant opens the socket, for the same bounding values: a socket that reaches no
-	// more than its commands do needs no grant of its own
-	GrantedBy string `json:"grantedBy,omitempty"`
+	GrantedBy   string                     `json:"grantedBy,omitempty"`
 }
 
-// loadSockets makes the config's host socket capabilities, each under its own name
 func loadSockets(cfgs []socketConfig, caps map[string]*capability) error {
 	for _, sc := range cfgs {
 		c := &capability{Name: sc.Name, Type: "socket", Description: sc.Description, Params: sc.Bounding, Path: sc.Path,
@@ -52,8 +43,6 @@ func loadSockets(cfgs []socketConfig, caps map[string]*capability) error {
 	return nil
 }
 
-// checkSocket checks a host socket capability: a name that makes a file name, and either a path or one bounding
-// argument with an instances glob, which the broker doesn't refuse
 func (c *capability) checkSocket() error {
 	if !commandName.MatchString(c.Name) {
 		return fmt.Errorf("name %q: letters, digits and -", c.Name)
@@ -78,7 +67,6 @@ func (c *capability) checkSocket() error {
 	if c.Path != "" {
 		return hostsock.Refused(expandPath(c.Path))
 	}
-	// An instance names its address: a value too long for one isn't an instance
 	if s := c.schemas[c.globArg]; s.MaxLength == nil || *s.MaxLength > hostsock.MaxAddrName {
 		n := hostsock.MaxAddrName
 		if s.MaxLength != nil && *s.MaxLength < n {
@@ -89,9 +77,6 @@ func (c *capability) checkSocket() error {
 	return hostsock.RefusedGlob(expandPath(c.glob))
 }
 
-// resolveGrantor finds the host command capability a socket's grantedBy names, among caps, which hold the commands
-// already. Its bounding arguments are the socket's, by name, so one grant's parameters name one of the socket's
-// addresses: none for a socket with a path, the one its instances glob is on otherwise
 func (c *capability) resolveGrantor(caps map[string]*capability) error {
 	if c.GrantedBy == "" {
 		return nil
@@ -123,8 +108,8 @@ func paramNames(params map[string]json.RawMessage) string {
 	return "[" + strings.Join(names, " ") + "]"
 }
 
-// ridingAddr is where the socket c, which a grant of its grantor opens, is in the sandbox for that grant's
-// parameters, for the answer to a request of c: listening there first, as an instance may have just appeared
+// ridingAddr is the address of c, which a grant of its grantor opens, for the parameters of that grant. Synced first:
+// the instance may have just appeared
 func (b *broker) ridingAddr(c *capability, params json.RawMessage) string {
 	b.syncSockets(c)
 	addr := socketAddr(c, params)
@@ -134,20 +119,17 @@ func (b *broker) ridingAddr(c *capability, params json.RawMessage) string {
 	return filepath.Join(b.cfg.SandboxGrantDir, addr)
 }
 
-// Tests' hooks: after syncSockets looked for instances, before splice connects to the host
+// Test hooks
 var (
 	globbed    = func() {}
 	beforeDial = func() {}
 )
 
-// A listener at a host socket's address, and the host socket it leads to
 type hostListener struct {
 	ln   *net.UnixListener
 	host string
 }
 
-// socketAddr is where a host socket of c is in the grant directory, relative to it: sockets/<name>, or
-// sockets/<name>/<instance>
 func socketAddr(c *capability, params json.RawMessage) string {
 	if c.globArg == "" {
 		return filepath.Join(socketsDir, c.Name)
@@ -157,11 +139,9 @@ func socketAddr(c *capability, params json.RawMessage) string {
 	return filepath.Join(socketsDir, c.Name, v)
 }
 
-// syncSockets listens at the address of each of c's host sockets there is, and stops listening at those of instances
-// gone
 func (b *broker) syncSockets(c *capability) {
-	// The whole sync under socketsMu: one that looked for instances before a grant's did mustn't close the listener
-	// the grant's opened
+	// The whole sync under socketsMu: one that looked for instances before that of a grant mustn't close the
+	// listener the grant opened
 	b.socketsMu.Lock()
 	defer b.socketsMu.Unlock()
 	want := map[string]string{}
@@ -209,14 +189,12 @@ func (b *broker) syncSockets(c *capability) {
 	}
 }
 
-// listening reports whether the broker listens at addr
 func (b *broker) listening(addr string) bool {
 	b.socketsMu.Lock()
 	defer b.socketsMu.Unlock()
 	return b.listeners[addr] != nil
 }
 
-// syncSocketsEvery looks for host sockets' instances every instanceEvery, for as long as the daemon runs
 func (b *broker) syncSocketsEvery() {
 	for {
 		<-b.clock.after(instanceEvery)
@@ -228,7 +206,6 @@ func (b *broker) syncSocketsEvery() {
 	}
 }
 
-// closeSockets stops listening at the host sockets' addresses
 func (b *broker) closeSockets() {
 	b.socketsMu.Lock()
 	defer b.socketsMu.Unlock()
@@ -238,8 +215,6 @@ func (b *broker) closeSockets() {
 	}
 }
 
-// socketKind is the kind of host socket capabilities: the broker listens at their addresses from its start, and a
-// grant lets connections there through
 type socketKind struct{ baseKind }
 
 func (socketKind) check(c *capability) error { return c.checkSocket() }

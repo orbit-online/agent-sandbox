@@ -12,11 +12,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostsock"
 )
 
-// Connections to a host socket's address: under a live grant, spliced to the host socket, bytes copied both ways and
-// nothing parsed; without one, closed at once. No file descriptors pass. A grant's end closes its connections
-
-// acceptLoop accepts on ln until it's closed, at most maxConns connections at a time: each socket has its own budget,
-// so the sandbox filling one leaves the others. Accept errors (out of fds) are waited out, not fatal
 func acceptLoop(ln *net.UnixListener, handle func(*net.UnixConn)) {
 	slots := make(chan struct{}, maxConns)
 	backoff := 10 * time.Millisecond
@@ -45,17 +40,14 @@ func acceptLoop(ln *net.UnixListener, handle func(*net.UnixConn)) {
 	}
 }
 
-// How long the broker waits for a host socket to accept
 var dialTimeout = 10 * time.Second
 
-// A spliced connection: the sandbox's end and, once connected, the host's
 type spliced struct {
 	mu       sync.Mutex
 	down, up *net.UnixConn
 	closed   bool
 }
 
-// attach adds the host's end, unless the connection was closed meanwhile
 func (s *spliced) attach(up *net.UnixConn) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -76,8 +68,6 @@ func (s *spliced) close() {
 	}
 }
 
-// splice serves a connection to the address of c's host socket with params (the instance): spliced to host while a
-// live grant covers it
 func (b *broker) splice(conn *net.UnixConn, c *capability, params json.RawMessage, host string) {
 	s := &spliced{down: conn}
 	g := b.connectUnder(c, params, s)
@@ -112,8 +102,6 @@ func (b *broker) splice(conn *net.UnixConn, c *capability, params json.RawMessag
 	<-done
 }
 
-// connectUnder records s as a connection of the live grant covering c with params, and returns that grant: nil
-// without one. A socket with a grantor is covered by the grantor's grant for the same parameters, whose end closes it
 func (b *broker) connectUnder(c *capability, params json.RawMessage, s *spliced) *grant {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -140,7 +128,6 @@ func (b *broker) dropConn(g *grant, s *spliced) {
 	delete(g.conns, s)
 }
 
-// closeConns closes the connections spliced under g, which ends: under b.mu with over set, so none is added after
 func (b *broker) closeConns(g *grant) {
 	b.mu.Lock()
 	conns := g.conns

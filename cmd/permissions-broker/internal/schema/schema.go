@@ -1,8 +1,4 @@
-// Package schema is the subset of JSON Schema the broker checks arguments and parameters against itself: string
-// (maxLength, pattern, enum), integer and number (minimum, maximum, enum), boolean, and arrays of those (items,
-// maxItems). opaque marks a string the user has nothing to read in (a CSR); multiline lets a string hold newlines and
-// tabs. A pattern matches the whole value. instances, on a host command capability's bounding argument, is the glob
-// its values come from
+// Package schema is the subset of JSON Schema of docs/permissions.md (Declared host commands)
 package schema
 
 import (
@@ -35,17 +31,15 @@ type Schema struct {
 	MaxItems    *int        `json:"maxItems"`
 	Instances   string      `json:"instances"`
 
-	re *regexp.Regexp
-	// The bounds' exact values, nil for none
+	re       *regexp.Regexp
 	min, max *big.Rat
 }
 
-// An opaque string, data that the user has nothing to read in (a CSR), may be this long: it's shown as a digest
 const MaxOpaque = 8192
 
 var argTypes = map[string]bool{"string": true, "boolean": true, "integer": true, "number": true, "array": true}
 
-// Parse reads and checks one argument's schema. Numbers stay as written: bounds and enum values compare exactly
+// Numbers stay as written: bounds and enum values compare exactly
 func Parse(raw json.RawMessage) (*Schema, error) {
 	var s Schema
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -56,7 +50,6 @@ func Parse(raw json.RawMessage) (*Schema, error) {
 	return &s, s.check(true)
 }
 
-// ratOf is a number's exact value
 func ratOf(n json.Number) (*big.Rat, bool) {
 	return new(big.Rat).SetString(string(n))
 }
@@ -107,7 +100,6 @@ func (s *Schema) check(top bool) error {
 	return nil
 }
 
-// normalize turns numbers into json.Number, as values decoded with UseNumber are
 func normalize(v any) any {
 	if f, ok := v.(float64); ok {
 		return json.Number(strconv.FormatFloat(f, 'f', -1, 64))
@@ -115,18 +107,15 @@ func normalize(v any) any {
 	return v
 }
 
-// A number is written in at most maxNumberDigits digits, ahead of an exponent within ±maxNumberExponent. That writes
-// every float64: its exact decimal has at most 767 significant digits, and its range, from about 4.9e-324 to 1.8e308, is
-// well within the exponent. It also bounds the exact arithmetic on the number: big.Rat's parse, the bounds, and
-// Canonical, whose time grows with the square of the exponent (1e-9999999 underflows to a float64's 0, and would
-// take hours)
+// Enough for every float64: its exact decimal has at most 767 significant digits, its range runs from about 4.9e-324
+// to 1.8e308. The bound keeps the exact arithmetic short: the time of Canonical grows with the square of the exponent,
+// and 1e-9999999 would take hours
 const (
 	maxNumberDigits   = 800
 	maxNumberExponent = 400
 )
 
-// holdsFloat64 reports whether n, as JSON writes numbers, is within the bounds above and a value a float64 holds:
-// not past its range, nor so small that it rounds to 0
+// Not past the range of a float64, nor so small that it rounds to 0
 func holdsFloat64(n json.Number) bool {
 	mantissa, exp, hasExp := strings.Cut(strings.ReplaceAll(string(n), "E", "e"), "e")
 	digits := 0
@@ -147,8 +136,7 @@ func holdsFloat64(n json.Number) bool {
 	return err == nil && !math.IsInf(f, 0) && (f != 0 || !strings.ContainsAny(mantissa, "123456789"))
 }
 
-// CheckValue checks v, decoded with UseNumber, against s. A string without maxLength may be maxDefault characters
-// long, an opaque one maxOpaque
+// v is decoded with UseNumber. maxDefault caps a string without maxLength
 func (s *Schema) CheckValue(v any, maxDefault int) error {
 	if s.Type != "array" {
 		return s.checkScalar(v, maxDefault)
@@ -196,7 +184,6 @@ func (s *Schema) checkScalar(v any, maxDefault int) error {
 			return s.inEnum(v)
 		}
 	case json.Number:
-		// A number a float64 holds, an integer as one of 64 bits
 		if s.Type != "integer" && s.Type != "number" {
 			break
 		}
@@ -253,7 +240,6 @@ func (s *Schema) bounds() string {
 	return lo + "–" + hi
 }
 
-// Unrestricted reports whether any string the request size allows passes s: what the consent must say plainly
 func (s *Schema) Unrestricted() bool {
 	if s.Type == "array" {
 		return s.Items.Unrestricted()
@@ -261,11 +247,9 @@ func (s *Schema) Unrestricted() bool {
 	return s.Type == "string" && len(s.Enum) == 0 && s.Pattern == ""
 }
 
-// An enum longer than this reads as a count in the consent (161 key names would bury the rest); the window lists the
-// values when the user expands a grant
+// A longer enum reads as a count in the consent: 161 key names would bury the rest
 const maxListedEnum = 8
 
-// Allows says what s lets through, for the consent
 func (s *Schema) Allows() string {
 	switch {
 	case s.Type == "array":
@@ -287,7 +271,6 @@ func (s *Schema) Allows() string {
 	}
 }
 
-// DecodeObject decodes a JSON object with numbers as json.Number; nothing or null is an empty one
 func DecodeObject(raw json.RawMessage) (map[string]any, error) {
 	m := map[string]any{}
 	if len(raw) == 0 || string(raw) == "null" {
@@ -304,14 +287,13 @@ func DecodeObject(raw json.RawMessage) (map[string]any, error) {
 	return m, nil
 }
 
-// OpaqueDigest is how an opaque parameter is shown: enough to tell two apart, nothing to read
+// Enough to tell two apart, nothing to read
 func OpaqueDigest(v string) string {
 	sum := sha256.Sum256([]byte(v))
 	return fmt.Sprintf("sha256:%s (%d characters)", hex.EncodeToString(sum[:])[:16], utf8.RuneCountInString(v))
 }
 
-// Canonical writes v's numbers one way, items of an array too: an integer without sign of zero, fraction or exponent,
-// any other number as its exact decimal. Equal values then encode equally: a grant of slot 0 covers slot -0
+// Equal values encode equally: a grant of slot 0 covers slot -0
 func Canonical(v any) any {
 	switch v := v.(type) {
 	case json.Number:

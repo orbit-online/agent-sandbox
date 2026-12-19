@@ -12,10 +12,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The generators produce valid and invalid inputs at useful rates, by the oracle: each kind's valid share between a
-// fifth and nine tenths. go test -v logs the shares
-
-// sharesOracle is the oracle's view of the state machine's capabilities, without a world
 func sharesOracle() map[string]*oracleCap {
 	name := json.RawMessage(fmt.Sprintf(declVMName, "/run/vms/*/console.sock"))
 	infos := []capabilityInfo{

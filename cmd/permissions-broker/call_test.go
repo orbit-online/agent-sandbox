@@ -12,7 +12,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
-// commandBroker is a broker with the test command capability, its run replaced by script
 func commandBroker(t *testing.T, script string, answers ...string) (*broker, *capability, *fakeAsker) {
 	t.Helper()
 	b, f := testBroker(t, answers...)
@@ -26,19 +25,15 @@ func commandBroker(t *testing.T, script string, answers ...string) (*broker, *ca
 	return b, c, f
 }
 
-// A gate the test command waits at, so a call runs until the test lets it end: each run says it started, then waits
-// until the gate is open
 type cmdGate struct{ dir string }
 
 func newGate(t *testing.T) *cmdGate { return &cmdGate{dir: t.TempDir()} }
 
-// script is a test command that waits at the gate, then runs rest
 func (g *cmdGate) script(rest string) string {
 	return fmt.Sprintf("mktemp -p %[1]s started.XXXXXX >/dev/null; while [ ! -e %[1]s/open ]; do sleep 0.01; done; %[2]s",
 		g.dir, rest)
 }
 
-// waitStarted waits until n runs reached the gate
 func (g *cmdGate) waitStarted(t *testing.T, n int) {
 	t.Helper()
 	waitUntil(t, fmt.Sprintf("%d calls to start", n), func() bool {
@@ -54,7 +49,7 @@ func (g *cmdGate) open(t *testing.T) {
 	}
 }
 
-// waitSlotTaken waits until a call holds one of c's instance slots, so it's past the grant's lookup
+// A call holding a slot is past the lookup of its grant
 func waitSlotTaken(t *testing.T, c *capability) {
 	t.Helper()
 	waitUntil(t, "a call to take its instance's slot", func() bool {
@@ -69,7 +64,7 @@ func waitSlotTaken(t *testing.T, c *capability) {
 	})
 }
 
-// Everything a call carries is checked before the user is asked
+// P16
 func TestCallChecksFirst(t *testing.T) {
 	b, c, f := commandBroker(t, "cat", "allow")
 	c.Commands["run"].Arguments = map[string]json.RawMessage{
@@ -101,15 +96,14 @@ func TestCallChecksFirst(t *testing.T) {
 		Arguments: json.RawMessage(`{"n": 9}`), Reason: "testing"}); err != nil || f.count() != 1 {
 		t.Errorf("A valid call: %v, asked %d times", err, f.count())
 	}
-	// The user was told what the grant covers
 	if f.asked[0].Scope != hostcmd.Covers(c.Commands) || f.asked[0].Lease != defaultLease {
 		t.Errorf("Asked %+v", f.asked[0])
 	}
 }
 
-// A once grant covers the call it was made for, not one running beside it, and ends with it
+// P16
 func TestCallOnce(t *testing.T) {
-	// A third allow, for the request that mustn't get a once grant
+	// The third allow is for the request at the end, which mustn't get a once grant
 	g := newGate(t)
 	b, c, f := commandBroker(t, g.script("cat"), "allow", "allow", "allow")
 	first, second := make(chan error, 1), make(chan error, 1)
@@ -121,7 +115,7 @@ func TestCallOnce(t *testing.T) {
 	if gs := b.liveGrants(); len(gs) != 1 || gs[0].Lease != "once" {
 		t.Fatalf("Grants while the first call runs: %v", gs)
 	}
-	// It waits for the first's slot once the user was asked
+	// The second call waits for the slot of the first, after the user was asked
 	go func() {
 		_, err := callRun(b, peerAt(t, os.Getpid()), `{}`, "once")
 		second <- err
@@ -141,7 +135,7 @@ func TestCallOnce(t *testing.T) {
 	}
 }
 
-// A grant whose instance went away ends; a call on an instance that isn't there is refused without asking
+// P11
 func TestInstanceGone(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("VMS", dir)
@@ -175,7 +169,6 @@ func TestInstanceGone(t *testing.T) {
 	}
 }
 
-// What a call can't do: carry an array or multiline bounding value, and run once its grant ended while it waited
 func TestCallParamsRefused(t *testing.T) {
 	for _, schema := range []string{`{"type": "array", "items": {"type": "string"}, "description": "d"}`,
 		`{"type": "string", "multiline": true, "description": "d"}`} {
@@ -187,7 +180,6 @@ func TestCallParamsRefused(t *testing.T) {
 	}
 }
 
-// Once grants of an exclusive capability beside each other: the lock is the launcher's, held by both
 func TestCallOnceExclusive(t *testing.T) {
 	g := newGate(t)
 	b, c, f := commandBroker(t, g.script("cat"), "allow", "allow")
@@ -212,7 +204,7 @@ func TestCallOnceExclusive(t *testing.T) {
 	}
 }
 
-// The window may change a host command grant's lease, not its bounding values
+// P16
 func TestWindowKeepsBounding(t *testing.T) {
 	b, c, _ := commandBroker(t, "cat", "options")
 	go func() {

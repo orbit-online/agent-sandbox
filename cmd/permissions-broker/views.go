@@ -38,8 +38,7 @@ func (b *broker) liveGrants() []*grant {
 	return gs
 }
 
-// view is a copy of g for a response, taken under b.mu: the response is encoded outside it, while the grant's
-// holders may change
+// Copied under b.mu: the response is encoded outside it, while the holders of the grant may change
 func (b *broker) view(g *grant) *grant {
 	if g == nil {
 		return nil
@@ -56,7 +55,6 @@ func snapshot(g *grant) *grant {
 	return &c
 }
 
-// grantViews is liveGrants as copies, for responses
 func (b *broker) grantViews() []*grant {
 	gs := b.liveGrants()
 	b.mu.Lock()
@@ -67,7 +65,6 @@ func (b *broker) grantViews() []*grant {
 	return gs
 }
 
-// openWindow opens the Permissions window on the host, as a unit of its own
 func (b *broker) openWindow() error {
 	if len(b.cfg.Window) == 0 {
 		return errors.New("No window configured")

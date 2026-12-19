@@ -8,34 +8,23 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mounts"
 )
 
-// The config the module writes, which serve and cleanup read
 type config struct {
-	// The agent's name, which the notifications and the window put in their words ("Claude wants to …")
-	Agent string `json:"agent"`
-	AppID string `json:"appId"`
-	// The sandbox's name, <app>[-<launcher>]: its call units', its locks', netns-netkit's --name
-	Sandbox       string `json:"sandbox"`
-	GrantDir      string `json:"grantDir"`
-	ControlSocket string `json:"controlSocket"`
-	// The daemon's systemd unit, which call units are bound to
-	Unit string `json:"unit"`
-	// The launcher's slice, which call units join
-	Slice           string   `json:"slice"`
-	SandboxGrantDir string   `json:"sandboxGrantDir"`
-	Window          []string `json:"window"`
-	// Never granted as an attach source, whatever a ceiling says: every launcher's state directory and runtime
-	// directory
-	Denied []string `json:"denied"`
-	// What the folders capability may grant
-	Folders []mounts.Source `json:"folders"`
-	// netns-netkit, which the port capability runs; none without it
-	NetnsNetkit string `json:"netnsNetkit,omitempty"`
-	// Host command and host socket capabilities
-	Commands []commandConfig  `json:"commands"`
-	Sockets  []socketConfig   `json:"sockets"`
-	Grants   []standingConfig `json:"grants"`
-	// The launcher's static access (binds, devices, D-Bus rules, the network, what the module adds), for the window
-	Overview json.RawMessage `json:"overview,omitempty"`
+	Agent           string           `json:"agent"`
+	AppID           string           `json:"appId"`
+	Sandbox         string           `json:"sandbox"`
+	GrantDir        string           `json:"grantDir"`
+	ControlSocket   string           `json:"controlSocket"`
+	Unit            string           `json:"unit"`
+	Slice           string           `json:"slice"`
+	SandboxGrantDir string           `json:"sandboxGrantDir"`
+	Window          []string         `json:"window"`
+	Denied          []string         `json:"denied"`
+	Folders         []mounts.Source  `json:"folders"`
+	NetnsNetkit     string           `json:"netnsNetkit,omitempty"`
+	Commands        []commandConfig  `json:"commands"`
+	Sockets         []socketConfig   `json:"sockets"`
+	Grants          []standingConfig `json:"grants"`
+	Overview        json.RawMessage  `json:"overview,omitempty"`
 }
 
 func readConfig(path string) (config, error) {
@@ -47,7 +36,6 @@ func readConfig(path string) (config, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return cfg, fmt.Errorf("Parse config %s: %w", path, err)
 	}
-	// Code that knows no agent says so plainly; the module names it
 	if cfg.Agent == "" {
 		cfg.Agent = "The agent"
 	}
@@ -66,7 +54,6 @@ func readConfig(path string) (config, error) {
 	return cfg, nil
 }
 
-// loadCapabilities makes the config's capabilities: folders, ports, host commands and host sockets
 func loadCapabilities(cfg config) (map[string]*capability, error) {
 	caps := map[string]*capability{}
 	folders, err := foldersCap(cfg.Folders)

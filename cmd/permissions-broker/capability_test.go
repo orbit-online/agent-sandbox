@@ -27,8 +27,7 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-// An opaque parameter (a CSR) is data for a host command: longer than the notification could show, so it shows a digest,
-// and still free of control characters, so it can't forge lines of its own
+// P7: an opaque value is free of control characters too, so it can't forge lines of the notification
 func TestOpaqueParam(t *testing.T) {
 	c := testCap(t, "command")
 	c.Params["csr"] = json.RawMessage(`{"type": "string", "opaque": true, "description": "a CSR"}`)
@@ -65,7 +64,7 @@ func TestOpaqueParam(t *testing.T) {
 
 func TestExclusive(t *testing.T) {
 	b, _ := testBroker(t, "allow")
-	other, _ := testBroker(t, "allow", "allow") // both now see its XDG_RUNTIME_DIR, the host-wide lock directory
+	other, _ := testBroker(t, "allow", "allow") // sets XDG_RUNTIME_DIR for both: one host-wide lock directory
 	other.cfg.Sandbox = "other"
 	c := testCap(t, "command")
 	c.Exclusive = true
@@ -92,8 +91,6 @@ func TestUnitPrefixes(t *testing.T) {
 	if string(data) != "systemctl --user stop perm-claude-desktop-work_*\nsystemctl --user stop perm-claude-desktop_*\n" {
 		t.Errorf("Stopped:\n%s", data)
 	}
-	// A sandbox's pattern doesn't reach the units of one whose name starts with its own, as a named launcher's does its
-	// app's default launcher's, nor the other way round
 	for _, c := range [][2]string{
 		{"claude-desktop", "claude-desktop-work"},
 		{"claude-desktop-work", "claude-desktop-work-2"},
@@ -105,8 +102,7 @@ func TestUnitPrefixes(t *testing.T) {
 	}
 }
 
-// P13: the lock is on the instance, not on all the parameters: another value of a parameter that isn't the instance
-// doesn't get a second launcher the same VM
+// P13: the lock is on the instance, not on all the parameters
 func TestExclusiveInstance(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	other, _ := testBroker(t, "allow")
@@ -123,8 +119,7 @@ func TestExclusiveInstance(t *testing.T) {
 	}
 }
 
-// P13: a sandbox's cleanup removes its own locks, and not one another daemon is making: a lock is never visible without
-// its sandbox's name
+// P13
 func TestRemoveLocks(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	c := testCap(t, "command")
@@ -155,8 +150,7 @@ func TestRemoveLocks(t *testing.T) {
 	}
 }
 
-// The locks lie where host sockets are refused, so no grant reaches them: a sandbox with one could remove another
-// launcher's lock or forge one
+// A host socket grant on the lock directory would let the sandbox remove or forge the lock of another launcher
 func TestLockDirRefused(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	for _, p := range []string{lockDir(), filepath.Join(lockDir(), "x")} {

@@ -15,11 +15,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// swapMain is the sandbox's swap of a mountpoint in M1, run in a user and mount namespace of its own below it (unshare
-// -Urm): with an fd on the directory holding it, it pivots to a tmpfs and detaches the old root, so the mountpoint is
-// no mount in its own namespace any more, and the kernel lets it rename that directory. In its place it puts
-// $SWAP_FILE with $SWAP_PAYLOAD's content in a new directory, or a link to $SWAP_LINK. Writes "ok" or the error to
-// $SWAP_DONE
 func swapMain() {
 	done, err := os.OpenFile(os.Getenv("SWAP_DONE"), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -33,6 +28,8 @@ func swapMain() {
 	os.Exit(0)
 }
 
+// The kernel renames a mountpoint of M1 for a process in a mount namespace below it once the mountpoint is no mount
+// there: hence the pivot to a tmpfs and the detach of the old root
 func swap() error {
 	name, link, file := os.Getenv("SWAP_NAME"), os.Getenv("SWAP_LINK"), os.Getenv("SWAP_FILE")
 	payload, _ := os.ReadFile(os.Getenv("SWAP_PAYLOAD"))
@@ -74,7 +71,6 @@ func swap() error {
 	return err
 }
 
-// attackSwap runs swapMain in the stand-in, below it, and waits for it. env: its SWAP_ variables
 func attackSwap(t *testing.T, stdin io.Writer, out interface{ ReadString(byte) (string, error) }, env ...string) {
 	t.Helper()
 	self, _ := os.Executable()
@@ -108,12 +104,10 @@ func standInCmd(t *testing.T, stdin io.Writer, out interface{ ReadString(byte) (
 	}
 }
 
-// S12: the sandbox swaps the store directory holding the daemon's binary in M1 for its own. The helpers that act in
-// M1 (make-shared, move-tree, detach) still run the daemon's binary: a grant mounts and ends, and the sandbox's never
-// runs
+// S12
 func TestAttackStoreSwap(t *testing.T) {
-	// x/store stands in for /nix/store, holding the daemon's binary on the host. In M1, x is w (the sandbox's rw /nix)
-	// and x/store a bind of the host's on w/store, as nixpak binds them
+	// x stands in for /nix and x/store for the host store. M1 has w, the read-write /nix of the sandbox, at x, and the
+	// host store bound on w/store, as nixpak binds them
 	x, w := t.TempDir(), t.TempDir()
 	for _, d := range []string{x + "/store", w + "/store"} {
 		if err := os.Mkdir(d, 0o755); err != nil {
@@ -172,8 +166,6 @@ func TestAttackStoreSwap(t *testing.T) {
 	}
 }
 
-// The sandbox swaps the grant directory in M1 for a link to a directory where another mount of M1 sits under a grant's
-// name. A revoke doesn't unmount that one
 func TestAttackGrantDirSwap(t *testing.T) {
 	src := t.TempDir()
 	b, stdin, out := sandboxC(t, "allow")
@@ -207,7 +199,6 @@ func TestAttackGrantDirSwap(t *testing.T) {
 	}
 }
 
-// mountOf finds the device and root of the mount at mountpoint, the last one there
 func mountOf(lines []mountinfo.Line, mountpoint string) (dev, root string) {
 	for _, l := range lines {
 		if l.Point == mountpoint {
@@ -217,8 +208,7 @@ func mountOf(lines []mountinfo.Line, mountpoint string) (dev, root string) {
 	return dev, root
 }
 
-// P5: the sandbox renames the grant directory in M1 while a process of its has its working directory on a grant. The
-// grant's mounts are known by id, not by path: the revoke still lists it
+// P5: the mounts of a grant are known by id, so a rename of the grant directory hides no holder
 func TestAttackGrantDirRenameHolders(t *testing.T) {
 	src := t.TempDir()
 	b, stdin, out := sandboxC(t, "allow")

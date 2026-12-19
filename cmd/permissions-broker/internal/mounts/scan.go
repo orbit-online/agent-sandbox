@@ -14,12 +14,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The holders' scan: which processes in the sandbox still reach an attach grant's files after its detach, which ends
-// its mounts in every namespace it propagated to, but not what's open on them, nor copies made elsewhere
-
-// A process in the sandbox holding files, mappings, its working directory or a mount of its own of a grant. Start
-// (its start time) tells it from a later process with the same pid. Possible: it holds a file of the grant's
-// filesystem on a mount no mountinfo shows, which the daemon can't tie to the grant's files
+// Start tells it from a later process with the same pid. Possible: it holds a file of the filesystem of the grant
+// that the daemon can't tie to the files of the grant
 type Holder struct {
 	Pid      int    `json:"pid"`
 	Comm     string `json:"comm"`
@@ -27,15 +23,13 @@ type Holder struct {
 	Possible bool   `json:"possible,omitempty"`
 }
 
-// How long the holders' scan may take: the sandbox decides how many processes and files there are
 var holdersTimeout = 10 * time.Second
 
-// Called as the scan starts, for the tests
+// A test hook
 var ScanStarts = func() {}
 
-// tasks lists the /proc directories of pid's threads. Each may have a working directory, root, file table and mount
-// namespace of its own (unshare with CLONE_FS, CLONE_FILES or CLONE_NEWNS on one thread), which the thread group
-// leader's entries don't show
+// Each thread may have a working directory, root, file table and mount namespace of its own (unshare on one
+// thread), which the entries of the leader don't show
 func tasks(pid int) []string {
 	entries, _ := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
 	dirs := make([]string, 0, len(entries))
@@ -45,7 +39,6 @@ func tasks(pid int) []string {
 	return dirs
 }
 
-// mntNs is the mount namespace of the task or process at dir in /proc, by inode
 func mntNs(dir string) (uint64, bool) {
 	var st unix.Stat_t
 	if unix.Stat(dir+"/ns/mnt", &st) != nil {
@@ -54,27 +47,24 @@ func mntNs(dir string) (uint64, bool) {
 	return st.Ino, true
 }
 
-// The mounts the sandbox's processes see, from every mount namespace one of their threads is in
 type mountView struct {
 	m        *GrantMount
 	deadline time.Time
-	// Every mount in a mountinfo read, the daemon's own included: a file on none of them is on a detached mount (a
-	// lazy unmount's, open_tree's), or in a namespace no process is in
+	// Every mount of the mountinfo files read, those of the daemon included: a file on none of them is on a detached
+	// mount (of a lazy unmount, of open_tree) or in a namespace no process is in
 	visible map[uint64]bool
-	// The grant's mounts, and mounts of its filesystem and root a process made elsewhere; the namespaces (by inode)
-	// holding one of the latter
+	// copies: the mounts of the grant, and those of its filesystem and root a process made elsewhere, by id.
+	// rebinds: the namespaces holding one, by inode
 	copies, rebinds map[uint64]bool
-	// The namespaces with a mount of the grant's filesystem whose line was too long to read its root from
+	// The namespaces with a mount of the filesystem of the grant whose line was too long to read its root from
 	unsure map[uint64]bool
-	// What the sandbox's own mount table has of the grant's filesystem once the grant is detached, by root: another
-	// live grant's mount, a bind the sandbox started with. Read-write, or read-only alone
+	// What the mount table of the sandbox has of the filesystem of the grant once the grant is detached, by root:
+	// another grant, a bind the sandbox started with
 	reachRW, reachRO map[string]bool
-	// contains' answers, by path and inode
-	tried map[string]bool
+	tried            map[string]bool
 }
 
-// viewMounts reads the mountinfo of each mount namespace of the processes' threads once, keeping no line: the sandbox
-// picks how many there are. m1 is the sandbox's own mount table, read after the detach
+// Keeps no line: the sandbox picks how many there are. m1 is read after the detach
 func viewMounts(pids []int, m *GrantMount, m1 []mountinfo.Line, deadline time.Time) *mountView {
 	v := &mountView{m: m, deadline: deadline, visible: map[uint64]bool{}, copies: map[uint64]bool{m.id: true},
 		rebinds: map[uint64]bool{}, unsure: map[uint64]bool{}, reachRW: map[string]bool{}, reachRO: map[string]bool{},
@@ -92,7 +82,6 @@ func viewMounts(pids []int, m *GrantMount, m1 []mountinfo.Line, deadline time.Ti
 	seen := map[uint64]bool{}
 	for _, pid := range pids {
 		for _, task := range tasks(pid) {
-			// Per thread, not per process: each may be in a mount namespace of its own
 			if time.Now().After(deadline) {
 				return v
 			}
@@ -122,7 +111,6 @@ func viewMounts(pids []int, m *GrantMount, m1 []mountinfo.Line, deadline time.Ti
 	return v
 }
 
-// until reads r up to a deadline, after which it's at its end
 type until struct {
 	r        io.Reader
 	deadline time.Time
@@ -135,8 +123,7 @@ func (u until) Read(p []byte) (int, error) {
 	return u.r.Read(p)
 }
 
-// eachMount calls mount for each mount of the mountinfo file at path, as far as it gets by the deadline: a namespace
-// holds as many mounts, with lines as long, as the sandbox likes
+// A namespace holds as many mounts, with lines as long, as the sandbox likes
 func eachMount(path string, deadline time.Time, mount func(mountinfo.Line)) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -149,11 +136,6 @@ func eachMount(path string, deadline time.Time, mount func(mountinfo.Line)) {
 	})
 }
 
-// HoldersAfter lists, after the detach, the processes in the sandbox still holding the grant: a working directory,
-// root or open file on its mounts (by mount id, which an open file keeps) or on a detached mount of its files, a
-// mapping of one of its files, or a mount of their own of the same filesystem and root, which a process can make in a
-// mount namespace of its own and the detach doesn't reach. Every thread counts. Best effort: an fd in flight in an SCM_RIGHTS message or registered with
-// io_uring shows nowhere in /proc, and keeps the grant readable until it's closed or the sandbox ends
 func HoldersAfter(s Sandbox, m *GrantMount) []Holder {
 	ScanStarts()
 	deadline := time.Now().Add(holdersTimeout)
@@ -185,9 +167,6 @@ func HoldersAfter(s Sandbox, m *GrantMount) []Holder {
 	return hs
 }
 
-// holds reports whether a thread of pid has a mount of the grant's in its mount namespace, or its working directory,
-// root or an open file on the grant; or possibly: a file on a detached mount of its filesystem, or a mount of its
-// filesystem whose line was too long to read
 func (v *mountView) holds(pid int) (held, possible bool) {
 	for _, task := range tasks(pid) {
 		ns, ok := mntNs(task)
@@ -215,8 +194,8 @@ func (v *mountView) holds(pid int) (held, possible bool) {
 	return false, possible
 }
 
-// file reports whether path (a magic link in /proc) leads to the grant: on one of its mounts, or on a mount no
-// mountinfo shows, of the grant's filesystem, where /proc names one of the grant's files; possibly, if it names none
+// A file on a mount no mountinfo shows is on a detached mount: of the grant if /proc names one of its files, possibly
+// of the grant if not
 func (v *mountView) file(path string) (held, possible bool) {
 	var stx unix.Statx_t
 	if unix.Statx(unix.AT_FDCWD, path, 0, unix.STATX_MNT_ID|unix.STATX_INO, &stx) != nil ||
@@ -236,9 +215,8 @@ func (v *mountView) file(path string) (held, possible bool) {
 	return false, true
 }
 
-// contains reports whether path, as /proc names a file (on a detached mount, relative to its root; on a copy, below
-// its mount point), names the grant's file ino: some tail of it, resolved beneath the grant's tree without links, is
-// that inode. Not a file deleted since
+// /proc names a file on a detached mount relative to its root, and one on a copy below its mount point, so every tail
+// of path is looked up beneath the tree of the grant
 func (v *mountView) contains(path string, ino uint64) bool {
 	if strings.HasSuffix(path, " (deleted)") {
 		return false
@@ -257,7 +235,6 @@ func (v *mountView) contains(path string, ino uint64) bool {
 	return found
 }
 
-// inTree stats rel beneath the grant's tree, without following links or leaving it
 func (v *mountView) inTree(rel string) (unix.Stat_t, bool) {
 	var st unix.Stat_t
 	if rel == "" {
@@ -272,12 +249,8 @@ func (v *mountView) inTree(rel string) (unix.Stat_t, bool) {
 	return st, unix.Fstat(fd, &st) == nil
 }
 
-// mapped reports whether pid maps one of the grant's files, its threads sharing their mappings. /proc/<pid>/map_files
-// would give each mapping's mount, but following its links takes CAP_SYS_ADMIN or CAP_CHECKPOINT_RESTORE in the
-// initial user namespace. /proc/<pid>/maps gives the device (the superblock's, as mountinfo has it), inode and path: a
-// mapping on the grant's filesystem is the grant's when its path names that inode beneath the grant's tree, as for a
-// file on a detached mount. One deleted since is possibly the grant's when its path's directory, relative to a
-// detached mount's root, is one of the grant's
+// Not map_files, which would give the mount of each mapping: following its links takes CAP_SYS_ADMIN or
+// CAP_CHECKPOINT_RESTORE in the initial user namespace. maps gives the device of the superblock
 func (v *mountView) mapped(pid int) (held, possible bool) {
 	f, err := os.Open(fmt.Sprintf("/proc/%d/maps", pid))
 	if err != nil {
@@ -309,8 +282,7 @@ func (v *mountView) mapped(pid int) (held, possible bool) {
 	return held, possible && !held
 }
 
-// parseMapsLine reads a line of /proc/<pid>/maps: address range, permissions, offset, device (major:minor in hex),
-// inode, and the path, which may hold spaces
+// The path may hold spaces
 func parseMapsLine(line string) (dev, ino uint64, path string, ok bool) {
 	var f [5]string
 	rest := line
@@ -328,8 +300,7 @@ func parseMapsLine(line string) (dev, ino uint64, path string, ok bool) {
 	return unix.Mkdev(uint32(maj), uint32(mn)), ino, strings.TrimLeft(rest, " "), true
 }
 
-// StartTime is a running process's start time, in clock ticks since boot (field 22 of /proc/<pid>/stat). Not for a
-// zombie: it holds nothing any more
+// StartTime is field 22 of /proc/<pid>/stat. None for a zombie, which holds nothing any more
 func StartTime(pid int) (uint64, bool) {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {

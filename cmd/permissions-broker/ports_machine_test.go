@@ -13,7 +13,6 @@ import (
 	"pgregory.net/rapid"
 )
 
-// A port the machine asks for, and the one of them its config grants standing
 var (
 	machinePorts = []string{"tcp-1", "tcp-2", "udp-1"}
 	standingPort = "udp-1"
@@ -26,11 +25,6 @@ func portParams(p string) json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{"port":%d,"protocol":%q}`, port, proto))
 }
 
-// portMachine drives the port capability through the actions models/protocol has for it (P18): requests answered,
-// releases and revokes, time passing, the helper failing to grant, to print the addresses, to revoke or to revoke them
-// all and recovering, a crash with its cleanup and a start. Its own state is the model's, the oracle after every step:
-// the ports the helper has on are those of the live grants and at most the closing ones, which the broker tracks, and
-// once the helper revokes again every closing port goes off
 type portMachine struct {
 	t   *testing.T
 	p   peer
@@ -39,11 +33,10 @@ type portMachine struct {
 	nk  fakeNetkit
 	clk *fakeClock
 	cv  *clockView
-	// The model: live grants by port, with their expiry (zero for standing) and id; the ports whose revoke failed,
-	// closing; the standing grant ended; the gate of the capability; the helper failing to grant, to print the addresses,
-	// to revoke, and to revoke all
-	live             map[string]time.Time
-	ids              map[string]string
+	// Expiry by port, zero for the standing grant
+	live map[string]time.Time
+	ids  map[string]string
+	// Ports whose revoke failed
 	closing          map[string]bool
 	standingOver     bool
 	refused          int
@@ -54,6 +47,7 @@ type portMachine struct {
 	revokeAllFailing bool
 }
 
+// P18
 func TestPortMachine(t *testing.T) {
 	p := peerAt(t, os.Getpid())
 	retries := revokeRetries
@@ -68,7 +62,6 @@ func TestPortMachine(t *testing.T) {
 	})
 }
 
-// start is a daemon starting: it grants the standing port
 func (m *portMachine) start(rt *rapid.T, cfg config, caps map[string]*capability, sb *sandbox) {
 	b, err := newBroker(cfg, caps, sb, m.f.ask)
 	if err != nil {
@@ -83,7 +76,6 @@ func (m *portMachine) start(rt *rapid.T, cfg config, caps map[string]*capability
 	m.syncIDs()
 }
 
-// syncIDs learns the grant ids of the live ports from the broker
 func (m *portMachine) syncIDs() {
 	for _, g := range m.b.liveGrants() {
 		for _, p := range machinePorts {
@@ -125,13 +117,11 @@ func (m *portMachine) Request(rt *rapid.T) {
 	}
 	if err == nil {
 		m.ids[p] = g.ID
-		// Switched on again: no longer closing
 		delete(m.closing, p)
 	}
 }
 
-// grant is the live of a grant of p that isn't live: made, or failed with its port off, or closing when the helper
-// switched it on, failed to print the addresses and fails to revoke it
+// A grant that fails on the addresses had its port switched on already: it ends like a live one
 func (m *portMachine) grant(p string, exp time.Time) refusal {
 	switch {
 	case m.failing:
@@ -144,7 +134,6 @@ func (m *portMachine) grant(p string, exp time.Time) refusal {
 	return ""
 }
 
-// off is the end of the grant of p: its port closing while the helper fails to revoke
 func (m *portMachine) off(p string) {
 	delete(m.live, p)
 	if m.revokeFailing {
@@ -212,7 +201,6 @@ func (m *portMachine) RevokeAllFails(rt *rapid.T) {
 	m.nk.fail(m.t, "revoke-all", m.revokeAllFailing)
 }
 
-// Recover: the helper revokes again, and time passes until the broker closed every closing port
 func (m *portMachine) Recover(rt *rapid.T) {
 	if m.revokeFailing {
 		m.RevokeFails(rt)
@@ -229,7 +217,6 @@ func (m *portMachine) Recover(rt *rapid.T) {
 	}
 }
 
-// closingOf is what the broker has closing
 func (m *portMachine) closingOf() []string {
 	m.b.mu.Lock()
 	states := maps.Clone(m.b.ports)
@@ -246,9 +233,7 @@ func (m *portMachine) closingOf() []string {
 	return out
 }
 
-// Crash is the daemon dying, the cleanup of its unit and a new daemon. Nothing of the old one runs on: its timers die,
-// and its ports stay locked, so no revoke of a closing port is tried after. While the helper fails to revoke all, the
-// cleanup tries again and the ports stay on, until the helper recovers
+// The ports of the old daemon stay locked and its timers die, so nothing of it runs on, no retried revoke either
 func (m *portMachine) Crash(rt *rapid.T) {
 	m.b.mu.Lock()
 	for _, s := range m.b.ports {
@@ -299,8 +284,6 @@ func (m *portMachine) Crash(rt *rapid.T) {
 	}
 }
 
-// Check: the live grants are the model's, every one has its port on, and a port on without one is closing in the
-// model and in the broker
 func (m *portMachine) Check(rt *rapid.T) {
 	want := slices.Sorted(maps.Keys(m.live))
 	covered := func(on []string) bool {

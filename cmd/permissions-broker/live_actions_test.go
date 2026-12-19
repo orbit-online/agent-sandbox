@@ -13,13 +13,7 @@ import (
 	"pgregory.net/rapid"
 )
 
-// The live state machine's actions (live_test.go), as machine_requests_test.go, machine_answers_test.go and
-// machine_actions_test.go have them, on the real sockets. Not live: notification clicks and Options (the VM's
-// notification server is a fake that never answers), time passing (no fake clock: leases are long enough not to run
-// out), instances and other launchers (the test capabilities have neither)
-
-// shape is what the live machine's requests are drawn from: the declarations the daemon lists, folders more often
-// (more of their requests are refused), beneath the ceiling and around it
+// Folders twice: more of their requests are refused
 func (mc *liveMachine) shape() requestShape {
 	return requestShape{caps: mc.lv.caps, ids: []string{liveCmd, liveSock, liveFolder, liveFolder},
 		callIDs: []string{liveCmd, liveCmd, liveSock}, hint: mc.hint}
@@ -33,7 +27,7 @@ func (mc *liveMachine) hint(t *rapid.T, id, arg string) (string, bool) {
 	return encodeString(t, drawPath(t, []string{lv.root, lv.root, lv.root + "/sub", lv.outside, "/srv/mounted"})), true
 }
 
-// drawLiveLease draws a lease as drawLease does, but no duration shorter than an hour: nothing runs out here
+// Nothing may run out here: there is no fake clock
 func drawLiveLease(t *rapid.T) string {
 	return rapid.Custom(drawLease).Filter(func(l string) bool {
 		d, ok := oracleDuration(l)
@@ -41,7 +35,6 @@ func drawLiveLease(t *rapid.T) string {
 	}).Draw(t, "live lease")
 }
 
-// draw draws a request or call, with no lease that could run out while the machine runs
 func (mc *liveMachine) draw(t *rapid.T, call bool) wire.Request {
 	mc.tags++
 	req := mc.shape().draw(t, call, fmt.Sprintf("why%d", mc.tags))
@@ -51,30 +44,27 @@ func (mc *liveMachine) draw(t *rapid.T, call bool) wire.Request {
 	return req
 }
 
-// Request: one request from inside, of any type and lease
 func (mc *liveMachine) Request(t *rapid.T) {
 	mc.request(t, mc.anonymous(t), mc.draw(t, false), 1)
 }
 
-// Call: the host command's call, under a grant that covers it or asking for one
 func (mc *liveMachine) Call(t *rapid.T) {
 	mc.request(t, mc.anonymous(t), mc.draw(t, true), 1)
 }
 
-// Flood: the same request several times at once from one process (P14: one question)
+// P14
 func (mc *liveMachine) Flood(t *rapid.T) {
 	mc.request(t, mc.anonymous(t), mc.draw(t, rapid.Bool().Draw(t, "call")), rapid.IntRange(2, 4).Draw(t, "copies"))
 }
 
-// ShareInside: the share asked from where the app runs: refused (S9)
+// S9
 func (mc *liveMachine) ShareInside(t *rapid.T) {
 	if res := mc.anonymous(t).do(t, wire.Request{Op: "share"}); !strings.Contains(res.Error, "outer mount namespace") {
 		mc.fatalf(t, "Share from inside: %+v", res)
 	}
 }
 
-// clearOfBlocks waits until no capability's refusal block ends within two seconds, the time between the daemon's
-// clock and ours
+// Two seconds of slack between the clock of the daemon and the clock of the test
 func (mc *liveMachine) clearOfBlocks() {
 	for _, g := range mc.m.gates {
 		if d := time.Until(g.blockedUntil); d > -2*time.Second && d < 2*time.Second {
@@ -111,7 +101,6 @@ func (mc *liveMachine) request(t *rapid.T, who *liveProc, req wire.Request, copi
 	}
 	var asked *pending
 	if v.kind == "ask" {
-		// What the broker answered instead, if it did
 		for deadline := time.Now().Add(liveSettle); asked == nil; time.Sleep(20 * time.Millisecond) {
 			for _, q := range mc.lv.control(wire.Request{Op: "state"}).Pending {
 				if !known[q.ID] {
@@ -124,7 +113,6 @@ func (mc *liveMachine) request(t *rapid.T, who *liveProc, req wire.Request, copi
 			}
 		}
 	}
-	// The answers there are: all of them, or all but the one waiting for the user
 	want := copies
 	if v.kind == "ask" {
 		want--
@@ -165,7 +153,7 @@ func (mc *liveMachine) request(t *rapid.T, who *liveProc, req wire.Request, copi
 	}
 }
 
-// delivered checks a request's grant and, for a call, the validity the command was given (P10)
+// P10
 func (mc *liveMachine) delivered(t *rapid.T, g *refGrant, res response, call bool) {
 	if res.Error != "" || res.Grant == nil || res.Grant.ID != g.id {
 		mc.fatalf(t, "Grant %s %s not delivered: %s %+v", g.cap, g.params, res.Error, res.Grant)
@@ -187,7 +175,7 @@ func (mc *liveMachine) delivered(t *rapid.T, g *refGrant, res response, call boo
 	}
 }
 
-// asked checks the question as the window shows it (P7: the daemon's summary, the reason folded) and notes it pending
+// P7
 func (mc *liveMachine) asked(t *rapid.T, q *pending, req wire.Request, v verdict, done chan response) {
 	tag, _, _ := strings.Cut(req.Reason, ":")
 	leaked := strings.HasPrefix(tag, "why") && strings.Contains(q.Summary, tag) ||
@@ -201,7 +189,6 @@ func (mc *liveMachine) asked(t *rapid.T, q *pending, req wire.Request, v verdict
 	mc.m.gate(req.Capability).asking[v.params] = true
 }
 
-// drawGrant picks a live grant's id, one that ended, or garbage
 func (mc *liveMachine) drawGrant(t *rapid.T) string {
 	var live []string
 	for _, g := range mc.m.ordered() {
@@ -210,7 +197,6 @@ func (mc *liveMachine) drawGrant(t *rapid.T) string {
 	return drawGrantID(t, live, mc.m.stale)
 }
 
-// Release: release from inside, which ends the grant
 func (mc *liveMachine) Release(t *rapid.T) {
 	id := mc.drawGrant(t)
 	res := mc.anonymous(t).do(t, wire.Request{Op: "release", Grant: id})
@@ -228,8 +214,7 @@ func (mc *liveMachine) Release(t *rapid.T) {
 	mc.waitEnded(t, mc.m.endWhere(func(o *refGrant) bool { return o == g })...)
 }
 
-// Connect: the sandbox connects to the echo socket's address. Under a live grant what it sends comes back from the
-// host, and the connection stays open (checked after every step); without one it's closed at once
+// P17
 func (mc *liveMachine) Connect(t *rapid.T) {
 	mc.tags++
 	key := "c" + strconv.Itoa(mc.tags)
@@ -246,7 +231,7 @@ func (mc *liveMachine) Connect(t *rapid.T) {
 	}
 }
 
-// Lock: logind locks alice's graphical session; lock leases end (P9)
+// P9
 func (mc *liveMachine) Lock(t *rapid.T) {
 	if out, err := exec.Command("loginctl", "lock-session", mc.lv.lockSess).CombinedOutput(); err != nil {
 		mc.fatalf(t, "Lock: %v: %s", err, out)
@@ -254,7 +239,6 @@ func (mc *liveMachine) Lock(t *rapid.T) {
 	mc.waitEnded(t, mc.m.endWhere(func(g *refGrant) bool { return g.lease == "lock" })...)
 }
 
-// Revoke: the user revokes a grant in the window; a standing grant stays ended until a restart
 func (mc *liveMachine) Revoke(t *rapid.T) {
 	id := mc.drawGrant(t)
 	res := mc.lv.control(wire.Request{Op: "revoke", Grant: id})
@@ -272,8 +256,7 @@ func (mc *liveMachine) Revoke(t *rapid.T) {
 	mc.waitEnded(t, mc.m.endWhere(func(o *refGrant) bool { return o == g })...)
 }
 
-// Restart: systemctl restarts the daemon. Its grants end with it (ExecStopPost, call units bound to it, its
-// connections), its questions go unanswered; the new one starts from its standing grants alone, the ended ones too (P12)
+// P12
 func (mc *liveMachine) Restart(t *rapid.T) {
 	m := mc.m
 	pending := m.pending

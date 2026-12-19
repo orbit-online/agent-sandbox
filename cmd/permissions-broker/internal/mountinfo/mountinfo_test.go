@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// A line past MaxLine is cut, with its id and device kept, and the lines after it are read. One of exactly MaxLine
-// is whole, and so is a last line without a newline
 func TestParseLongLine(t *testing.T) {
 	head := "36 35 98:0 /root "
 	tail := " rw,noatime shared:7 master:1 - ext3 /dev/root rw"

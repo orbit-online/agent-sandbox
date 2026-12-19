@@ -12,8 +12,7 @@ import (
 	"pgregory.net/rapid"
 )
 
-// Check: after every action the live system matches the reference, waiting a while for what it does on its own.
-// Pending requests near the daemon's two minutes are denied first
+// A request close to the two minutes after which the daemon denies it is denied here first
 func (mc *liveMachine) Check(t *rapid.T) {
 	for _, p := range slices.Clone(mc.m.pending) {
 		if time.Since(p.asked) > 90*time.Second {
@@ -22,7 +21,7 @@ func (mc *liveMachine) Check(t *rapid.T) {
 	}
 	m := mc.m
 	for id, r := range m.grants {
-		// P1: only after an Allow, or a standing grant from the config the user hasn't ended
+		// P1
 		if r.lease == "standing" && !m.isStanding(r.cap, r.params) ||
 			r.lease != "standing" && !m.consented[storeKey{r.cap, r.params}] {
 			mc.fatalf(t, "Grant %s (%s %s %s) without consent or a standing grant", id, r.cap, r.params, r.lease)
@@ -47,7 +46,7 @@ func (mc *liveMachine) compare(t *rapid.T) error {
 	if st.Error != "" {
 		return fmt.Errorf("State: %s", st.Error)
 	}
-	// P1, P4: the window's grants are the reference's, with their leases
+	// P1, P4
 	got := map[string]*grant{}
 	for _, g := range st.Grants {
 		got[g.ID] = g
@@ -66,7 +65,7 @@ func (mc *liveMachine) compare(t *rapid.T) error {
 		}
 		if r.cap == liveFolder {
 			folders = append(folders, id)
-			// P3: beneath its ceiling
+			// P3
 			if g.Source != lv.root && !strings.HasPrefix(g.Source, lv.root+"/") {
 				return fmt.Errorf("Folder grant %s of %s", id, g.Source)
 			}
@@ -90,8 +89,7 @@ func (mc *liveMachine) compare(t *rapid.T) error {
 	return mc.compareDelivery(t, folders)
 }
 
-// compareDelivery: P4, P11. Mounts and mountpoints for live folder grants only, in the outer mount namespace and where
-// the app runs, and the echo socket's address there from the daemon's start
+// P4, P11
 func (mc *liveMachine) compareDelivery(t *rapid.T, folders []string) error {
 	lv := mc.lv
 	entries, _ := os.ReadDir(lv.cfg.GrantDir)
@@ -131,7 +129,7 @@ func (mc *liveMachine) compareDelivery(t *rapid.T, folders []string) error {
 	return nil
 }
 
-// checkConns: the connections to the echo socket whose grant ended are closed (P4), the others still reach the host
+// P4
 func (mc *liveMachine) checkConns(t *rapid.T) {
 	for key, id := range mc.conns {
 		res := mc.anonymous(t).do(t, wire.Request{Op: "probe", Grant: key, Reason: "probe " + key})

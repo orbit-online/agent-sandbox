@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// A config without an agent says "The agent", one with names it
 func TestConfigAgent(t *testing.T) {
 	dir := t.TempDir()
 	for _, c := range []struct{ json, want string }{{`{}`, "The agent"}, {`{"agent": "Claude"}`, "Claude"}} {

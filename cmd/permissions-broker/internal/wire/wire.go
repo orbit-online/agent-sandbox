@@ -1,5 +1,4 @@
-// Package wire is the broker's protocol on request.sock and control.sock, as its clients speak it: a JSON request,
-// a JSON answer
+// Package wire is the protocol of the broker on request.sock and control.sock, as its clients speak it
 package wire
 
 import (
@@ -13,9 +12,7 @@ import (
 )
 
 const (
-	// No answer in this long denies
-	AskTimeout = 2 * time.Minute
-	// Once the user opens the window on a request, it waits this long at most
+	AskTimeout     = 2 * time.Minute
 	OptionsTimeout = 10 * time.Minute
 )
 
@@ -27,26 +24,24 @@ type Request struct {
 	Reason     string          `json:"reason,omitempty"`
 	Lease      string          `json:"lease,omitempty"`
 	Grant      string          `json:"grant,omitempty"`
-	// call: the host command, and its free arguments (Params holds the bounding ones)
+	// call: Params holds the bounding arguments, Arguments the free ones
 	Command   string          `json:"command,omitempty"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
-	// control.sock's answer to a pending request
+	// control.sock: the answer to a pending request
 	Pending string `json:"pending,omitempty"`
 	Allow   bool   `json:"allow,omitempty"`
-	// control.sock's end: the ended grants whose holders to end, as the window shows them
+	// control.sock, end: the ended grants whose holders to end
 	Grants []string `json:"grants,omitempty"`
 }
 
-// ErrNotRunning is Call's error when nothing listens at the socket
+// ErrNotRunning is the error of Call when nothing listens at the socket
 var ErrNotRunning = errors.New("The permissions broker isn't running")
 
-// Call sends one request and decodes the answer into res, or returns the error it carries. A request waits for the
-// user: two minutes, or ten with the window open
 func Call(socket string, req Request, res any) error {
 	return CallContext(context.Background(), socket, req, res)
 }
 
-// CallContext is Call that hangs up when ctx ends, which withdraws a request the user is asked about
+// CallContext hangs up when ctx ends, which withdraws a request the user is asked about
 func CallContext(ctx context.Context, socket string, req Request, res any) error {
 	conn, err := net.Dial("unix", socket)
 	if err != nil {

@@ -11,10 +11,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Guards of host sockets that the end-to-end tests don't reach
-
-// A revoke while splice connects to the host: the host's end is closed whole once it connects, not left half-open
-// with nothing to end it
 func TestRevokeWhileDialing(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	dir := t.TempDir()
@@ -28,7 +24,7 @@ func TestRevokeWhileDialing(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.caps[c.id()] = c
-	// Set before the grant starts the address's accept loop, which reads it: the loop's start orders the two
+	// Set before the grant starts the accept loop that reads it, so the start of the loop orders the two
 	dialing, revoked := make(chan struct{}), make(chan struct{})
 	beforeDial = func() { close(dialing); <-revoked }
 	t.Cleanup(func() { beforeDial = func() {} })
@@ -56,8 +52,7 @@ func TestRevokeWhileDialing(t *testing.T) {
 	}
 }
 
-// hungUp reports whether conn's peer closed it whole within d: POLLHUP, which a shutdown of its writing alone doesn't
-// raise
+// POLLHUP: the peer closed it whole, which a shutdown of its writing alone doesn't raise
 func hungUp(conn *net.UnixConn, d time.Duration) bool {
 	raw, err := conn.SyscallConn()
 	if err != nil {
@@ -78,14 +73,13 @@ func hungUp(conn *net.UnixConn, d time.Duration) bool {
 	return hup
 }
 
-// A grant of a host socket whose address the broker can't listen at is refused, not handed out without an address
 func TestGrantWithoutAddress(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	c := testSocket(t, b, "a")
 	if err := os.MkdirAll(b.cfg.GrantDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// sockets/ a file: nothing can be made beneath it
+	// A file at sockets/, so no address can be made beneath it
 	if err := os.WriteFile(filepath.Join(b.cfg.GrantDir, socketsDir), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +88,6 @@ func TestGrantWithoutAddress(t *testing.T) {
 	}
 }
 
-// The daemon stops listening at the host sockets' addresses when the sandbox ends: nothing connects there after
 func TestRunClosesSockets(t *testing.T) {
 	b, stdin, _ := sandboxC(t)
 	dir := t.TempDir()

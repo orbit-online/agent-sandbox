@@ -12,8 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Attach clones root/rel and mounts it at name in the grant directory in M1.
-// Returns the tree, which is the mount in M1 now, and the source as resolved
+// Attach returns the tree, now the mount in M1, and the source as resolved
 func Attach(s Sandbox, root, rel string, ro bool, dir GrantDir, name string) (*os.File, string, error) {
 	if err := s.Check(); err != nil {
 		return nil, "", err
@@ -74,11 +73,7 @@ func recvTree(sock int) (*os.File, string, error) {
 	return os.NewFile(uintptr(fds[0]), "tree"), string(buf[:n]), nil
 }
 
-// CloneTree is the clone-tree helper, run in the user namespace owning the sandbox's mount namespace. In a mount
-// namespace of its own, copied from ours (open_tree only clones from the caller's own), it opens root without
-// following links, rel beneath it without following links or crossing mounts, and clones that one mount, read-only
-// if asked and without devices or setuid for a directory. Whatever is at the path then: a grant is of the path. It
-// sends the tree's fd and the path it resolved to on fd 4
+// In a mount namespace of its own: open_tree clones only from the mount namespace of the caller
 func CloneTree(root, rel, mode string) error {
 	// The new mount namespace is this thread's, so everything below stays on it; the process ends after
 	runtime.LockOSThread()

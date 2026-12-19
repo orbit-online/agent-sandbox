@@ -11,7 +11,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mounts"
 )
 
-// A re-bind of a grant in a nested mount namespace outlives the revoke: reported as a holder
+// P5
 func TestAttackKeepBind(t *testing.T) {
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "file"), []byte("notes"), 0o600); err != nil {

@@ -51,7 +51,6 @@ func TestControlFromHostOnly(t *testing.T) {
 	}
 }
 
-// Through the sockets, as the MCP server and the window talk to the broker
 func TestSockets(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	c := testCap(t, "command")
@@ -109,8 +108,6 @@ func TestSockets(t *testing.T) {
 	}
 }
 
-// The sandbox holding every connection it can get leaves control.sock to the host, and request.sock frees up as idle
-// clients time out
 func TestServeLimits(t *testing.T) {
 	old := readTimeout
 	readTimeout = 500 * time.Millisecond
@@ -151,7 +148,6 @@ func TestServeLimits(t *testing.T) {
 	if _, err := callBroker(reqSock, wire.Request{Op: "list"}); err != nil {
 		t.Errorf("request.sock after the idle clients timed out: %v", err)
 	}
-	// An oversized request is cut off, not read whole
 	c, err := net.Dial("unix", reqSock)
 	if err != nil {
 		t.Fatal(err)
@@ -166,8 +162,8 @@ func TestServeLimits(t *testing.T) {
 	}
 }
 
-// S13: a peer that exits after connecting, its pid then another process's, gets nothing for what that process's /proc
-// entries say. Stood in for by a pidfd of an exited process with the pid of a process that passes the checks
+// S13: a pidfd of an exited process, with the pid of one that passes the checks, stands in for a pid reused after the
+// connect
 func TestPeerGoneAfterRead(t *testing.T) {
 	cmd := exec.Command("true")
 	if err := cmd.Start(); err != nil {
@@ -189,7 +185,7 @@ func TestPeerGoneAfterRead(t *testing.T) {
 	if _, err := b.request(recycled, req(c.id(), `{}`, "PT1H")); err == nil {
 		t.Error("request served a peer that's gone")
 	}
-	// share, with the pid gone to a process in the sandbox's outer mount namespace
+	// For share, the pid went to a process in the outer mount namespace of the sandbox
 	dir := t.TempDir()
 	sb := ownNs(t, dir)
 	sbfd, err := unix.PidfdOpen(sb.Process.Pid, 0)
@@ -203,7 +199,6 @@ func TestPeerGoneAfterRead(t *testing.T) {
 	}
 }
 
-// control.sock's state passes the config's overview on to the window as it is, without the sandbox's mount table to add to it
 func TestStateOverview(t *testing.T) {
 	b, _ := testBroker(t)
 	b.cfg.Overview = json.RawMessage(`{"network":"its own","binds":[{"path":"/srv","rw":true}]}`)
@@ -214,8 +209,6 @@ func TestStateOverview(t *testing.T) {
 	}
 }
 
-// watchHangUp: the newline after a request isn't a hang-up, whatever the decoder left of it; more than whitespace is,
-// as is closing
 func TestWatchHangUp(t *testing.T) {
 	pair := func() (*net.UnixConn, *net.UnixConn) {
 		fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
@@ -243,7 +236,7 @@ func TestWatchHangUp(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct {
-		name, send string
+		name, send  string
 		close, gone bool
 	}{
 		{"newline", "\n", false, false},

@@ -8,9 +8,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mounts"
 )
 
-// The sandbox's attacks on attach grants, from its rw binds, which may lie under a ceiling root
-
-// A ceiling root swapped for a link to elsewhere
+// S11: a ceiling root may lie where the sandbox writes
 func TestAttackRootSwap(t *testing.T) {
 	ws, secret := t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(secret, "key"), []byte("SECRET"), 0o600); err != nil {
@@ -28,7 +26,7 @@ func TestAttackRootSwap(t *testing.T) {
 	}
 }
 
-// A link beneath the root to a denied directory
+// S11
 func TestAttackDeniedLink(t *testing.T) {
 	root := t.TempDir()
 	state := filepath.Join(root, "state")
@@ -49,8 +47,6 @@ func TestAttackDeniedLink(t *testing.T) {
 	}
 }
 
-// A denied directory configured through a link: checkDenied resolves it, so the path check catches the source
-// whether it is the denied directory or holds it
 func TestDeniedThroughLink(t *testing.T) {
 	root, elsewhere := t.TempDir(), t.TempDir()
 	state := filepath.Join(root, "state")

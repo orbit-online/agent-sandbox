@@ -16,7 +16,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostsock"
 )
 
-// testSocket gives b a host socket capability vm whose instances are echo servers at <dir>/<name>.sock, one per name
 func testSocket(t *testing.T, b *broker, names ...string) *capability {
 	t.Helper()
 	dir := t.TempDir()
@@ -33,8 +32,6 @@ func testSocket(t *testing.T, b *broker, names ...string) *capability {
 	return c
 }
 
-// echoes connects to addr in b's grant directory, sends a line and returns what comes back: the line, or "" when the
-// connection is closed first
 func echoes(t *testing.T, b *broker, addr string) (*net.UnixConn, string) {
 	t.Helper()
 	conn, err := hostsock.DialPath(filepath.Join(b.cfg.GrantDir, addr), time.Second)
@@ -53,15 +50,12 @@ func echoes(t *testing.T, b *broker, addr string) (*net.UnixConn, string) {
 	return conn, line
 }
 
-// closed reports whether the connection's end comes within three seconds
 func closed(conn *net.UnixConn) bool {
 	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 	_, err := conn.Read(make([]byte, 1))
 	return errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET)
 }
 
-// What the broker refuses to declare: a D-Bus bus, $XDG_RUNTIME_DIR as a whole, the launchers' own sockets, and a
-// declaration without exactly one of a path and an instances glob
 func TestSocketDeclarations(t *testing.T) {
 	run := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", run)
@@ -108,7 +102,6 @@ func TestSocketDeclarations(t *testing.T) {
 	}, caps); err != nil {
 		t.Fatal(err)
 	}
-	// A match that isn't a socket is no instance
 	if err := os.MkdirAll(filepath.Join(run, "vms"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -123,8 +116,6 @@ func TestSocketDeclarations(t *testing.T) {
 	}
 }
 
-// A host socket's address is there from the start. A connection without a grant is closed at once; under one it
-// reaches the host socket; a revoke closes it
 func TestSocketSplice(t *testing.T) {
 	b, _ := testBroker(t, "allow", "allow")
 	c := testSocket(t, b, "a")
@@ -156,7 +147,6 @@ func TestSocketSplice(t *testing.T) {
 	}
 }
 
-// An instance's address appears with it and goes with it, looked for every instanceEvery; its grant ends with it
 func TestSocketInstances(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	clk := newFakeClock()
@@ -192,7 +182,7 @@ func TestSocketInstances(t *testing.T) {
 	}
 	e.stop()
 	c.listedAt = time.Time{}
-	// Once the grant's watch and the daemon's look for instances wait for their time
+	// Two wait on the clock: the watch of the grant and the look of the daemon for instances
 	waitFor("The watches didn't start", func() bool { return clk.asked(instanceEvery) >= 2 })
 	clk.advance(instanceEvery)
 	waitFor("The address of an instance gone is still there", func() bool { return !at("a") && !at("b") })
@@ -207,8 +197,6 @@ func TestSocketInstances(t *testing.T) {
 	waitFor("No address for an instance that appeared", func() bool { return at("a") })
 }
 
-// Each host socket's address takes maxConns connections at a time: past that one is closed at once, until another
-// ends
 func TestSpliceBudget(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	c := testSocket(t, b, "a")
@@ -238,7 +226,7 @@ func TestSpliceBudget(t *testing.T) {
 	}
 }
 
-// An address and a host socket past a socket path's 108 bytes still work
+// Both paths pass the 108 bytes of a socket path
 func TestSocketLongPath(t *testing.T) {
 	b, _ := testBroker(t, "allow")
 	long := filepath.Join(t.TempDir(), strings.Repeat("d", 120))

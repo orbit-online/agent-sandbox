@@ -12,11 +12,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
-// Requests the state machines once sampled, kept as examples: each refused with its category, or served, as the
-// oracle (machine_oracle_test.go) says too. The machines draw theirs from the declarations
-
-// exampleBroker is a broker with the state machine's token capability (machine_decls_test.go), its calls printing
-// their input
 func exampleBroker(t *testing.T, answers ...string) (*broker, *fakeAsker, map[string]*oracleCap) {
 	b, f := testBroker(t, answers...)
 	fakeSystemd(t)
@@ -46,7 +41,6 @@ func exampleBroker(t *testing.T, answers ...string) (*broker, *fakeAsker, map[st
 var signOK = `{"count": 7679, "ratio": -1.5, "level": 1e3, "mode": "ünï", "tag": "a-1", "script": "a\n\tb",
 	"note": "", "key": "AAAA", "flag": false, "ports": [1, 65535]}`
 
-// signWith is signOK with one argument replaced
 func signWith(arg, value string) string {
 	var m map[string]json.RawMessage
 	_ = json.Unmarshal([]byte(signOK), &m)
@@ -120,7 +114,6 @@ func TestRefusalExamples(t *testing.T) {
 	}
 }
 
-// release and revoke of a grant there isn't
 func TestNoGrantRefused(t *testing.T) {
 	b, _, _ := exampleBroker(t)
 	res := b.handleRequest(nil, peerAt(t, os.Getpid()), wire.Request{Op: "release", Grant: "0123456789abcdef"})

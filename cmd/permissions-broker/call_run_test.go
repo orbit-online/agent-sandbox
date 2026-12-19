@@ -11,10 +11,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
-// A call's run: its unit, output, failures, validity, slots and log (call.go runCall)
-
-// A failing command is an error carrying its exit and stderr, recorded with the call. Opaque arguments are recorded by
-// digest
 func TestCallFails(t *testing.T) {
 	b, c, _ := commandBroker(t, "echo broken >&2; exit 3", "allow")
 	c.Commands["run"].Arguments = map[string]json.RawMessage{
@@ -39,7 +35,6 @@ func TestCallFails(t *testing.T) {
 	}
 }
 
-// Results: text must be text, an image comes back as data of its type, too much output fails and stops the unit
 func TestCallResults(t *testing.T) {
 	b, c, _ := commandBroker(t, `printf '\211PNG'`, "allow")
 	c.Commands["run"].Result = "image/png"
@@ -61,8 +56,7 @@ func TestCallResults(t *testing.T) {
 	}
 }
 
-// The unit: the user's, collected, bounded by the timeout, bound to the daemon's, in the launcher's slice. A revoke stops a running call's
-// unit, and its output isn't handed out
+// P4
 func TestCallUnit(t *testing.T) {
 	g := newGate(t)
 	b, c, _ := commandBroker(t, g.script("cat"), "allow")
@@ -83,7 +77,7 @@ func TestCallUnit(t *testing.T) {
 	if _, err := b.revoke(gs[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	// The fake systemctl stops nothing: the command ends once the revoke stopped its unit
+	// The fake systemctl stops nothing, so the gate ends the command
 	waitUntil(t, "the unit to be stopped", func() bool {
 		data, _ := os.ReadFile(log)
 		return strings.Contains(string(data), "systemctl --user stop perm-test_call-")
@@ -103,7 +97,7 @@ func TestCallUnit(t *testing.T) {
 	}
 }
 
-// Validity: the grant's time left, capped by maxValidity; none when neither bounds it
+// P10
 func TestCallValidity(t *testing.T) {
 	b, c, _ := commandBroker(t, "cat", "allow", "allow")
 	c.Commands["run"].MaxValidity = ""
@@ -125,7 +119,7 @@ func TestCallValidity(t *testing.T) {
 	}
 }
 
-// A grant ending while its call waits for a slot: the command never starts
+// P4
 func TestCallEndedBeforeStart(t *testing.T) {
 	b, _, _ := commandBroker(t, "cat", "allow")
 	log := fakeSystemd(t)
@@ -156,7 +150,6 @@ func TestCallEndedBeforeStart(t *testing.T) {
 	}
 }
 
-// Calls with the same bounding values run one at a time, and one waits callWait at most
 func TestCallSlot(t *testing.T) {
 	g := newGate(t)
 	b, _, _ := commandBroker(t, g.script("cat"), "allow")
@@ -181,7 +174,6 @@ func TestCallSlot(t *testing.T) {
 	}
 }
 
-// A call past its timeout fails with what it printed on stderr, and its unit is stopped
 func TestCallTimeout(t *testing.T) {
 	b, c, _ := commandBroker(t, "echo started >&2; sleep 5", "allow")
 	old := runSlack
@@ -198,7 +190,6 @@ func TestCallTimeout(t *testing.T) {
 	}
 }
 
-// The log keeps the last maxCalls calls, long arguments cut and stderr's tail
 func TestCallLog(t *testing.T) {
 	b, c, _ := commandBroker(t, `head -c 10000 /dev/zero | tr '\0' x >&2; exit 1`, "allow")
 	c.Commands["run"].Arguments = map[string]json.RawMessage{"text": json.RawMessage(`{"type": "string", "description": "t"}`)}

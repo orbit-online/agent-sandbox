@@ -1,5 +1,4 @@
-// Package mcpserver is the sandbox's permissions MCP server: a client of the broker's request.sock, with tools to list,
-// request, release and see grants, and one per host command
+// Package mcpserver is the permissions MCP server of the sandbox, a client of request.sock
 package mcpserver
 
 import (
@@ -27,8 +26,6 @@ type releaseIn struct {
 
 var implementation = &mcp.Implementation{Name: "permissions", Version: "0.1.0"}
 
-// Run serves MCP on stdin and stdout, a client of the broker at socket. commandsPath names the host commands'
-// declarations, which it offers as tools
 func Run(socket, commandsPath string) error {
 	cmds, err := readCommands(commandsPath)
 	if err != nil {
@@ -37,8 +34,7 @@ func Run(socket, commandsPath string) error {
 	return NewServer(socket, cmds).Run(context.Background(), &mcp.StdioTransport{})
 }
 
-// NewServer is the MCP server, its tools fixed from its start: Claude Code doesn't pick up tools added later. Its own,
-// and one per host command
+// The tools are fixed from the start: Claude Code doesn't pick up tools added later
 func NewServer(socket string, cmds []Commands) *mcp.Server {
 	n := &nudger{socket: socket, now: time.Now}
 	server := newServer(socket, n)
@@ -111,26 +107,24 @@ func jsonResult(v any) (*mcp.CallToolResult, any, error) {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(data)}}}, nil, nil
 }
 
-// reply is what the server reads of the broker's answers. What it passes on to the agent it keeps as the broker sent it
+// What it passes on to the agent it keeps as the broker sent it
 type reply struct {
 	Capabilities json.RawMessage `json:"capabilities"`
 	Grant        json.RawMessage `json:"grant"`
 	Grants       json.RawMessage `json:"grants"`
-	// What a host command printed: text, or Data of the image type Mime
-	Output string `json:"output"`
-	Mime   string `json:"mime"`
-	Data   []byte `json:"data"`
+	Output       string          `json:"output"`
+	Mime         string          `json:"mime"`
+	Data         []byte          `json:"data"`
 }
 
-// heldGrant is what the nudge says of a grant
 type heldGrant struct {
 	ID      string    `json:"id"`
 	Summary string    `json:"summary"`
 	Granted time.Time `json:"granted"`
 }
 
-// callBroker hangs up when ctx ends: the client cancelled the tool call, or gave up waiting, and the broker stops
-// asking the user
+// Hangs up when ctx ends, the client having cancelled the tool call or given up waiting: the broker stops asking the
+// user
 func callBroker(ctx context.Context, socket string, req wire.Request) (reply, error) {
 	var res reply
 	if err := wire.CallContext(ctx, socket, req, &res); err != nil {
@@ -139,15 +133,12 @@ func callBroker(ctx context.Context, socket string, req wire.Request) (reply, er
 	return res, nil
 }
 
-// How old grants get before tool results remind the agent to release them, and how often they do
 var (
 	nudgeAfter = 15 * time.Minute
 	nudgeEvery = 10 * time.Minute
 )
 
-// nudger adds a reminder to tool results while the sandbox has held grants a while. By their age: the daemon can't
-// tell whether a socket or a folder is still in use. Channels, which could push it instead, need --channels when
-// Claude Code starts, which the app doesn't pass
+// Channels could push the reminder, but need --channels when Claude Code starts, which the app doesn't pass
 type nudger struct {
 	socket string
 	now    func() time.Time

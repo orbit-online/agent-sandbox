@@ -11,11 +11,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Lines of /proc/<pid>/mountinfo and maps past a megabyte: a path may be any length (a process walks into it,
-// relative to its working directory), so the sandbox picks how long the line of a mount or a mapping of its is
-
-// goDeep mounts a tmpfs at at, in the calling thread's own mount namespace, and walks 4200 directories of 255
-// characters into it: a path of more than a megabyte, where the thread's working directory then is
 func goDeep(at string) error {
 	if err := unix.Mount("tmpfs", at, "tmpfs", 0, ""); err != nil {
 		return err
@@ -38,8 +33,7 @@ func goDeep(at string) error {
 	return nil
 }
 
-// holdBindLong is threadHoldMain's bindlong: a bind of path in a mount namespace of the thread's own, made after a
-// mount whose line in mountinfo is past a megabyte, so listed after it
+// The bind of path comes after the long line in mountinfo
 func holdBindLong(path, at string) error {
 	if err := unix.Unshare(unix.CLONE_FS | unix.CLONE_NEWNS); err != nil {
 		return err
@@ -53,8 +47,7 @@ func holdBindLong(path, at string) error {
 	return unix.Mount(path, filepath.Join(at, "bind"), "", unix.MS_BIND, "")
 }
 
-// holdMapLong is threadHoldMain's maplong: a shared mapping of path with its fd closed, between two mappings of a
-// file whose path is past a megabyte, one of which maps lists ahead of it whichever way the addresses go
+// The deep file is mapped on both sides of path, so maps lists one of them ahead of it whichever way the addresses go
 func holdMapLong(path, at string) error {
 	if err := unix.Unshare(unix.CLONE_FS | unix.CLONE_NEWNS); err != nil {
 		return err
@@ -79,8 +72,7 @@ func holdMapLong(path, at string) error {
 	return nil
 }
 
-// P5: a re-bind of the grant in a mount namespace whose mountinfo has a line past a megabyte ahead of it makes its
-// process a holder; the scan read up to that line and no further
+// P5
 func TestHoldersLongMountLine(t *testing.T) {
 	src := t.TempDir()
 	b, stdin, out := sandboxC(t, "allow")
@@ -100,7 +92,7 @@ func TestHoldersLongMountLine(t *testing.T) {
 	}
 }
 
-// P5: a mapping of one of the grant's files that maps lists after a line past a megabyte makes its process a holder
+// P5
 func TestHoldersLongMapsLine(t *testing.T) {
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "file"), []byte("notes"), 0o600); err != nil {
@@ -123,8 +115,7 @@ func TestHoldersLongMapsLine(t *testing.T) {
 	}
 }
 
-// P5: a mount of the grant's filesystem whose own line is past a megabyte (a bind of a directory that deep in a
-// read-write grant) is cut short, its root with it: its process is a possible holder
+// P5: the line of this mount passes MaxLine, so its root goes unread
 func TestHoldersLongGrantLine(t *testing.T) {
 	src := t.TempDir()
 	b, stdin, out := sandboxC(t, "allow")
@@ -144,8 +135,6 @@ func TestHoldersLongGrantLine(t *testing.T) {
 	}
 }
 
-// holdBindDeep is threadHoldMain's binddeep: in a mount namespace of the thread's own, a private bind at at of a
-// directory past a megabyte deep in path, the grant; the namespace's copy of the grant unmounted
 func holdBindDeep(path, at string) error {
 	if err := unix.Unshare(unix.CLONE_FS | unix.CLONE_NEWNS); err != nil {
 		return err

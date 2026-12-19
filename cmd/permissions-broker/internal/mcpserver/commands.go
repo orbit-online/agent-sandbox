@@ -15,11 +15,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
-// The host commands as MCP tools, from the declarations the module writes into the store: listed from the server's
-// start, before the daemon may have found the sandbox. Claude Code doesn't pick up tools added later. The daemon
-// validates every call against its own copy
-
-// Commands is a host command capability as the module declares it, of which the server reads what makes its tools
 type Commands struct {
 	Name        string                     `json:"name"`
 	Description string                     `json:"description"`
@@ -27,13 +22,11 @@ type Commands struct {
 	Commands    map[string]*Command        `json:"commands"`
 }
 
-// Command is one host command of a capability: its description and free arguments
 type Command struct {
 	Description string                     `json:"description"`
 	Arguments   map[string]json.RawMessage `json:"arguments"`
 }
 
-// How long a call waits for the daemon to listen
 var brokerWait = 30 * time.Second
 
 func readCommands(path string) ([]Commands, error) {
@@ -51,7 +44,6 @@ func readCommands(path string) ([]Commands, error) {
 	return cfgs, nil
 }
 
-// addCommandTools adds a tool <capability>_<command> per host command
 func addCommandTools(server *mcp.Server, socket string, n *nudger, cfgs []Commands) {
 	for _, cc := range cfgs {
 		for _, name := range slices.Sorted(maps.Keys(cc.Commands)) {
@@ -72,8 +64,7 @@ func boundBy(cc Commands) string {
 	return " for the same " + fmt.Sprint(slices.Sorted(maps.Keys(cc.Bounding)))
 }
 
-// toolSchema is a command's input schema: the capability's bounding arguments, the command's free ones, a reason and
-// a lease, all required but the lease. The broker's own keywords go; a pattern matches the whole value
+// The keywords of the broker go. The pattern is anchored, as the broker matches it against the whole value
 func toolSchema(cc Commands, cmd *Command) map[string]any {
 	props := map[string]any{
 		"reason": map[string]any{"type": "string", "description": "why you need it, in a sentence: the user sees it " +
