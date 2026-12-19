@@ -11,6 +11,7 @@ let
   ids = sl.idsOf launcherName;
   app = sl.app.name;
   mode = config.permissions.journal;
+  inside = mode != "host";
   sockets = "${app}-journald.socket ${app}-journald-dev-log.socket";
 in
 {
@@ -18,7 +19,7 @@ in
     type = lib.types.enum [
       "host"
       "sandbox"
-      "off"
+      "volatile"
     ];
     default = "host";
     description = ''
@@ -32,7 +33,10 @@ in
         them on the host as you would any file it wrote. No journal of the host reaches the sandbox. The output of the
         app goes there as `<app>[-<name>]`, copied by `app-log` in the sandbox, which holds up to 256 KiB that
         journald hasn't taken yet, what the app prints before it listens among it, and leaves out what comes beyond.
-      - `off`: no journal in the sandbox, and the output of the app goes to no journal.
+      - `volatile`: as `sandbox`, with the journal in the `/run` of the sandbox, gone when it ends.
+
+      The journald of `sandbox` and `volatile` bounds its size by `/etc/systemd/journald.conf.d/size.conf`, an entry of
+      `files` to replace or extend by its path (journald.conf(5)).
 
       The launcher logs to `<app>[-<name>]` in every mode.
     '';
@@ -41,7 +45,7 @@ in
   config = lib.mkMerge [
     {
       build.sandboxJournal = if mode == "host" then ids.sandboxJournal else null;
-      build.appLog = mode == "sandbox";
+      build.appLog = inside;
     }
     (lib.mkIf (mode == "host") {
       build.nixpak = [
@@ -67,13 +71,16 @@ in
         }
       ];
     })
-    (lib.mkIf (mode == "sandbox") {
-      permissions.mounts."/var/log/journal" = {
-        src = lib.mkDefault "${ids.stateDir}/journal";
-        rw = lib.mkDefault true;
-        missing = lib.mkDefault "create";
-      };
-      build.coreMounts = [ "/var/log/journal" ];
+    (lib.mkIf inside {
+      files."/etc/systemd/journald.conf".text = ''
+        [Journal]
+        Storage=${if mode == "sandbox" then "persistent" else "volatile"}
+      '';
+      files."/etc/systemd/journald.conf.d/size.conf".text = lib.mkDefault ''
+        [Journal]
+        SystemMaxUse=128M
+        RuntimeMaxUse=16M
+      '';
       build.userUnits = {
         "${app}-journald.socket" = ''
           [Unit]
@@ -107,9 +114,19 @@ in
           Type=notify
           Sockets=${sockets}
           ExecStart=${osConfig.systemd.package}/lib/systemd/systemd-journald
+        ''
+        + lib.optionalString (mode == "sandbox") ''
           ExecStartPost=${lib.getExe' pkgs.coreutils "kill"} -USR1 $MAINPID
         '';
       };
+    })
+    (lib.mkIf (mode == "sandbox") {
+      permissions.mounts."/var/log/journal" = {
+        src = lib.mkDefault "${ids.stateDir}/journal";
+        rw = lib.mkDefault true;
+        missing = lib.mkDefault "create";
+      };
+      build.coreMounts = [ "/var/log/journal" ];
     })
   ];
 }

@@ -90,10 +90,9 @@ abstract sig Guard {}
 one sig
   HelpersApart, // the fix: the helpers log into HostNS, systemd-cat --namespace=claude-desktop[-<name>]
   PumpInSbx,    // the fix: supervise pumps nixpak's output into SbxNS (supervise.go appLog)
-  PumpNowhere,  // permissions.journal sandbox or off: no SbxNS on the host, supervise drops the output of nixpak
-                // (supervise.go appLog); SbxNS stands for the journald inside, or for none. With sandbox, app-log
-                // copies the output of the app there from inside, as a process of SandboxApp (app-run.sh): a send of
-                // the attacker
+  PumpNowhere,  // permissions.journal sandbox or volatile: no SbxNS on the host, supervise drops the output of nixpak
+                // (supervise.go appLog); SbxNS stands for the journald inside. app-log copies the output of the app
+                // there from inside, as a process of SandboxApp (app-run.sh): a send of the attacker
   OnlySbxBound  // only SbxNS's sockets are bound into the sandbox
   extends Guard {}
 
@@ -195,7 +194,7 @@ check S15boundRevert for 4 but 1..8 steps expect 1
 assert S15pumpRevert { sys[HelpersApart + OnlySbxBound] implies s15[ByNs] }
 check S15pumpRevert for 4 but 1..8 steps expect 1
 
-// S15 with the journal of the sandbox's own or none: no namespace of the
+// S15 with a journal of the sandbox's own: no namespace of the
 // sandbox on the host, and supervise drops the output of the app, which
 // app-log inside copies into the journald of the sandbox. Holds; its
 // revert, the output pumped into the host side, is S15pumpRevert.

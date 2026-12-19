@@ -52,11 +52,17 @@
       assert workstation.succeed("cat /tmp/hook-start-1000-claude-desktop-work").startswith(
           "args=start 1000 claude-desktop-work")
       workstation.succeed("test -e /tmp/hook-nocaps-1000-claude-desktop-work")
-      # Without a journal: no socket, no storage, and the output of the app in no journal of the host.
-      workstation.fail(work_cmd("logger -t probe-off hello"))
-      workstation.fail(work_cmd("test -e /dev/log -o -e /run/systemd/journal/socket -o -e /var/log/journal"))
+      # A volatile journal: the journald inside keeps it in its /run alone, bounded by the size drop-in, and the
+      # output of the app reaches no journal of the host.
+      in_work("logger -t probe-volatile hello-volatile")
+      workstation.wait_until_succeeds(work_cmd("journalctl --no-pager -o cat -t probe-volatile") + " | grep -qx hello-volatile",
+                                      timeout=30)
+      work_id = in_work("cat /etc/machine-id").strip()
+      in_work(f"test -d /run/log/journal/{work_id} -a ! -e /var/log/journal/{work_id}")
+      assert "RuntimeMaxUse=16M" in in_work("cat /etc/systemd/journald.conf.d/size.conf")
       workstation.fail("systemctl is-active systemd-journald@claude-desktop-work_sandbox.socket")
       assert "claude-desktop-work_sandbox" not in workstation.succeed("systemctl show -P Wants sockets.target")
+      workstation.fail("test -e ${workStateDir}/journal")
       assert "agent-sandbox: ready" not in host, host
 
   with subtest("mDNS: queries of the default sandbox out, responses in; work, without mDNS, neither"):

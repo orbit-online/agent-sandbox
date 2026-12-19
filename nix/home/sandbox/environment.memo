@@ -96,7 +96,8 @@ says which:
   process beside the app, copies it there and holds up to 256 KiB until the
   journald listens or catches up. The namespace of the host side isn't
   readable here.
-- `off`: no journal, and none of the host to read.
+- `volatile`: as `sandbox`, kept in `/run/log/journal` and gone when the
+  sandbox ends.
 -- services-cgroups/pragmas --
 filter=topic=agent-sandbox component=systemd environment.container=agent-sandbox
 -- services-cgroups/annotations --
@@ -437,9 +438,9 @@ The sandbox:
   config left it out (a `null` frequency).
 - With the journal `host`, `journalctl -n 1` and
   `journalctl --namespace=<the host side's> -n 1` each show an entry, and
-  `systemd-cat --namespace=<the host side's> true` fails. With `sandbox`,
-  `systemctl --user is-active <app>-journald` says `active` and
-  `journalctl -n 1` shows an entry. With `off`, `/dev/log` doesn't exist.
+  `systemd-cat --namespace=<the host side's> true` fails. With `sandbox`
+  or `volatile`, `systemctl --user is-active <app>-journald` says `active`
+  and `journalctl -n 1` shows an entry.
 - `/tmp` is a tmpfs, with the binds below it on top.
 - `/` is mounted read-only, and `mkdir /probe` fails.
 - The host (its `127.0.0.1` and LAN address) is out of reach, the LAN and

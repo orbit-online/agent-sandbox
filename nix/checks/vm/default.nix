@@ -205,7 +205,7 @@ let
             permissions = {
               network.mdns = false;
               broker.enable = true;
-              journal = "off";
+              journal = "volatile";
               # The host's /sys.
               mounts."/sys".type = "bind";
               mounts."/etc/passwd".src = "/etc/passwd";

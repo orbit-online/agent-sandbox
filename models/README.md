@@ -62,9 +62,10 @@ Sandbox side, the attacker. Uid 1000 unless noted.
     packet of the uplinks; the service reads none.
 20. **einat**, host side: einat-ebpf, unmodified, NAT44 and NAT66 of the sandbox blocks. Its programs parse every
     packet on the uplinks, from the LAN and from the sandboxes.
-21. **journald of the sandbox**, sandbox side, with `permissions.journal` sandbox: a unit of 18, uid 1000 without
-    capabilities, storing in `journal/` of the state dir. `app-log`, a process of the app that `app-run.sh` starts,
-    copies the output of the app to its stdout socket. It belongs to the attacker, and so do the files it writes.
+21. **journald of the sandbox**, sandbox side, with `permissions.journal` sandbox or volatile: a unit of 18, uid 1000
+    without capabilities, storing in `journal/` of the state dir or in the `/run` of the sandbox. `app-log`, a process
+    of the app that `app-run.sh` starts, copies the output of the app to its stdout socket. It belongs to the attacker,
+    and so do the files it writes.
 
 ## Namespaces
 
@@ -207,9 +208,9 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
 - S15. No entry a reader counts as a host helper's was written by a sandbox process. Read by `_NAMESPACE`, the host
   side one: the sandbox has no socket of it. Never by `SYSLOG_IDENTIFIER` or `COMPONENT`, nor by `_SYSTEMD_CGROUP` in
   one shared namespace (known findings): the cgroup is read by pid at flush, so a sandbox process can hold a line
-  until its pid serves a helper. With the journal sandbox or off the host has no namespace of the sandbox, and the
-  launcher drops the output of the app rather than log it as the launcher (`S15own`); with sandbox, `app-log` copies
-  it into the journald inside from the sandbox, as any process there can write.
+  until its pid serves a helper. With the journal sandbox or volatile the host has no namespace of the sandbox, and the
+  launcher drops the output of the app rather than log it as the launcher (`S15own`); `app-log` copies it into the
+  journald inside from the sandbox, as any process there can write.
 
 ### Protocol
 
@@ -386,7 +387,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | S5, S10, S11, S14 | `structure-mounts.als` | S11: `TestAttackRootSwap`, `TestAttackDeniedLink`, `TestFolderLinkOut`, `TestFolderOnSubmount`, `TestFolderSubmount`, `TestFolderFlags`, `TestOpen`, `TestOpenMagicLink`, `TestCloneFlags`; `vm-work`: the grant of a link, of a folder with a mount inside |
 | S6, S8 (and L2), S9, S12 | `structure.als` | S6, S9: `TestBrokerMachine`; S12: `TestAttackStoreSwap`, `host-execs` |
 | S7, S13 | `structure-race.als` | S13: `TestPeerGoneAfterRead` |
-| S15 | `journal.als` | `TestAppLogNowhere`; `vm-launch`: a journal of the sandbox's own; `vm-work`: without a journal |
+| S15 | `journal.als` | `TestAppLogNowhere`; `vm-launch`: a journal of the sandbox's own; `vm-work`: a volatile journal |
 | P1, P2, P6, P7, P14 | `protocol-consent.als` | `TestBrokerMachine`, `TestLiveMachine`; P7: `TestNotificationForged` |
 | P1, P6 in the window | `protocol-window.als` | |
 | P3, P4, P9-P13 | `protocol-life.als` | `TestBrokerMachine`, `TestLiveMachine`; P4: `TestCallEndedBeforeStart`, `TestNoOutputAfterEnd`, `TestCallUnit`; P11: `TestInstanceGone` |

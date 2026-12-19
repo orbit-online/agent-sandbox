@@ -1273,16 +1273,20 @@ let
           ];
         };
       };
-    # host binds the sockets of the namespace on the host; sandbox mounts journal/ of the state dir, ships the units of a
-    # journald and has app-log copy the output of the app there; off none of it. Only host has a namespace on the host
-    # for what the sandbox writes
+    # host binds the sockets of the namespace on the host; sandbox and volatile ship the units of a journald, its
+    # storage and its size drop-in, and have app-log copy the output of the app there, sandbox with journal/ of the state
+    # dir mounted. Only host has a namespace on the host for what the sandbox writes
     testJournalModes =
       let
         sys = nixos (
           enabled
           // {
             launchers.box.permissions.journal = "sandbox";
-            launchers.none.permissions.journal = "off";
+            launchers.ram = {
+              permissions.journal = "volatile";
+              # A config replaces the size drop-in by its path
+              files."/etc/systemd/journald.conf.d/size.conf".text = "[Journal]\nRuntimeMaxUse=4M\n";
+            };
           }
         );
         cd = sys.config.home-manager.users.alice.agent-sandbox.claude-desktop;
@@ -1303,14 +1307,23 @@ let
             units = lib.filter (lib.hasInfix "journald") (lib.attrNames l.build.userUnits);
             sockets = lib.filter (d: lib.isString d && lib.hasPrefix "/run/systemd/journal" d) (dests bwrap.bind.ro);
             devLog = lib.elem "/dev/log" (dests bwrap.bind.dev);
+            conf = lib.mapAttrs (_: f: f.text) (
+              lib.filterAttrs (p: f: f.enable && lib.hasPrefix "/etc/systemd/journald.conf" p) l.files
+            );
+            flush = lib.hasInfix "ExecStartPost=" (l.build.userUnits."claude-desktop-journald.service" or "");
           };
+        size = ''
+          [Journal]
+          SystemMaxUse=128M
+          RuntimeMaxUse=16M
+        '';
       in
       {
         expr = {
           failed = map (a: a.message) (failedAssertions sys);
           default = of cd;
           box = of cd.launchers.box;
-          none = of cd.launchers.none;
+          ram = of cd.launchers.ram;
           namespaces = lib.filter (lib.hasInfix "claude-desktop") sys.config.systemd.targets.sockets.wants;
         };
         expected = {
@@ -1326,6 +1339,8 @@ let
               "/run/systemd/journal/stdout"
             ];
             devLog = true;
+            conf = { };
+            flush = false;
           };
           box = {
             sandboxJournal = null;
@@ -1343,21 +1358,35 @@ let
             ];
             sockets = [ ];
             devLog = false;
+            conf = {
+              "/etc/systemd/journald.conf" = "[Journal]\nStorage=persistent\n";
+              "/etc/systemd/journald.conf.d/size.conf" = size;
+            };
+            flush = true;
           };
-          none = {
+          ram = {
             sandboxJournal = null;
-            appLog = false;
+            appLog = true;
             mount = { };
             core = false;
-            units = [ ];
+            units = [
+              "claude-desktop-journald-dev-log.socket"
+              "claude-desktop-journald.service"
+              "claude-desktop-journald.socket"
+            ];
             sockets = [ ];
             devLog = false;
+            conf = {
+              "/etc/systemd/journald.conf" = "[Journal]\nStorage=volatile\n";
+              "/etc/systemd/journald.conf.d/size.conf" = "[Journal]\nRuntimeMaxUse=4M\n";
+            };
+            flush = false;
           };
           namespaces = [
             "systemd-journald@claude-desktop.socket"
             "systemd-journald@claude-desktop_sandbox.socket"
             "systemd-journald@claude-desktop-box.socket"
-            "systemd-journald@claude-desktop-none.socket"
+            "systemd-journald@claude-desktop-ram.socket"
           ];
         };
       };

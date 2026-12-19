@@ -74,7 +74,7 @@ in
     };
     appLog = internal types.bool // {
       default = false;
-      description = "Whether app-log copies the output of the app into the journald of the sandbox, with `permissions.journal` sandbox.";
+      description = "Whether app-log copies the output of the app into the journald of the sandbox, with `permissions.journal` sandbox or volatile.";
     };
     userUnits = internal (types.attrsOf types.lines) // {
       default = { };

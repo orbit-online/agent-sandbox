@@ -481,5 +481,10 @@ permissions broker, subid-broker and the D-Bus proxy (its refusals:
   from the launcher, as killing the app would. Without a `systemd --user` the
   sandbox has no journal, and the output of the app goes to the launcher
   alone.
-- `off`: no journal in the sandbox, and the output of the app goes to no
-  journal.
+- `volatile`: as `sandbox`, with the journal in the `/run` of the sandbox,
+  gone when the sandbox ends.
+
+The journald of `sandbox` and `volatile` keeps at most 128 MiB in the state
+dir and 16 MiB in `/run` of the sandbox, by
+`files."/etc/systemd/journald.conf.d/size.conf"`, which a config replaces by
+that path (`.text` or `.source`, journald.conf(5)).
