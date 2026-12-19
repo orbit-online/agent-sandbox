@@ -29,8 +29,9 @@ in
         journald of the host stamps every entry with the hostname, machine id and boot id of the host.
       - `sandbox`: a journald in the sandbox, the unit `${app}-journald` of the systemd --user there, keeps it in
         `journal/` of the state dir, mounted at `/var/log/journal`. The sandbox writes those files as it likes: read
-        them on the host as you would any file it wrote. No journal of the host reaches the sandbox, and the output
-        of the app goes to no journal.
+        them on the host as you would any file it wrote. No journal of the host reaches the sandbox. The output of the
+        app goes there, as `<app>[-<name>]`, once the systemd --user of the sandbox listens on its sockets; what the
+        app prints before is lost.
       - `off`: no journal in the sandbox, and the output of the app goes to no journal.
 
       The launcher logs to `<app>[-<name>]` in every mode.

@@ -454,8 +454,11 @@ permissions broker, subid-broker and the D-Bus proxy (its refusals:
   the `systemd --user` there, keeps the journal in `journal/` of the state dir,
   so it lasts across restarts. The sandbox writes those files as it likes; nothing on
   the host reads them, and `journalctl --directory` there parses what the
-  sandbox wrote. The output of the app goes to no journal, and the sandbox
-  reads none of the host. Without a `systemd --user` the sandbox has no
-  journal.
+  sandbox wrote. The launcher writes the output of the app there, as
+  `-t claude-desktop[-<name>]`, from the first line after the `systemd --user`
+  of the sandbox listens on its sockets; what the app prints before, in the
+  first moments of the start, is lost. The sandbox reads no journal of the host.
+  Without a `systemd --user` the sandbox has no journal, and the output of the
+  app goes to none.
 - `off`: no journal in the sandbox, and the output of the app goes to no
   journal.

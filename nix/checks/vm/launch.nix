@@ -216,14 +216,14 @@
           "journalctl --namespace=claude-desktop_sandbox --no-pager -o cat --output-fields=_SYSTEMD_CGROUP -t probe-in -n 1").strip()
       assert cgroup.endswith("/claude-desktop-app.service/sandbox/app"), cgroup
 
-  with subtest("a journal of the sandbox's own: journald as alice in its systemd --user, /dev/log, kept in the state dir across a restart, nothing of the journald of the host"):
+  with subtest("a journal of the sandbox's own: journald as alice in its systemd --user, /dev/log, the output of the app, kept in the state dir across a restart, nothing of the journald of the host"):
       offline_state = "/home/alice/.local/share/agent-sandbox/claude-desktop-offline"
       def offline_cmd(cmd):
           return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-offline --exec {cmd}")
       def in_offline(cmd):
           return workstation.succeed(offline_cmd(cmd))
       probes = offline_cmd("journalctl --no-pager -o cat -t probe-log -t probe-cat") + " | grep -c hello-from | grep -qx 2"
-      launch("claude-desktop-offline", f"{offline_state}/home")
+      offline_pid = launch("claude-desktop-offline", f"{offline_state}/home")[0]
       offline_id = in_offline("cat /etc/machine-id").strip()
       assert in_offline("readlink /dev/log").strip() == "/run/systemd/journal/dev-log"
       in_offline("logger -t probe-log hello-from-dev-log")
@@ -243,6 +243,13 @@
       workstation.fail("ls -d /var/log/journal/*.claude-desktop-offline_sandbox")
       host = workstation.succeed("journalctl --namespace=claude-desktop-offline --no-pager -o cat")
       assert "level=INFO msg=Step step=sandbox" in host and "agent-sandbox: ready" not in host, host
+      # Written to the stdout of the app once the journald inside listens. The arithmetic keeps the line out of the
+      # command lines the host logs
+      in_offline(f"sh -c 'echo app-out-$((6*7)) >/proc/{offline_pid}/fd/1'")
+      workstation.wait_until_succeeds(
+          offline_cmd("journalctl --no-pager -o cat -t claude-desktop-offline") + " | grep -qx app-out-42", timeout=30)
+      workstation.succeed("journalctl --namespace='*' --no-pager -o cat >/tmp/host-journals"
+                          " && grep -q 'msg=Step step=sandbox' /tmp/host-journals && ! grep -q app-out-42 /tmp/host-journals")
       workstation.succeed("systemctl --user -M alice@ stop claude-desktop-offline-app")
       as_alice(f"/run/current-system/sw/bin/rm {offline_state}/home/stub-app.log")
       launch("claude-desktop-offline", f"{offline_state}/home")

@@ -113,6 +113,7 @@ in
     inherit (ids) journal;
     inherit (config.build) sandboxJournal;
     inherit (config) user;
+    journalInside = config.permissions.journal == "sandbox";
     homeDirs = lib.unique config.build.homeDirs;
     shell = config.env.SHELL.value;
     # As the mount list: no missing is fail

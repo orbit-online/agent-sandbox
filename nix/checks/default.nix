@@ -1222,7 +1222,7 @@ let
             dests = map (b: if lib.isList b then lib.elemAt b 1 else b);
           in
           {
-            inherit (l.build.launcherConfig) sandboxJournal;
+            inherit (l.build.launcherConfig) sandboxJournal journalInside;
             mount = lib.mapAttrs (_: m: { inherit (m) src rw missing; }) (
               lib.filterAttrs (p: _: p == "/var/log/journal") l.permissions.mounts
             );
@@ -1244,6 +1244,7 @@ let
           failed = [ ];
           default = {
             sandboxJournal = "claude-desktop_sandbox";
+            journalInside = false;
             mount = { };
             core = false;
             units = [ ];
@@ -1255,6 +1256,7 @@ let
           };
           box = {
             sandboxJournal = null;
+            journalInside = true;
             mount."/var/log/journal" = {
               src = "${state}-box/journal";
               rw = true;
@@ -1271,6 +1273,7 @@ let
           };
           none = {
             sandboxJournal = null;
+            journalInside = false;
             mount = { };
             core = false;
             units = [ ];

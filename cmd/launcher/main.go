@@ -79,6 +79,7 @@ type config struct {
 	Unit           string       `json:"unit"`
 	Journal        string       `json:"journal"` // The journal namespace of the host side
 	SandboxJournal string       `json:"sandboxJournal"`
+	JournalInside  bool         `json:"journalInside"` // The app's output goes to the journald in the sandbox
 	Slice          string       `json:"slice"`
 	AppPid         int          `json:"appPid"`
 	StateDir       string       `json:"stateDir"`
