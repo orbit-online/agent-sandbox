@@ -315,19 +315,62 @@ func TestLegacyScratchpadRemoved(t *testing.T) {
 	l.missing(filepath.Join(l.cfg.StateDir, "tmp-scratchpad"))
 }
 
-// What the launcher can't remove warns, naming the folder, and the start goes on
-func TestLegacyScratchpadStays(t *testing.T) {
+// Folders of the user without write or search bits, as in unpacked image layers, are removed. A link in the tree is
+// removed, and its target and the mode of it stay
+func TestLegacyScratchpadReadOnly(t *testing.T) {
 	l := newLegacy(t, "app")
-	locked := filepath.Join(l.cfg.StateDir, "tmp-scratchpad/locked")
-	l.write(filepath.Join(locked, "session"), "stays")
-	if err := os.Chmod(locked, 0o500); err != nil {
+	outside := filepath.Join(t.TempDir(), "outside")
+	l.write(filepath.Join(outside, "file"), "kept")
+	if err := os.Chmod(outside, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(locked, 0o700) })
+	t.Cleanup(func() { os.Chmod(outside, 0o700) })
+	root := filepath.Join(l.cfg.StateDir, "tmp-scratchpad")
+	l.write(filepath.Join(root, "img/layer/json"), "gone")
+	l.write(filepath.Join(root, "img/closed/json"), "gone")
+	if err := os.Symlink(outside, filepath.Join(root, "img/link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"img/layer", "img/closed", "img"} {
+		mode := os.FileMode(0o555)
+		if d == "img/closed" {
+			mode = 0
+		}
+		if err := os.Chmod(filepath.Join(root, d), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, d := range []string{"img", "img/layer", "img/closed"} {
+			os.Chmod(filepath.Join(root, d), 0o700)
+		}
+	})
 	if err := legacyState(l.cfg); err != nil {
 		t.Fatal(err)
 	}
-	if got := l.warned(); !strings.Contains(got, "couldn't remove "+filepath.Join(l.cfg.StateDir, "tmp-scratchpad")) {
+	if got := l.warned(); got != "" {
+		t.Errorf("Warned %q", got)
+	}
+	l.missing(root)
+	fi, err := os.Stat(outside)
+	if err != nil || fi.Mode().Perm() != 0o500 || l.read(filepath.Join(outside, "file")) != "kept" {
+		t.Errorf("Target of the link changed: %v", err)
+	}
+}
+
+// What the launcher can't remove warns, naming the folder, and the start goes on
+func TestLegacyScratchpadStays(t *testing.T) {
+	l := newLegacy(t, "app")
+	root := filepath.Join(l.cfg.StateDir, "tmp-scratchpad")
+	l.write(filepath.Join(root, "session"), "stays")
+	if err := os.Chmod(l.cfg.StateDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(l.cfg.StateDir, 0o700) })
+	if err := legacyState(l.cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.warned(); !strings.Contains(got, "couldn't remove "+root) {
 		t.Errorf("Warned %q", got)
 	}
 }

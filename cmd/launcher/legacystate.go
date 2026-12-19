@@ -3,10 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // legacyState is the overlay for the state of an older layout, removed with this file and its one call in prepare().
@@ -25,12 +28,34 @@ func removeLegacyScratchpad(cfg *config) {
 	if _, err := os.Lstat(old); errors.Is(err, os.ErrNotExist) {
 		return
 	}
+	makeFoldersWritable(old)
 	if err := os.RemoveAll(old); err != nil {
 		acknowledge(cfg.Unit, []warning{{Text: fmt.Sprintf("The launcher couldn't remove %s, which the sandbox no "+
 			"longer uses: %v. Remove it by hand.", old, err)}})
 		return
 	}
 	slog.Info("Removed the unused bind source", "path", old)
+}
+
+// makeFoldersWritable gives the folders of the tree the write and search bits of the owner, as unpacked image layers
+// lack them. A folder is opened without following links and changed through the descriptor, so a link is never
+// followed. Failures are left to the removal
+func makeFoldersWritable(root string) {
+	filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() {
+			return nil
+		}
+		fd, err := unix.Open(path, unix.O_PATH|unix.O_NOFOLLOW|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return nil
+		}
+		defer unix.Close(fd)
+		var st unix.Stat_t
+		if unix.Fstat(fd, &st) == nil && st.Mode&0o700 != 0o700 {
+			unix.Chmod(fmt.Sprintf("/proc/self/fd/%d", fd), st.Mode&0o7777|0o700)
+		}
+		return nil
+	})
 }
 
 // moveLegacyState moves the state that used to be at $XDG_DATA_HOME/<sandbox>. The warning holds the start as those
