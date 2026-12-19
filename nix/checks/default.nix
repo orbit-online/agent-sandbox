@@ -3852,7 +3852,7 @@ in
           doc=$(grep -- '-sandbox-environment\.md$' "$workClosure/store-paths")
           for line in \
             '- `/srv/work` (rw, MCP)' \
-            '- `/home/alice` (rw, from `/home/alice/.local/share/agent-sandbox/claude-desktop-work/home`)'; do
+            '- `/home/alice` (rw, from `claude-desktop-work/home` in the state root)'; do
             grep -qxF -- "$line" "$doc" || { echo "work's environment.md lacks: $line" >&2; exit 1; }
           done
           ! grep -qF -e /srv/project -e /home/alice/.claude "$doc" || { echo "work's environment.md has the default launcher's binds" >&2; exit 1; }
