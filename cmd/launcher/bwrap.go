@@ -47,6 +47,10 @@ type helperSpec struct {
 	Units     *hostUnits    `json:"units,omitempty"`
 }
 
+// bwrap mounts the root it builds on /tmp of the mount namespace it starts in, and the bwrap of the FHS env starts in
+// M1, where nothing else makes a /tmp: the mount list puts the /tmp of the sandbox in M2
+var m1Tmp = []string{"--dir", "/tmp"}
+
 // Unprivileged, bwrap writes one-id maps alone: the helper maps the range with newuidmap and newgidmap
 func runBwrap(o bwrapOpts, args []string) error {
 	uid, gid := os.Getuid(), os.Getgid()
@@ -104,7 +108,7 @@ func runBwrap(o bwrapOpts, args []string) error {
 		if err != nil {
 			return err
 		}
-		pass = append(pass, "--bind", sock, "/run/subid-broker.sock")
+		pass = append(append(pass, m1Tmp...), "--bind", sock, "/run/subid-broker.sock")
 		mounts, err := attach.Load(o.mounts)
 		if err != nil {
 			return err

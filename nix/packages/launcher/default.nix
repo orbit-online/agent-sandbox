@@ -1,4 +1,5 @@
 {
+  bubblewrap,
   buildGoModule,
   dbus,
   lib,
@@ -24,6 +25,7 @@ buildGoModule {
   vendorHash = "sha256-8MjdStRba6RVMaQ2mHZGO623li6fgGKLg2BhyMsZzaA=";
   env.CGO_ENABLED = 0;
   nativeCheckInputs = [
+    bubblewrap
     dbus
     util-linux
   ];

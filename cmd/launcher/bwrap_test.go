@@ -124,3 +124,19 @@ func currentUser(t *testing.T) string {
 	}
 	return strings.TrimSpace(string(out))
 }
+
+// A bwrap in M1, the outer bwrap with /nix and m1Tmp alone, gets to run its command
+func TestBwrapInM1(t *testing.T) {
+	bwrap, err := exec.LookPath("bwrap")
+	if err == nil {
+		bwrap, err = filepath.EvalSymlinks(bwrap)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := append([]string{"--unshare-user", "--unshare-pid", "--proc", "/proc", "--ro-bind", "/nix", "/nix"}, m1Tmp...)
+	args = append(args, "--", bwrap, "--unshare-user", "--ro-bind", "/nix", "/nix", "--", bwrap, "--version")
+	if out, err := exec.Command(bwrap, args...).CombinedOutput(); err != nil {
+		t.Errorf("%v: %s", err, out)
+	}
+}
