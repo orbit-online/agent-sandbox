@@ -32,7 +32,7 @@ open sandbox
 // HIDE: File Mount MountFlag Socket PeerCheck IpcNS UtsNS CgroupNS Guard
 
 // ---------------------------------------------------------------------
-// The namespaces of default.nix's diagram. U2, M2 and P2 are there from
+// The namespaces of README.md. U2, M2 and P2 are there from
 // the start; nothing runs in them before the fhs stage.
 
 one sig U1, U2 extends UserNS {}

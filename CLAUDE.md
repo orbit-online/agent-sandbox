@@ -8,8 +8,8 @@ and Paseo.
 ## Layout
 
 - `nix/home/sandbox/`: the core, the Home Manager module every app builds on, `agent-sandbox.<app>` with
-  `launchers.<name>` beside the default launcher. `default.nix` has the fields of an app descriptor and a diagram of
-  the namespaces of a sandbox; `lib.nix` the shared helpers (`sl`), the names and ids every sandbox derives from its
+  `launchers.<name>` beside the default launcher. `default.nix` has the fields of an app descriptor;
+  `lib.nix` the shared helpers (`sl`), the names and ids every sandbox derives from its
   name; `environment.memo` the memo store of the core.
 - `nix/home/claude-desktop/`, `nix/home/paseo/`: the two apps, each a descriptor, its modules and its memo store.
 - `nix/nixos/`: the NixOS module, the host side: journald namespaces and setcap wrappers (`sandbox.nix`), the hooks
@@ -35,7 +35,7 @@ and Paseo.
   module of its own. Also `einat` and `paseo`.
 - `nix/patches/`: patches to inputs, each with a header saying why.
 - `nix/checks/`: the flake checks (Testing).
-- `models/`: the Alloy models and the threat model (`models/README.md`).
+- `models/`: the Alloy models, and the namespaces and threat model of the sandbox (`models/README.md`).
 - `docs/permissions.md`: the design of the permissions broker and the D-Bus proxy.
 - `scripts/`: `nettest.sh`, a reachability check run inside the sandbox; `ns-inject-spike.py`, the spike behind
   What's verified in `docs/permissions.md`, outside the checks.

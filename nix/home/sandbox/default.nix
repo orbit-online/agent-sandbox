@@ -1,31 +1,3 @@
-# Namespaces of the sandbox. U1 maps the user's /etc/subuid and /etc/subgid range, inner id x as host start+x, except
-# the user's own uid and gid (1000 and 100 below), which stay themselves: everything the app writes to host paths is
-# the user's. U2 maps all of U1's ids as themselves. The launcher's bwrap (cmd/launcher bwrap.go) writes both maps.
-#
-# init userns (host)
-# │  runs: the launcher's supervise (the app's unit), nixpak launcher, dbus-proxy (in a bwrap of nixpak's), bwrap's
-# │        parent, the launcher's bwrap helper (U1's maps, the cgroups, the netns), netns-netkit (cap_net_admin and
-# │        cap_bpf, setgid sandbox-uplink: creates the netkit pair, its primary here and eth0 in N, and attaches its
-# │        programs), subid-broker (writes maps below U1 on request; a unit of its own); system services shared by
-# │        every launcher: sandbox-einat (NAT on the uplinks) and sandbox-uplink (the programs around it,
-# │        nix/nixos/network.nix)
-# │
-# └─ U1  bwrap's userns (0-999 → start+0-999, 1000 → 1000, 1001-65535 → start+1001-65535)
-#    │  owns: N (netns: lo + eth0, the netkit peer; lo alone with permissions.network.enable off), M1 (sandbox mount
-#    │        tree), P (pid ns), ipc, uts, cgroup (rooted at sandbox/ in the app's unit's delegated cgroup, see
-#    │        cmd/launcher bwrap.go)
-#    │  runs (in N, M1, P): bwrap's init and the FHS env script as uid 1000 without capabilities
-#    │       (in N and the host's mount ns): the bwrap helper's ip call; the permissions broker's helpers, which join M1
-#    │        only after their exec
-#    │
-#    └─ U2  buildFHSEnv's bwrap (all of U1's ids)
-#          owns: M2 (tmpfs /etc with the rootfs' resolv.conf and hosts links, subuid and subgid, patched app.asar),
-#                P2 (pid ns, where app-pid.sh sets the app's pid, one of the launcher's, with CAP_CHECKPOINT_RESTORE,
-#                which it drops before app-run.sh starts the app there)
-#          runs (in N, M2, P2): the app (Claude Desktop: its Code tab shells and local MCP servers too), `<app> --shell`,
-#                the app's URL handler re-entry (claude://), and the user namespaces they create, whose maps the
-#                newuidmap and newgidmap shims ask subid-broker for
-#
 # The core of every app's sandbox: a function of the app's descriptor (its fields below,
 # nix/home/claude-desktop/default.nix for one) to the app's Home Manager module, `agent-sandbox.<app>`. Each launcher
 # of the app, the default one (agent-sandbox.<app>) and each of launchers.<name>, is a submodule of the feature modules

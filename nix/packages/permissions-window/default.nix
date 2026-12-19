@@ -33,6 +33,8 @@ in
 buildGoModule (finalAttrs: {
   pname = "permissions-window";
   version = "0.1.0";
+  # A Go module of its own: a change to the root go.mod or go.sum doesn't rebuild it (its cgo build against Qt is
+  # slow), and miqt stays out of the root module
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [

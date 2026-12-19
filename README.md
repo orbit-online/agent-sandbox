@@ -32,9 +32,9 @@ The sandbox comes with a doc for the Claude running inside it,
 `/etc/claude/environment.md`, which says what it can see and where its limits
 are. Your own `CLAUDE.md` imports it.
 
-How it fits together, namespace by namespace: the diagram at the top of
-[`nix/home/sandbox/default.nix`](nix/home/sandbox/default.nix), the core, which
-also says what an app gives it; Claude Desktop's is
+How it fits together, namespace by namespace, and the threat model:
+[`models/README.md`](models/README.md). The core,
+[`nix/home/sandbox/default.nix`](nix/home/sandbox/default.nix), says what an app gives it; Claude Desktop's is
 [`nix/home/claude-desktop/`](nix/home/claude-desktop/), Paseo's
 [`nix/home/paseo/`](nix/home/paseo/).
 Working on the repo: [`CLAUDE.md`](CLAUDE.md).

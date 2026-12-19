@@ -31,7 +31,7 @@ one sig SubStart extends Id {}
 sig SubId extends Id {}
 
 // ---------------------------------------------------------------------
-// The sandbox's namespaces (the diagram at the top of hm/default.nix).
+// The sandbox's namespaces (README.md, Namespaces).
 // HostMnt and HostNet are the init mount and network namespaces. Any
 // other namespace atom is one somebody made later: the attacker's,
 // nested below U1, or the host's own (a rootless container).
@@ -115,7 +115,7 @@ pred hostPlaced {
   all p: Process - sandboxProcs | hostAt[p] or helperAt[p]
 }
 
-// Where the sandbox's processes start (hm/default.nix's diagram):
+// Where the sandbox's processes start (README.md, Namespaces):
 // bwrap's init and the FHS env script in U1 without capabilities, the
 // app, sessions and re-entries in U2 without any (hm/app-pid.sh,
 // cmd/launcher enter.go:111).
