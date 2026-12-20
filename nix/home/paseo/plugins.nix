@@ -1,4 +1,4 @@
-# Paseo bundles a plugin in memory, so a read-only store path works (Paseo v0.19.2)
+# Paseo bundles a plugin in memory, so a read-only store path works (Paseo v0.22.1)
 {
   lib,
   pkgs,

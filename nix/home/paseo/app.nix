@@ -104,7 +104,7 @@ in
       }
       {
         assertion = config.build.appArgs == [ ];
-        message = "${ids.opt}Paseo takes no arguments but an absolute directory and a paseo://h/<server>/agent/<agent> link, and runs as its CLI on any other; pass Chromium's switches in env.PASEO_ELECTRON_FLAGS";
+        message = "${ids.opt}Paseo takes no arguments but an absolute directory and a paseo:// link to an agent, a workspace or a screen, and runs as its CLI on any other; pass Chromium's switches in env.PASEO_ELECTRON_FLAGS";
       }
     ];
   };

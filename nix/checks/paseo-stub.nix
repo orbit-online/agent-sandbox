@@ -20,7 +20,7 @@ let
 in
 runCommand "paseo-desktop-stub"
   {
-    version = "0.18.0-stub";
+    version = "0.22.1-stub";
     meta.mainProgram = "paseo-desktop";
   }
   ''

@@ -26,7 +26,7 @@ const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(cliLog)}, JSON.stringify({ args, cwd: process.cwd(), cli: process.env.PASEO_DESKTOP_CLI }) + "\\n");
 const rest = args.slice(2);
 // main.js logs ahead of the output of the CLI.
-console.log("15:44:55.667 \u203a [desktop] app startup { version: '0.18.0', platform: 'linux' }");
+console.log("15:44:55.667 \u203a [desktop] app startup { version: '0.22.1', platform: 'linux', arch: 'x64', isPackaged: true }");
 console.log("15:44:55.669 \u203a [linux-sandbox] { enabled: false, reason: 'Chromium default' }");
 const providers = [
   { provider: "claude", label: "Claude", status: "available", enabled: "Enabled" },

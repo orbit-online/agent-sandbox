@@ -17,7 +17,7 @@
     # On this nixpkgs: its own pin brings an older Electron and a second copy of everything the sandbox shares with
     # Claude Desktop
     paseo = {
-      url = "github:getpaseo/paseo/v0.19.2";
+      url = "github:getpaseo/paseo/v0.22.1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     einat = {

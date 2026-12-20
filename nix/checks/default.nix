@@ -1957,7 +1957,7 @@ let
       expected = [
         "agent-sandbox.paseo: mcpServers.paseo has the name of the server Paseo gives its agents itself; rename the server"
         "agent-sandbox.paseo: env must not set PASEO_DESKTOP_WINDOW_CONTROLS (Paseo throws at startup when packaged) or APPIMAGE (electron-updater would update the app)"
-        "agent-sandbox.paseo: Paseo takes no arguments but an absolute directory and a paseo://h/<server>/agent/<agent> link, and runs as its CLI on any other; pass Chromium's switches in env.PASEO_ELECTRON_FLAGS"
+        "agent-sandbox.paseo: Paseo takes no arguments but an absolute directory and a paseo:// link to an agent, a workspace or a screen, and runs as its CLI on any other; pass Chromium's switches in env.PASEO_ELECTRON_FLAGS"
         "agent-sandbox.paseo: mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
         "agent-sandbox.paseo: launchers.work.mcpServers.paseo has the name of the server Paseo gives its agents itself; rename the server"
         "agent-sandbox.paseo: launchers.work.env must not set PASEO_DESKTOP_WINDOW_CONTROLS (Paseo throws at startup when packaged) or APPIMAGE (electron-updater would update the app)"
@@ -4360,6 +4360,7 @@ in
           buildState = inBuild.build.state;
           homeTest = ./paseo-home.sh;
           upstreamConfig = "${inputs.paseo}/packages/server/src/server/persisted-config.ts";
+          upstreamLayout = "${inputs.paseo}/packages/server/src/server/daemon-config-layout.ts";
         }
         ''
           fail() { echo "paseo: $*" >&2; exit 1; }
@@ -4433,13 +4434,19 @@ in
 
           # config-defaults.json stands in for the defaults Paseo writes to a fresh home. It is compared with the
           # literal that the source hands to PersistedConfigSchema.parse; what Paseo writes is that literal after the
-          # schema.
+          # schema, which at v0.22.1 leaves it as it is: the transform on daemon only renames allowedHosts, which the
+          # literal lacks, and nothing in it has a default. The literal takes its listen address from the constants of
+          # daemon-config-layout.ts.
           node -e '
-            const src = require("fs").readFileSync(process.argv[1], "utf8");
+            const fs = require("fs");
+            const consts = {};
+            for (const [, name, expr] of fs.readFileSync(process.argv[2], "utf8").matchAll(/^export const (\w+) = (.+);$/gm))
+              consts[name] = Function(...Object.keys(consts), "return " + expr)(...Object.values(consts));
+            const src = fs.readFileSync(process.argv[1], "utf8");
             const m = src.match(/DEFAULT_PERSISTED_CONFIG = PersistedConfigSchema\.parse\((\{[\s\S]*?\n\})\) as PersistedConfig;/);
             if (!m) throw new Error("no DEFAULT_PERSISTED_CONFIG");
-            console.log(JSON.stringify(Function("return " + m[1])()));
-          ' $upstreamConfig >upstream.json
+            console.log(JSON.stringify(Function(...Object.keys(consts), "return " + m[1])(...Object.values(consts))));
+          ' $upstreamConfig $upstreamLayout >upstream.json
           jq -e --slurpfile d $DEFAULTS '. == $d[0]' upstream.json >/dev/null || fail "Paseo's defaults: $(<upstream.json)"
 
           INNER=$(grep -oP '^readonly COMMAND=\K\S+' $buildState/bin/paseo-state) bash $homeTest

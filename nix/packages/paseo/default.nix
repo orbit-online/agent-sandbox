@@ -1,8 +1,4 @@
-# On this nixpkgs: Electron 44, which upstream builds against, and the hash of the npm deps as the fetchNpmDeps of
-# this nixpkgs makes them, which differs from nix/npm-deps.hash of upstream. Bump the hash with the input.
-# The build of upstream skips install scripts, so the postinstall never applies the patches in patches/ and the
-# renderer fails with React error #130 at its first render (getpaseo/paseo#7673). Drop the preBuild once the build of
-# upstream runs the postinstall.
+# On this nixpkgs: Electron 44, which upstream builds against.
 #
 # Electron 44 takes a binary named `electron` for an unpackaged app (tried: a copy under another name has
 # `app.isPackaged` true, a link doesn't, as /proc/self/exe resolves it), and unpackaged Paseo runs in development mode:
@@ -30,12 +26,8 @@ let
   desktop =
     (upstream.desktop.override {
       electron = electron_44;
-      paseo = upstream.paseo.override { npmDepsHash = "sha256-m0ZCp6m2nqQfJt/W5F/YnnVK2NzWlI1cpDmLF2unjHA="; };
     }).overrideAttrs
       (old: {
-        preBuild = (old.preBuild or "") + ''
-          npm run postinstall
-        '';
         # The packaged app starts the daemon and the CLI through it. The unpackaged app never loads it, so the runtime
         # trace leaves it out.
         postInstall = (old.postInstall or "") + ''

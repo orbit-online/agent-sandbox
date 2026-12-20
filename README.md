@@ -201,7 +201,8 @@ home-manager.users.alice.agent-sandbox.paseo = {
 `launchers.<name>`, its app ID `sh.paseo.Paseo[.<name>]`. A second launch reaches the running app with:
 
 - an absolute directory, the project to open (`paseo .` works; it must be bound at the same path);
-- an agent link `paseo://h/<server>/agent/<agent>`;
+- a link to an agent, a workspace or a screen of Paseo: `paseo://h/<server>/agent/<agent>`,
+  `paseo://h/<server>/workspace/<workspace>`, `paseo://settings`;
 - the new-agent link `agent://new?q=PROMPT`: Paseo shows the prompt with a Start button for each provider enabled and
   ready, and creates the agent on Start.
 
