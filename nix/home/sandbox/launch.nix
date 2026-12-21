@@ -164,7 +164,7 @@ in
         name = "New shell";
         exec = "${lib.getExe pkgs.xdg-terminal-exec} ${ids.sandbox} --shell";
       };
-      actionList = map (a: a) appActions ++ [ shell ] ++ coreActions;
+      actionList = appActions ++ [ shell ] ++ coreActions;
       text =
         "[Desktop Entry]\n"
         + line "Type" "Application"

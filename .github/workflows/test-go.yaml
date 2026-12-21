@@ -14,6 +14,7 @@ on:
       - flake.lock
       - .github/workflows/test-go.yaml
       - .github/actions/nix-cache-*/**
+      - .github/actions/userns/**
   pull_request:
     paths:
       - cmd/**
@@ -26,6 +27,7 @@ on:
       - flake.lock
       - .github/workflows/test-go.yaml
       - .github/actions/nix-cache-*/**
+      - .github/actions/userns/**
 
 permissions:
   contents: read
@@ -35,8 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # The Go tests nest user namespaces. AppArmor on Ubuntu gives a process in an unprivileged one no capabilities
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - uses: ./.github/actions/userns
       - uses: cachix/install-nix-action@v31
       - uses: ./.github/actions/nix-cache-restore
       - run: nix build -L .#checks.x86_64-linux.{netns-netkit,sandbox-uplink,subid-broker,dbus-proxy,permissions-broker,permissions-window,request-send,host-execs}

@@ -25,9 +25,6 @@ buildGoModule {
   '';
   checkFlags = [ "-race" ];
   nativeCheckInputs = [ dbus ];
-  postInstall = ''
-    ln -s dbus-proxy $out/bin/xdg-dbus-proxy
-  '';
   meta = {
     description = "Filter a sandbox's D-Bus traffic, taking xdg-dbus-proxy's arguments";
     mainProgram = "dbus-proxy";

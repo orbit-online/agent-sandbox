@@ -1,0 +1,9 @@
+name: Allow nested user namespaces
+description: >-
+  The Go tests nest user namespaces. AppArmor on Ubuntu gives a process in an unprivileged one no capabilities, so this
+  turns that restriction off for the runner
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

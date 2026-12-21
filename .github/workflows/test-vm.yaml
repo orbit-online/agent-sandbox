@@ -15,6 +15,7 @@ on:
       - flake.lock
       - .github/workflows/test-vm.yaml
       - .github/actions/nix-cache-*/**
+      - .github/actions/userns/**
   pull_request:
     paths:
       - cmd/**
@@ -27,6 +28,7 @@ on:
       - flake.lock
       - .github/workflows/test-vm.yaml
       - .github/actions/nix-cache-*/**
+      - .github/actions/userns/**
 
 permissions:
   contents: read
@@ -43,8 +45,7 @@ jobs:
             /usr/local/lib/android \
             /opt/ghc \
             /opt/hostedtoolcache/CodeQL
-      # The Go tests nest user namespaces. AppArmor on Ubuntu gives a process in an unprivileged one no capabilities
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - uses: ./.github/actions/userns
       - uses: cachix/install-nix-action@v31
         with:
           # Listing kvm replaces the defaults, so they're repeated
