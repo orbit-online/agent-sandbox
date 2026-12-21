@@ -122,14 +122,23 @@ func held(t *testing.T, roDir string) int {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { in.Close(); cmd.Wait() })
+	// u1 writes the pid and M2 "ready" to the same pipe, in either order
 	r := bufio.NewReader(out)
-	line, err := r.ReadString('\n')
-	pid, perr := strconv.Atoi(strings.TrimSpace(line))
-	if perr != nil {
-		t.Fatalf("M2's pid: %q %v", line, err)
+	pid, ready := 0, false
+	for range 2 {
+		line, err := r.ReadString('\n')
+		if line == "ready\n" {
+			ready = true
+			continue
+		}
+		n, perr := strconv.Atoi(strings.TrimSpace(line))
+		if perr != nil {
+			t.Fatalf("Neither M2's pid nor ready: %q %v", line, err)
+		}
+		pid = n
 	}
-	if line, err := r.ReadString('\n'); line != "ready\n" {
-		t.Fatalf("M2 isn't ready: %q %v", line, err)
+	if !ready || pid == 0 {
+		t.Fatalf("M2's pid %d, ready %v", pid, ready)
 	}
 	return pid
 }
