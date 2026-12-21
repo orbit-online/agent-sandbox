@@ -9,3 +9,4 @@ __pycache__/
 /cmd/request-send/request-send
 /cmd/sandbox-uplink/sandbox-uplink
 /cmd/subid-broker/subid-broker
+/launcher
