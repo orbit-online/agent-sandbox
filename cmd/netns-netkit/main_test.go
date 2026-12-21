@@ -50,14 +50,14 @@ func TestRunRefuses(t *testing.T) {
 
 func TestSandboxCount(t *testing.T) {
 	dir := t.TempDir()
-	for _, d := range []string{"1000", "1000-work", "1000-a-b", "10000", "10001-x", "100", "lock-1000"} {
+	for _, d := range []string{"1000-work", "1000-a-b", "10000", "10001-x", "100", "lock-1000"} {
 		os.Mkdir(filepath.Join(dir, d), 0o700)
 	}
 	os.WriteFile(filepath.Join(dir, "1000-file"), nil, 0o600)
 	// uid 1000 is rs in base 36, 10000 7ps
 	devices := []string{primaryName("sbx-", 1000, "work"), "sbx-rs-0123abcd", "sbx-rsx-0123abc", "sbx-7ps-0123abc", "eth0"}
-	if n, err := sandboxCount(dir, 1000, devices); err != nil || n != 4 {
-		t.Errorf("sandboxCount = %d, %v, want 4", n, err)
+	if n, err := sandboxCount(dir, 1000, devices); err != nil || n != 3 {
+		t.Errorf("sandboxCount = %d, %v, want 3", n, err)
 	}
 }
 

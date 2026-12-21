@@ -222,10 +222,10 @@ func sandboxCount(pinDir string, uid int, devices []string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("List the sandboxes: %w", err)
 	}
-	id, primaries := strconv.Itoa(uid), map[string]bool{}
+	id, primaries := strconv.Itoa(uid)+"-", map[string]bool{}
 	for _, e := range entries {
-		if name, ok := strings.CutPrefix(e.Name(), id); e.IsDir() && ok && (name == "" || name[0] == '-') {
-			primaries[primaryName(uplink.PrimaryPrefix, uid, strings.TrimPrefix(name, "-"))] = true
+		if name, ok := strings.CutPrefix(e.Name(), id); e.IsDir() && ok {
+			primaries[primaryName(uplink.PrimaryPrefix, uid, name)] = true
 		}
 	}
 	// As primaryName has it, at most 12 bytes for a 32-bit uid
