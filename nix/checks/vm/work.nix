@@ -403,12 +403,7 @@
       workstation.wait_until_succeeds(f"test -s {work_home}/crashed.exit", timeout=30)
       workstation.wait_until_succeeds(work_cmd(f"sh -c '! grep -q \" {folder} \" /proc/self/mountinfo'"), timeout=30)
       workstation.wait_until_succeeds("systemctl --user -M alice@ is-active -q claude-desktop-work-permissions", timeout=30)
-      try:
-          workstation.wait_until_succeeds(f"[ $({revoked}) -eq {revoked_before + 1} ]", timeout=10)
-      except Exception:
-          print("DEBUG before", revoked_before, "now", workstation.execute(revoked)[1])
-          print("DEBUG", workstation.execute("journalctl -o verbose --no-pager -g 'Revoked the ports' | grep -E 'MESSAGE=|_SYSTEMD_USER_UNIT=|_SYSTEMD_UNIT=|SYSLOG_IDENTIFIER=|_UID=|_TRANSPORT=|_COMM=|^[A-Z][a-z]{2} '")[1])
-          raise
+      workstation.wait_until_succeeds(f"[ $({revoked}) -eq {revoked_before + 1} ]", timeout=10)
       state = control({"op": "state"}, tries=30)
       again = {g["capability"]: g["id"] for g in state["grants"] if g["lease"] == "standing"}
       assert sorted(again) == ["echo", "port", "test"] and len(state["grants"]) == 3, f"grants after a restart: {state}"

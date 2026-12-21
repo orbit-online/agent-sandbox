@@ -174,8 +174,8 @@ pkgs.testers.runNixOSTest {
           node.succeed(f"systemctl stop {unit}")
           return node.succeed(f"tcpdump {flags} -nr /tmp/{unit}.pcap 2>/dev/null; rm /tmp/{unit}.pcap")
 
-      def as_helper(gid, cmd, caps="+bpf"):
-          return f"setpriv --reuid=1500 --regid=1500 --groups={gid} --inh-caps={caps} --ambient-caps={caps} {cmd}"
+      def as_helper(gid, cmd):
+          return f"setpriv --reuid=1500 --regid=1500 --groups={gid} --inh-caps=-all --ambient-caps=-all {cmd}"
 
       def hexbytes(b):
           return " ".join(f"{x:02x}" for x in b)
@@ -272,8 +272,8 @@ pkgs.testers.runNixOSTest {
               update = f"bpftool map update pinned {pins}/sandboxes key hex {key} value hex {value}"
               # unprivileged_bpf_disabled stops only the creation of objects. Who opens a pinned one is up to the modes
               # of the directory and the pin.
-              ws.fail(as_helper(100, update, caps="-all"))
-              ws.succeed(as_helper(group, update, caps="-all"))
+              ws.fail(as_helper(100, update))
+              ws.succeed(as_helper(group, update))
           print(ws.succeed(f"bpftool map dump pinned {pins}/sandboxes"))
 
       with subtest("the uplinks and gateways maps for the `peer` programs, and registrations of gone primaries removed"):

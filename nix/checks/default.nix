@@ -3202,7 +3202,7 @@ let
                       label = "æøå!";
                     };
                   };
-                  # A bounding argument left out is a value of its own.
+                  # Valid, and a grant apart from vm-ok: a bounding argument left out is a value of its own.
                   vm = { };
                   agent = { };
                   vm-host = {
