@@ -411,12 +411,6 @@ let
       expr = lib.filter (a: !a.assertion) aliceWork.assertions;
       expected = [ ];
     };
-    testMemoRemoved = {
-      expr = map (a: a.message) (failedAssertions (nixos (enabled // { memo.enable = true; })));
-      expected = [
-        "agent-sandbox.claude-desktop: memo.enable is removed: every sandbox has its memo stores in /etc/agent-sandbox. List /etc/agent-sandbox/*.memo in memo's config, and give the launcher memo's package in path and memo's config in files"
-      ];
-    };
     testWrapper = {
       expr = {
         inherit (system.config.security.wrappers.netns-netkit)

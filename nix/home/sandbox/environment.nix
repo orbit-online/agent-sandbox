@@ -2,7 +2,6 @@
   lib,
   pkgs,
   config,
-  options,
   sl,
   launcherName,
   ...
@@ -125,11 +124,6 @@ in
       defaultText = lib.literalMD "`environment.md`, rendered from the memo stores";
       description = "What the agent in the sandbox knows about it, imported by the environment doc of the sandbox (`${sl.app.environmentPath}`). Replace it to describe the setup of a consumer.";
     };
-    memo.enable = mkOption {
-      type = types.unspecified;
-      visible = false;
-      description = "Removed.";
-    };
     environmentText = mkOption {
       type = types.lines;
       default = "";
@@ -157,9 +151,5 @@ in
       "--ro-bind ${sl.environment}/environment.memo ${sl.memoDir}/app.memo"
       "--ro-bind ${launcherStore} ${sl.memoDir}/launcher.memo"
     ];
-    build.assertions = lib.optional options.memo.enable.isDefined {
-      assertion = false;
-      message = "${ids.opt}memo.enable is removed: every sandbox has its memo stores in ${sl.memoDir}. List ${sl.memoDir}/*.memo in memo's config, and give the launcher memo's package in path and memo's config in files";
-    };
   };
 }
