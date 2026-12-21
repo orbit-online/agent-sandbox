@@ -31,8 +31,9 @@ Listens on <path> and connects each client to the bus at <address>, passing what
                      with the uint32 N itself
   --filter           Required, as nixpak always passes it
 
-Names are exact; any rule or version makes its name visible. Broadcasts pass by broadcast rule, or all of a name with talk or
-own. The client can't monitor the bus or eavesdrop, whatever the rules (docs/permissions.md, D-Bus).
+Names are exact; any rule or version makes its name visible. Broadcasts pass by broadcast rule, or
+all of a name with talk or own. The client can't monitor the bus or eavesdrop, whatever the rules
+(docs/permissions.md, D-Bus).
 `
 
 func syncFD(fd int) error {

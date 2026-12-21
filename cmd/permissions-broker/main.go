@@ -28,16 +28,9 @@ serve runs the daemon for one sandbox, as described in docs/permissions.md:
 it finds the launcher's running sandbox by app ID, listens on request.sock in
 the grant directory for the sandbox and on control.sock for the Permissions
 window, asks the user about each request with a notification, and ends grants
-on their lease. Exits when the sandbox does. <config> is the JSON the module
-writes: appId, sandbox (its name, <app>[-<launcher>]), grantDir, controlSocket, sandboxGrantDir,
-window (the command opening the Permissions window), folders (the folders
-that may be granted, each a path and rw), commands (the host command
-capabilities), sockets (the host socket capabilities), grants (the standing
-grants, each a capability and its parameters, granted at start without
-asking) and overview
-(what the sandbox reaches from its start, which control.sock's state passes
-on to the window as is). Environment variables in the paths and the window
-command are expanded.
+on their lease. Exits when the sandbox does. <config> is the JSON the Home
+Manager module writes for the launcher. Environment variables in its paths and
+the window command are expanded.
 
 cleanup ends the grants of a daemon that stopped, as its unit's ExecStopPost:
 call units stopped, folder grants detached. A daemon that starts does it too.
@@ -54,8 +47,8 @@ sandbox's outer mount namespace before the FHS env's bwrap copies it. Waits up
 to 10 s for <socket> (/run/permissions/request.sock by default) to appear.
 
 make-shared, clone-tree, move-tree and detach are the daemon's
-helpers for attach grants, run through nsenter in the sandbox's namespaces (see
-internal/mounts). <dir> is the grant directory where the sandbox sees it,
+helpers for attach grants, run through nsenter in the sandbox's namespaces.
+<dir> is the grant directory where the sandbox sees it,
 <dirid> the device and inode it must have there.
 `
 

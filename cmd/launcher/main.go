@@ -43,7 +43,7 @@ store-sync copies the sandbox's closure into its store, theme sets its GTK theme
 from the portal's colour scheme, or <scheme> (1 dark), once.
 
 bwrap is bwrap for the sandbox, with a range of ids mapped into its user
-namespace (bwrap.go): mode subid is nixpak's bwrap on the host, with the user's
+namespace: mode subid is nixpak's bwrap on the host, with the user's
 /etc/subuid range, the sandbox's cgroups and, with --net, its network, with
 --hooks the start hooks of sandbox-hooks after it; mode
 parent the FHS env's inside, mapping the parent user namespace's ids as
@@ -64,11 +64,12 @@ Options:
                               /run/permissions in mode parent
   --hold=<exe>         subid-broker's sandbox-hold, for mode parent: bwrap's
                        child waits after its last mount until it answers
-  --net=<json>         The network setup, for mode subid (helper.go, netSetup)
-  --hooks=<json>       The start hooks, for mode subid (helper.go,
-                       sandboxHooks)
-  --units=<json>       The host unit for subid-broker, for mode subid
-                       (helper.go, hostUnits)
+  --net=<json>         The network setup, from the Home Manager module, for
+                       mode subid
+  --hooks=<json>       The start hooks, from the Home Manager module, for mode
+                       subid
+  --units=<json>       The host unit for subid-broker, from the Home Manager
+                       module, for mode subid
 `
 
 type config struct {
