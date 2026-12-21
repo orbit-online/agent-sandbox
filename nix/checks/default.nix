@@ -465,6 +465,26 @@ let
           udev = true;
         };
       };
+    # network.nix repeats these constants of internal/uplink
+    testUplinkGoConstants =
+      let
+        go =
+          name:
+          let
+            m = builtins.match ".*\n\t${name} = \"([^\"]+)\"\n.*" (builtins.readFile ../../internal/uplink/uplink.go);
+          in
+          if m == null then throw "uplink.go has no string constant ${name}" else lib.head m;
+      in
+      {
+        expr = {
+          PinDir = (lib.findFirst (m: m.what == "bpffs") { } system.config.systemd.mounts).where or null;
+          PrimaryPrefix = system.config.networking.dhcpcd.denyInterfaces;
+        };
+        expected = {
+          PinDir = go "PinDir";
+          PrimaryPrefix = [ (go "PrimaryPrefix" + "*") ];
+        };
+      };
     testHooks =
       let
         hook = lib.getExe pkgs.hello;
