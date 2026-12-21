@@ -77,7 +77,6 @@ type grant struct {
 	mnt        *mounts.GrantMount
 
 	cap    *capability
-	over   bool
 	conns  map[*spliced]bool // under broker.mu
 	ended  chan struct{}
 	end    func(why string)

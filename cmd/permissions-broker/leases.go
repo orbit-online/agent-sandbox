@@ -53,7 +53,6 @@ func (b *broker) grant(c *capability, params json.RawMessage, summary, reason, l
 		once.Do(func() {
 			b.mu.Lock()
 			delete(b.grants, g.ID)
-			g.over = true
 			b.mu.Unlock()
 			b.closeConns(g)
 			c.kind().end(b, g, why)
