@@ -177,7 +177,7 @@ func (m *model) answered(p *refPending, lease string, params json.RawMessage) ve
 		switch {
 		case !paramsOK(c.params, params):
 			v.broken = append(v.broken, refParams)
-		case c.typ == "command" && canonical(objectOf(params)) != p.params:
+		case (c.typ == "command" || c.typ == "port") && canonical(objectOf(params)) != p.params:
 			v.broken = append(v.broken, refParams)
 		default:
 			v.vals = objectOf(params)

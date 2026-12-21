@@ -130,8 +130,8 @@ func TestHoldersLongGrantLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(holders, func(h mounts.Holder) bool { return h.Pid == pid }) {
-		t.Errorf("%d, with a bind from deep in the grant, isn't among the holders %+v", pid, holders)
+	if !slices.ContainsFunc(holders, func(h mounts.Holder) bool { return h.Pid == pid && h.Possible }) {
+		t.Errorf("%d, with a bind from deep in the grant, isn't among the possible holders %+v", pid, holders)
 	}
 }
 

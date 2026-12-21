@@ -23,7 +23,7 @@ func (mc *liveMachine) Check(t *rapid.T) {
 	for id, r := range m.grants {
 		// P1
 		if r.lease == "standing" && !m.isStanding(r.cap, r.params) ||
-			r.lease != "standing" && !m.consented[storeKey{r.cap, r.params}] {
+			r.lease != "standing" && !m.consented[grantKey{r.cap, r.params}] {
 			mc.fatalf(t, "Grant %s (%s %s %s) without consent or a standing grant", id, r.cap, r.params, r.lease)
 		}
 	}

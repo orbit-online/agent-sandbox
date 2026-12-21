@@ -138,10 +138,10 @@ func newLiveMachine(t *rapid.T, lv *liveEnv) *liveMachine {
 // P12. The test capabilities have no instances, so every standing grant is made.
 func (mc *liveMachine) started(t *rapid.T) {
 	m := mc.m
-	found := map[storeKey]string{}
+	found := map[grantKey]string{}
 	for _, g := range mc.lv.control(wire.Request{Op: "state"}).Grants {
 		if g.Lease == "standing" {
-			found[storeKey{g.Capability, string(g.Params)}] = g.ID
+			found[grantKey{g.Capability, string(g.Params)}] = g.ID
 		}
 	}
 	if len(found) != len(m.standing) {

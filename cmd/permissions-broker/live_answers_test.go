@@ -55,7 +55,7 @@ func (mc *liveMachine) allowed(t *rapid.T, p *refPending, lease string, params j
 		}
 		return
 	}
-	m.consented[storeKey{p.cap, v.params}] = true
+	m.consented[grantKey{p.cap, v.params}] = true
 	if v.kind == "live" {
 		mc.delivered(t, v.grant, res, p.isCall)
 		return

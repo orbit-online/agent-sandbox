@@ -2,12 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostsock"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostsock"
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/schema"
 )
 

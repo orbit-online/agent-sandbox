@@ -41,13 +41,14 @@ var standingGrants = []standingConfig{
 }
 
 type fixture struct {
-	dir, units string
+	dir string
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
-	return &fixture{dir: t.TempDir(), units: fakeSystemd(t)}
+	fakeSystemd(t)
+	return &fixture{dir: t.TempDir()}
 }
 
 type world struct {

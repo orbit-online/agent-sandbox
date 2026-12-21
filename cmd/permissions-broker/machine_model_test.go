@@ -35,7 +35,7 @@ type refGate struct {
 	blockedUntil time.Time
 }
 
-type storeKey struct{ cap, params string }
+type grantKey struct{ cap, params string }
 
 // models/protocol_state.als and protocol_events.als
 type model struct {
@@ -44,9 +44,9 @@ type model struct {
 	now      time.Time
 	grants   map[string]*refGrant
 	gates    map[string]*refGate
-	standing []storeKey
+	standing []grantKey
 	// A restart forgets them
-	ended              map[storeKey]bool
+	ended              map[grantKey]bool
 	pending            []*refPending
 	shared, shareAsked bool
 	lockOK             bool
@@ -55,28 +55,28 @@ type model struct {
 	// As of the daemon start or the last console grant
 	listening map[string]bool
 	// P1
-	consented map[storeKey]bool
+	consented map[grantKey]bool
 	made      int
 	stale     []string
 }
 
 func newModel(now time.Time, caps map[string]*oracleCap, ceil *ceiling, standing []standingConfig) *model {
 	m := &model{caps: caps, ceiling: ceil, now: now, grants: map[string]*refGrant{}, gates: map[string]*refGate{}, listed: map[string]bool{},
-		other: map[string]bool{}, consented: map[storeKey]bool{}, ended: map[storeKey]bool{}, listening: map[string]bool{}}
+		other: map[string]bool{}, consented: map[grantKey]bool{}, ended: map[grantKey]bool{}, listening: map[string]bool{}}
 	for _, s := range standing {
-		m.standing = append(m.standing, storeKey{s.Capability, canonical(objectOf(s.Params))})
+		m.standing = append(m.standing, grantKey{s.Capability, canonical(objectOf(s.Params))})
 	}
 	return m
 }
 
 func (m *model) isStanding(cap, p string) bool {
-	k := storeKey{cap, p}
+	k := grantKey{cap, p}
 	return slices.Contains(m.standing, k) && !m.ended[k]
 }
 
 func (m *model) endedByUser(g *refGrant) {
 	if g.lease == "standing" {
-		m.ended[storeKey{g.cap, g.params}] = true
+		m.ended[grantKey{g.cap, g.params}] = true
 	}
 }
 
