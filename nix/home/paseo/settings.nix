@@ -10,7 +10,7 @@ let
   inherit (lib) mkOption types;
   ids = sl.idsOf launcherName;
   json = pkgs.formats.json { };
-  settingsJson = json.generate "paseo-initial-settings${ids.suffix}.json" config.initialSettings;
+  settingsJson = json.generate "paseo-initial-settings${ids.suffix}.json" config.build.initialSettings;
 in
 {
   options.initialSettings = mkOption {
@@ -31,6 +31,14 @@ in
       land in the Nix store: no secrets, so no `daemon.auth` (set the password with `paseo daemon set-password`), and
       no `plugins` (the option `plugins`).
     '';
+  };
+
+  options.build.initialSettings = mkOption {
+    type = types.attrsOf json.type;
+    internal = true;
+    readOnly = true;
+    default = config.initialSettings;
+    description = "The settings the file in PASEO_INITIAL is generated from.";
   };
 
   config = {

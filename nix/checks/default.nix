@@ -2023,8 +2023,8 @@ let
       in
       {
         expr = {
-          default = builtins.fromJSON (builtins.readFile (initial paseo));
-          work = builtins.fromJSON (builtins.readFile (initial paseo.launchers.work));
+          default = paseo.build.initialSettings;
+          work = paseo.launchers.work.build.initialSettings;
           inClosure = lib.elem (initial paseo) (roots paseo);
           workInClosure = lib.elem (initial paseo.launchers.work) (roots paseo.launchers.work);
         };
