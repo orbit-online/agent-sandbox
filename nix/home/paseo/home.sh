@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-: "${PASEO_CONFIG:?}" "${PASEO_DEFAULTS:?}" "${PASEO_INITIAL:?}" "${PLUGINS:?}" "${PLUGIN_RECORD:?}" \
+: "${PASEO_CONFIG:?}" "${PASEO_DEFAULTS:?}" "${PASEO_SETTINGS:?}" "${PLUGINS:?}" "${PLUGIN_RECORD:?}" \
   "${MCP_SERVERS:?}" "${MCP_RECORD:?}"
 
 mkdir -p "${PASEO_CONFIG%/*}"
@@ -7,10 +7,10 @@ mkdir -p "${PLUGIN_RECORD%/*}"
 precord='{}'
 [[ ! -s $PLUGIN_RECORD ]] || precord=$(<"$PLUGIN_RECORD")
 # Paseo writes its defaults to a fresh home alone, and a file without daemon.relay.enabled turns the relay on
-fresh=$(jq -s '.[0] * .[1]' "$PASEO_DEFAULTS" "$PASEO_INITIAL")
+fresh=$(jq -s '.[0] * .[1]' "$PASEO_DEFAULTS" "$PASEO_SETTINGS")
 # shellcheck disable=SC2016 # jq's variables
-if merge "$PASEO_CONFIG" "$fresh" jq --slurpfile i "$PASEO_INITIAL" --slurpfile p "$PLUGINS" --arg old "$precord" '
-  $i[0] * .
+if merge "$PASEO_CONFIG" "$fresh" jq --slurpfile n "$PASEO_SETTINGS" --slurpfile p "$PLUGINS" --arg old "$precord" '
+  . * $n[0]
   | .features.dictation.enabled |= (if . == null then false end)
   | ($old | try fromjson catch {} | if type == "object" then . else {} end) as $old
   | $p[0] as $p

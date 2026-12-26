@@ -1,9 +1,9 @@
 # shellcheck shell=bash
 # Runs the home step of the Paseo state script, unconfined, with the home of alice in the build directory.
 # $INNER is the inner part of the state script. $DEFAULTS holds the config defaults of Paseo; $SERVERS, $PLUGINS and
-# $INITIAL hold the servers, plugins and initial settings of the module.
+# $SETTINGS hold the servers, plugins and settings of the module.
 set -euo pipefail
-: "${INNER:?}" "${DEFAULTS:?}" "${SERVERS:?}" "${PLUGINS:?}" "${INITIAL:?}"
+: "${INNER:?}" "${DEFAULTS:?}" "${SERVERS:?}" "${PLUGINS:?}" "${SETTINGS:?}"
 fail() {
   echo "paseo-home: $*" >&2
   exit 1
@@ -15,14 +15,14 @@ greet=$(jq -r .greet.path "$PLUGINS") quiet=$(jq -r .quiet.path "$PLUGINS")
 [[ -f $greet/paseo-plugin.json && -f $quiet/paseo-plugin.json ]] || fail "the plugins: $(<"$PLUGINS")"
 run() { "$INNER" home 2>"$PWD/err" || fail "the step failed: $(<"$PWD/err")"; }
 
-# The checks below need initial settings that override a default of Paseo and replace a list.
+# The checks below need settings that override a default of Paseo and replace a list.
 jq -e --slurpfile d "$DEFAULTS" '.daemon.relay.enabled == true and $d[0].daemon.relay.enabled == false
   and .daemon.relay.endpoint == "relay.example.org:443" and .app.baseUrl == "https://paseo.example.org"
-  and .daemon.cors.allowedOrigins == ["https://paseo.example.org"]' "$INITIAL" >/dev/null ||
-  fail "the initial settings: $(<"$INITIAL")"
+  and .daemon.cors.allowedOrigins == ["https://paseo.example.org"]' "$SETTINGS" >/dev/null ||
+  fail "the settings: $(<"$SETTINGS")"
 
 run
-jq -e --slurpfile d "$DEFAULTS" --slurpfile i "$INITIAL" --arg g "$greet" --arg q "$quiet" '. == ($d[0] * $i[0]
+jq -e --slurpfile d "$DEFAULTS" --slurpfile n "$SETTINGS" --arg g "$greet" --arg q "$quiet" '. == ($d[0] * $n[0]
   | .features.dictation.enabled = false
   | .pluginsEnabled = true
   | .plugins = {greet: {source: "directory", path: $g, enabled: true}, quiet: {source: "directory", path: $q, enabled: false}})' \
@@ -34,7 +34,8 @@ jq -e --slurpfile s "$SERVERS" '. == $s[0]' "$record" >/dev/null || fail "the re
 [[ ! -s err ]] || fail "a warning on a fresh home: $(<err)"
 
 jq '.features.dictation.enabled = true | .daemon.relay.enabled = false | .app.baseUrl = "https://app.example.net"
-  | .daemon.cors.allowedOrigins = ["https://a.example.net", "https://b.example.net"] | del(.daemon.relay.endpoint)' \
+  | .daemon.cors.allowedOrigins = ["https://a.example.net", "https://b.example.net"] | del(.daemon.relay.endpoint)
+  | .daemon.relay.publicEndpoint = "public.example.net:443" | .daemon.listen = "0.0.0.0:6767"' \
   "$config" >c && mv c "$config"
 # The /nix/store/old-* paths stand for those of an earlier build.
 jq '.pluginsEnabled = false | .plugins.greet.enabled = false | .plugins.quiet.enabled = true
@@ -48,9 +49,10 @@ run
 cp -r "$h" once
 run
 diff -r once "$h" || fail "a second run changed the home"
-jq -e '.features.dictation.enabled == true and .daemon.relay == {enabled: false, endpoint: "relay.example.org:443", useTls: true}
-  and .app.baseUrl == "https://app.example.net"
-  and .daemon.cors.allowedOrigins == ["https://a.example.net", "https://b.example.net"]' "$config" >/dev/null ||
+jq -e --slurpfile n "$SETTINGS" '.daemon.relay == $n[0].daemon.relay + {publicEndpoint: "public.example.net:443"}
+  and .app == $n[0].app and .daemon.cors == $n[0].daemon.cors' "$config" >/dev/null ||
+  fail "the settings of the module over the user's in config.json: $(<"$config")"
+jq -e '.features.dictation.enabled == true and .daemon.listen == "0.0.0.0:6767"' "$config" >/dev/null ||
   fail "the user's settings in config.json: $(<"$config")"
 jq -e --arg g "$greet" --arg q "$quiet" '.pluginsEnabled == false and .plugins == {
   greet: {source: "directory", path: $g, enabled: false}, quiet: {source: "directory", path: $q, enabled: true},

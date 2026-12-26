@@ -172,7 +172,7 @@ let
       enabled = false;
     };
     launchers.work.plugins.greet = "${paseoPlugin "work-greet"}";
-    initialSettings = {
+    settings = {
       daemon.relay = {
         enabled = true;
         endpoint = "relay.example.org:443";
@@ -2016,17 +2016,17 @@ let
           record = "/home/alice/.local/share/agent-sandbox/paseo-work/home/.local/state/agent-sandbox/paseo-plugins.json";
         };
       };
-    testPaseoInitialSettings =
+    testPaseoSettings =
       let
-        initial = l: l.build.stateVars.PASEO_INITIAL;
+        file = l: l.build.stateVars.PASEO_SETTINGS;
         roots = l: map toString l.build.storeRoots;
       in
       {
         expr = {
-          default = paseo.build.initialSettings;
-          work = paseo.launchers.work.build.initialSettings;
-          inClosure = lib.elem (initial paseo) (roots paseo);
-          workInClosure = lib.elem (initial paseo.launchers.work) (roots paseo.launchers.work);
+          default = paseo.build.settings;
+          work = paseo.launchers.work.build.settings;
+          inClosure = lib.elem (file paseo) (roots paseo);
+          workInClosure = lib.elem (file paseo.launchers.work) (roots paseo.launchers.work);
         };
         expected = {
           default = {
@@ -2043,20 +2043,20 @@ let
           workInClosure = true;
         };
       };
-    testPaseoInitialSettingsAssertions = {
+    testPaseoSettingsAssertions = {
       expr = map (a: a.message) (
         failedAssertions (withPaseo {
-          initialSettings.daemon.auth.password = "$2b$10$hash";
-          initialSettings.daemon.listen = "127.0.0.1:6767";
-          launchers.work.initialSettings.plugins.review = {
+          settings.daemon.auth.password = "$2b$10$hash";
+          settings.daemon.listen = "127.0.0.1:6767";
+          launchers.work.settings.plugins.review = {
             source = "directory";
             path = "/srv/review";
           };
         })
       );
       expected = [
-        "agent-sandbox.paseo: initialSettings must not set daemon.auth: it would put the daemon's password in the Nix store. Set it with `paseo daemon set-password`"
-        "agent-sandbox.paseo: launchers.work.initialSettings must not set plugins, which the option plugins sets"
+        "agent-sandbox.paseo: settings must not set daemon.auth: it would put the daemon's password in the Nix store. Set it with `paseo daemon set-password`"
+        "agent-sandbox.paseo: launchers.work.settings must not set plugins, which the option plugins sets"
       ];
     };
     testPaseoPluginAssertions = {
@@ -4367,7 +4367,7 @@ in
           DEFAULTS = ../home/paseo/config-defaults.json;
           SERVERS = vars.MCP_SERVERS;
           PLUGINS = vars.PLUGINS;
-          INITIAL = vars.PASEO_INITIAL;
+          SETTINGS = vars.PASEO_SETTINGS;
           codexConfig = paseo.files."/etc/codex/config.toml".source;
           mounts = paseo.build.mounts;
           prelude = paseo.build.wrapperPrelude;

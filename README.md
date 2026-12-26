@@ -222,26 +222,24 @@ is written into the home, bound or not. Each launch also turns Paseo's
 dictation off unless set (it downloads a 631 MB model), in `config.json`,
 also in a `~/.paseo` bound read-write from the host (Paseo's own home there
 too). The relay stays at Paseo's default, off for a fresh home, unless
-`initialSettings` turns it on.
+`settings` turns it on.
 
-`initialSettings` sets Paseo's settings in `config.json` where the file
-doesn't set them yet, per launcher:
+`settings` sets Paseo's settings in `config.json`, per launcher:
 
 ```nix
-agent-sandbox.paseo.initialSettings = {
+agent-sandbox.paseo.settings = {
   daemon.relay = { enabled = true; endpoint = "relay.example.org:443"; useTls = true; };
   app.baseUrl = "https://paseo.example.org";
 };
 ```
 
-Each launch merges them in: on a fresh home over Paseo's defaults, in a file
-that exists only into keys it lacks (objects key by key, a list whole), so a
-change made in Paseo stays. A key the file already has, one of Paseo's
-defaults such as `daemon.relay.enabled` and `app.baseUrl` too, keeps its
-value: change it in Paseo, e.g. `paseo daemon config set daemon.relay.enabled
-true`. A setting dropped from `initialSettings` stays in the file. The
-settings land in the Nix store, so `daemon.auth` is refused (set the password
-with `paseo daemon set-password`), and so is `plugins` (the option below).
+Each launch writes them over what the file has (objects key by key, a list
+whole): a change made in Paseo to a key set here lasts until the next launch.
+To change such a key in Paseo, remove it from `settings`. A key `settings`
+doesn't set is left alone, and a setting dropped from `settings` stays in the
+file with the value it had. The settings land in the Nix store, so
+`daemon.auth` is refused (set the password with `paseo daemon set-password`),
+and so is `plugins` (the option below).
 
 `plugins.<id>` installs Paseo plugins from the store, per launcher:
 

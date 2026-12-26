@@ -57,10 +57,12 @@ filter=topic=paseo environment.app=paseo
 -- paseo-launch/annotations --
 @heading=## Paseo
 -- paseo-launch/instructions --
-Each launch writes into the `config.json` of Paseo dictation off where
-unset (it would download a 631 MB speech model) and the `initialSettings`
-of the launcher into keys the file lacks. A value set there stays: change
-it with `"$PASEO_CLI" daemon config set`.
+Each launch writes into the `config.json` of Paseo the `settings` of the
+launcher, over what the file has, and dictation off where unset (it would
+download a 631 MB speech model). A key `settings` sets is back at that value
+at the next launch, so a change to it (`"$PASEO_CLI" daemon config set`, the
+settings of Paseo) lasts only until then: ask the user to change or remove it
+in `settings`. Any other key keeps the value set in Paseo.
 
 Each launch also gives the agents the MCP servers of the sandbox and its
 environment doc:
