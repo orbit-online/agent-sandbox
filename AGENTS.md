@@ -92,7 +92,7 @@ The modules carry a `key`, so a consumer may import them twice.
   (`hostWritten`); a bind added elsewhere (nixpak's config, a feature module) needs the same look,
   as `/nix/store` beneath `/nix` got in `store.go`.
 - No aliases for renamed options: the module is alpha, and its consumers move in the same change.
-- Claude doesn't push. Commit locally; a human reviews and pushes.
+- An agent doesn't push. Commit locally; a human reviews and pushes.
 - A Go file stays under about 400 lines, tests included, and holds one
   concern: longer files can't be audited.
 - A comment says what the code can't: the reason for an odd choice, a security argument at the code that enforces it
