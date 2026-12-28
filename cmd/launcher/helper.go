@@ -22,12 +22,16 @@ import (
 )
 
 type netSetup struct {
-	NetnsNetkit string   `json:"netnsNetkit"`
-	Nsenter     string   `json:"nsenter"`
-	IP          string   `json:"ip"`
-	Name        string   `json:"name,omitempty"` // The launcher's, empty for the default one
-	Mdns        bool     `json:"mdns,omitempty"`
-	Hooks       []string `json:"hooks,omitempty"`
+	NetnsNetkit string `json:"netnsNetkit"`
+	Nsenter     string `json:"nsenter"`
+	IP          string `json:"ip"`
+	Name        string `json:"name,omitempty"` // The launcher's, empty for the default one
+	Mdns        bool   `json:"mdns,omitempty"`
+}
+
+type netHooks struct {
+	Nsenter string   `json:"nsenter"`
+	Hooks   []string `json:"hooks"`
 }
 
 type hostUnits struct {
@@ -162,8 +166,8 @@ func connect(spec helperSpec, pid int) ([]warning, error) {
 	if spec.Hooks != nil {
 		warnings = append(warnings, spec.Hooks.start(pid)...)
 	}
-	if spec.Net != nil {
-		warnings = append(warnings, spec.Net.hooks(pid)...)
+	if spec.NetHooks != nil {
+		warnings = append(warnings, spec.NetHooks.run(pid)...)
 	}
 	if spec.Units != nil {
 		slog.Info("Step", "step", stepNetwork)

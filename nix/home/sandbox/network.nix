@@ -56,8 +56,13 @@ let
         nsenter = lib.getExe' pkgs.util-linux "nsenter";
         ip = lib.getExe' pkgs.iproute2 "ip";
         inherit (net) mdns;
-        hooks = lib.attrValues net.hooks;
         name = ids.sandbox;
+      }
+    }"
+    ++ lib.optional (net.hooks != { }) "--net-hooks=${
+      builtins.toJSON {
+        nsenter = lib.getExe' pkgs.util-linux "nsenter";
+        hooks = lib.attrValues net.hooks;
       }
     }"
   );
@@ -70,7 +75,8 @@ in
     description = ''
       Join the netns of the sandbox to the network (netkit pair, DNS, `port` grants of the permissions broker). Off,
       the sandbox keeps a netns of its own with `lo` alone, for local models say: it reaches servers of the host only
-      through host sockets of the permissions broker. Unless set, `permissions.network.mdns`,
+      through host sockets of the permissions broker. `permissions.network.hooks` still run, and what they set up for
+      a device that `agent-sandbox.hooks.start` moved in is then the only network. Unless set, `permissions.network.mdns`,
       `features.notifications.enable` and `features.open-uri.enable` follow it.
     '';
   };
@@ -93,11 +99,12 @@ in
     example = lib.literalExpression ''{ mesh = "''${meshAddr}"; }'';
     description = ''
       Executables the launcher runs in the netns of the sandbox, by a name of your choosing, as the owner of its user
-      namespace (all capabilities over the netns, none on the host), once `eth0` is up and `agent-sandbox.hooks.start`
-      of the NixOS module ran, before the app starts: addresses and routes for devices such a hook moved in.
+      namespace (all capabilities over the netns, none on the host), once `eth0` is up (there is none without
+      `permissions.network.enable`) and `agent-sandbox.hooks.start` of the NixOS module ran, before the app starts:
+      addresses and routes for devices such a hook moved in.
       They run one after the other in the order of their names (`10-mesh` before `20-routes`). With an empty
       environment, so a hook names what it runs by its store path. A hook that fails starts the sandbox without what
-      it does, after a warning on the splash. Without `permissions.network.enable` none run.
+      it does, after a warning on the splash.
     '';
   };
 

@@ -39,7 +39,7 @@ What a launcher reaches outside the sandbox is set under `permissions`. From the
 a `bind` of a host path, the default, with `missing`: `fail`, `skip` or `create` when its source isn't there, or a
 `tmpfs` or a `sysfs` of its own), `permissions.devices` (device nodes, by
 path), `permissions.bus` (names on the session bus, through the D-Bus proxy), `permissions.network.enable` (off: a
-netns with `lo` alone, for local models), `permissions.network.mdns` (`.local` names; on with the network) and
+netns with `lo` alone, for local models, and what the hooks set up), `permissions.network.mdns` (`.local` names; on with the network) and
 `permissions.network.hooks` (executables run in the netns at launch, by name and in that order). On request, through the broker (see Permissions): `permissions.commands`, `permissions.sockets`,
 `permissions.folders` and `permissions.grants`. Each is an attrset, so one entry can be overridden or turned off
 (`permissions.mounts."/srv/x".enable = false`).

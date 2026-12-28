@@ -376,7 +376,8 @@ Known limits, not modelled:
 1. Kernel bugs: the models take the man pages as the behaviour of the kernel.
 2. The compositor, the portals and the notification daemon beyond what the proxy lets through, and Wayland itself.
 3. A compromised host user: it owns U1 and everything below it.
-4. A launcher with `permissions.network.enable` off: N1-N14 say nothing about it. `vm-launch` checks it has `lo` alone.
+4. A launcher with `permissions.network.enable` off: N1-N14 say nothing about it. `vm-launch` checks it has `lo` alone,
+   and with hooks the device they set up and no `eth0`.
    What is left of making the host fetch something is outside the models or the user's to give: a granted host command
    or socket, bus rules of the consumer (the limit of D5), and the tray, whose replies D2 lets through.
 5. The code of host commands and the servers of host sockets, the network beyond the uplinks, side channels, timing

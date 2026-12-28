@@ -97,3 +97,15 @@ func TestConnectMarkers(t *testing.T) {
 		})
 	}
 }
+
+func TestConnectHooksWithoutNetwork(t *testing.T) {
+	w := newWorld(t)
+	spec := helperSpec{NetHooks: &netHooks{Nsenter: w.script("nsenter", ""), Hooks: []string{"/first", "/second"}}}
+	if warnings, err := connect(spec, os.Getpid()); err != nil || len(warnings) > 0 {
+		t.Fatalf("connect: %v, %v", warnings, err)
+	}
+	first, second := strings.Index(w.calls(), "/first\n"), strings.Index(w.calls(), "/second\n")
+	if first < 0 || second < first {
+		t.Errorf("calls %q", w.calls())
+	}
+}

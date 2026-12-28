@@ -85,7 +85,7 @@ let
 in
 {
   options.agent-sandbox.hooks = {
-    start = phase "once the network namespace of the sandbox has its netkit pair and addresses, before the app starts and before the `permissions.network.hooks` of the launcher, with that network namespace on fd 3 (`ip link set <dev> netns /proc/self/fd/3`)" "start <uid> <sandbox>";
+    start = phase "once the network namespace of the sandbox has its netkit pair and addresses (a launcher with `permissions.network.enable` off has neither), before the app starts and before the `permissions.network.hooks` of the launcher, with that network namespace on fd 3 (`ip link set <dev> netns /proc/self/fd/3`)" "start <uid> <sandbox>";
     stop = phase "after the sandbox ended" "stop <uid> <sandbox>";
   };
 

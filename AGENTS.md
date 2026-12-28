@@ -59,7 +59,7 @@ The modules carry a `key`, so a consumer may import them twice.
   descriptor and modules, never an `if` on the app in the core. A name that must differ between sandboxes is built from
   the sandbox's name, `<app>[-<launcher>]`; one in the sandbox's own store or `systemd --user` from the app's. Machine- and user-dependent
   settings, such as extra binds, go in the consumer's config.
-- The sandbox always gets its own netns, with a netkit pair unless `permissions.network.enable` is off (`lo` alone). There is no
+- The sandbox always gets its own netns, with a netkit pair unless `permissions.network.enable` is off (`lo` alone, and what its hooks set up). There is no
   option to share the host's; the module asserts it.
 - The eBPF checks on the pair assume the sandbox holds no CAP_NET_RAW or CAP_NET_ADMIN over its netns (bwrap drops
   them; a nested user namespace owns no netns `eth0` is in): no AF_PACKET socket on `eth0`, whose `PACKET_VNET_HDR`

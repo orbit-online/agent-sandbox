@@ -18,10 +18,7 @@ import (
 
 var netHookTimeout = 30 * time.Second
 
-func (n *netSetup) hooks(pid int) []warning {
-	if len(n.Hooks) == 0 {
-		return nil
-	}
+func (n *netHooks) run(pid int) []warning {
 	ns, err := openSandbox(pid)
 	if err != nil {
 		return []warning{{Text: fmt.Sprintf("The network hooks didn't run (%v), so the sandbox starts without what "+

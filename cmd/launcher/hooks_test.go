@@ -46,8 +46,8 @@ func TestNetworkHookReport(t *testing.T) {
 	t.Cleanup(func() { hostOut = saved })
 	nsenter := w.script("nsenter", "echo 'Cannot find device \"mesh-1000\"' >&2; exit 1")
 	hook := "/nix/store/0123456789abcdfghijklmnpqrsvwxyz-mesh-addr"
-	n := &netSetup{Nsenter: nsenter, Hooks: []string{hook}}
-	got := n.hooks(os.Getpid())
+	n := &netHooks{Nsenter: nsenter, Hooks: []string{hook}}
+	got := n.run(os.Getpid())
 	want := "mesh-addr: exit status 1\nCannot find device \"mesh-1000\""
 	if len(got) != 1 || !strings.Contains(got[0].Text, "The network hook mesh-addr failed") || got[0].Detail != want {
 		t.Errorf("warnings %+v, want %q", got, want)
@@ -61,7 +61,7 @@ func TestNetworkHookLeavesProcess(t *testing.T) {
 	w := newWorld(t)
 	nsenter := w.script("nsenter", "sleep 5 &")
 	began := time.Now()
-	if got := (&netSetup{Nsenter: nsenter, Hooks: []string{"/hook"}}).hooks(os.Getpid()); len(got) != 0 {
+	if got := (&netHooks{Nsenter: nsenter, Hooks: []string{"/hook"}}).run(os.Getpid()); len(got) != 0 {
 		t.Errorf("warnings %+v", got)
 	}
 	if took := time.Since(began); took > 3*time.Second {

@@ -183,6 +183,11 @@ let
               (_: {
                 source = pkgs.writeShellScript "hello" "exec ${lib.getExe pkgs.hello}";
               });
+          launchers.tunnel = {
+            package = stub;
+            permissions.network.enable = false;
+            permissions.network.hooks.mesh = meshAddr;
+          };
           launchers.offline = {
             package = stub;
             permissions.network.enable = false;

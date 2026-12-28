@@ -1157,6 +1157,18 @@
       status, out = offline_portal("org.freedesktop.portal.Settings.ReadOne", "org.freedesktop.appearance", "color-scheme")
       assert status == 0, f"Settings.ReadOne without the features: {status} {out}"
 
+  with subtest("a launcher without a network and with hooks: lo and the device its hooks set up, no netkit pair"):
+      launch("claude-desktop-tunnel", "/home/alice/.local/share/agent-sandbox/claude-desktop-tunnel/home")
+      def tunnel_cmd(cmd):
+          return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-tunnel --exec {cmd}")
+      links = workstation.succeed(tunnel_cmd("ip -o link show"))
+      assert [l.split(":")[1].strip().split("@")[0] for l in links.splitlines()] == ["lo", "mesh-1000"], links
+      assert "10.98.0.1/32" in workstation.succeed(tunnel_cmd("ip -o addr show dev mesh-1000"))
+      routes = workstation.succeed(tunnel_cmd("ip -4 route show"))
+      assert routes.strip().startswith("10.98.0.0/16 dev mesh-1000") and len(routes.strip().splitlines()) == 1, routes
+      workstation.fail("test -e /run/sandbox-uplink/1000-claude-desktop-tunnel")
+      workstation.succeed("systemctl --user -M alice@ stop claude-desktop-tunnel-app")
+
   with subtest("audio from a sandbox with a machine id of its own: the PulseAudio server of PipeWire takes its stream"):
       assert workstation.succeed(offline_cmd("cat /etc/machine-id")) != workstation.succeed("cat /etc/machine-id")
       as_alice("${pkgs.pulseaudio}/bin/pactl load-module module-null-sink sink_name=probe")

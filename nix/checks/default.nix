@@ -784,10 +784,18 @@ let
     };
     testNetworkOff =
       let
-        sys = nixos (lib.recursiveUpdate enabled { launchers.work.permissions.network.enable = false; });
+        sys = nixos (
+          lib.recursiveUpdate enabled {
+            launchers.work.permissions.network = {
+              enable = false;
+              hooks.test = lib.getExe pkgs.hello;
+            };
+          }
+        );
         c = sys.config.home-manager.users.alice.agent-sandbox.claude-desktop;
         of = l: {
           net = lib.any (r: lib.hasInfix "'--net=" (r.text or "")) l.build.storeRoots;
+          netHooks = lib.any (r: lib.hasInfix "'--net-hooks=" (r.text or "")) l.build.storeRoots;
           inherit (l.build.launcherConfig) network;
         };
       in
@@ -800,10 +808,12 @@ let
         expected = {
           default = {
             net = true;
+            netHooks = false;
             network = true;
           };
           work = {
             net = false;
+            netHooks = true;
             network = false;
           };
           failed = [ ];

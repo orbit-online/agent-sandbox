@@ -29,6 +29,7 @@ type bwrapOpts struct {
 	mode, bwrap, newuidmap, newgidmap, subidBroker, mounts, permissionsBroker, hold string
 	net                                                                             *netSetup
 	hooks                                                                           *sandboxHooks
+	netHooks                                                                        *netHooks
 	units                                                                           *hostUnits
 }
 
@@ -43,6 +44,7 @@ type helperSpec struct {
 	Hold      string        `json:"hold,omitempty"`   // sandbox-hold
 	Net       *netSetup     `json:"net,omitempty"`
 	Hooks     *sandboxHooks `json:"hooks,omitempty"`
+	NetHooks  *netHooks     `json:"netHooks,omitempty"`
 	Units     *hostUnits    `json:"units,omitempty"`
 }
 
@@ -118,6 +120,7 @@ func runBwrap(o bwrapOpts, args []string) error {
 		pass = append(append(pass, identity...), rest...)
 		spec.Net = o.net
 		spec.Hooks = o.hooks
+		spec.NetHooks = o.netHooks
 		spec.Units = o.units
 	case "parent":
 		if err := parentMaps(&spec, u.Username, uid, gid); err != nil {

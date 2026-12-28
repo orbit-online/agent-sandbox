@@ -24,7 +24,7 @@ Usage:
   launcher theme --config=<file> [<scheme>]
   launcher bwrap --mode=<mode> --bwrap=<exe> --newuidmap=<exe> --newgidmap=<exe> [--subid-broker=<exe>]
                  [--mounts=<file>] [--permissions-broker=<exe>] [--hold=<exe>] [--net=<json>] [--hooks=<json>]
-                 [--units=<json>] [--] [<arg>...]
+                 [--net-hooks=<json>] [--units=<json>] [--] [<arg>...]
   launcher bwrap-helper <spec>
 
 start is the launcher on the host's PATH. A first argument --permissions opens
@@ -45,7 +45,8 @@ from the portal's colour scheme, or <scheme> (1 dark), once.
 bwrap is bwrap for the sandbox, with a range of ids mapped into its user
 namespace: mode subid is nixpak's bwrap on the host, with the user's
 /etc/subuid range, the sandbox's cgroups and, with --net, its network, with
---hooks the start hooks of sandbox-hooks after it; mode
+--hooks the start hooks of sandbox-hooks after it, with --net-hooks the
+network hooks of the launcher after those; mode
 parent the FHS env's inside, mapping the parent user namespace's ids as
 themselves. bwrap-helper is its helper, which it starts itself.
 
@@ -68,6 +69,8 @@ Options:
                        mode subid
   --hooks=<json>       The start hooks, from the Home Manager module, for mode
                        subid
+  --net-hooks=<json>   The network hooks of the launcher, from the Home Manager
+                       module, for mode subid
   --units=<json>       The host unit for subid-broker, from the Home Manager
                        module, for mode subid
 `
@@ -201,6 +204,12 @@ func runTool(opts docopt.Opts) error {
 		o.hooks = &sandboxHooks{}
 		if err := json.Unmarshal([]byte(h), o.hooks); err != nil {
 			return fmt.Errorf("--hooks: %w", err)
+		}
+	}
+	if h, _ := opts.String("--net-hooks"); h != "" {
+		o.netHooks = &netHooks{}
+		if err := json.Unmarshal([]byte(h), o.netHooks); err != nil {
+			return fmt.Errorf("--net-hooks: %w", err)
 		}
 	}
 	if u, _ := opts.String("--units"); u != "" {
