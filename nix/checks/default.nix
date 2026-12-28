@@ -2010,6 +2010,12 @@ let
               build.appArgs = [ "--ozone-platform=wayland" ];
               env.APPIMAGE = "/x";
               launchers.work.env.PASEO_DESKTOP_WINDOW_CONTROLS = "1";
+              codex.settings = {
+                analytics.enabled = false;
+                developer_instructions = "Run memo.";
+                mcp_servers.own.command = "/srv/bin/own";
+              };
+              launchers.work.codex.settings.mcp_servers = { };
             }
             {
               programs.mcp = {
@@ -2022,10 +2028,12 @@ let
       );
       expected = [
         "agent-sandbox.paseo: mcpServers.paseo has the name of the server Paseo gives its agents itself; rename the server"
+        "agent-sandbox.paseo: codex.settings sets developer_instructions and mcp_servers, which the module writes from instructions and mcpServers; set those instead"
         "agent-sandbox.paseo: env must not set PASEO_DESKTOP_WINDOW_CONTROLS (Paseo throws at startup when packaged) or APPIMAGE (electron-updater would update the app)"
         "agent-sandbox.paseo: Paseo takes no arguments but an absolute directory and a paseo:// link to an agent, a workspace or a screen, and runs as its CLI on any other; pass Chromium's switches in env.PASEO_ELECTRON_FLAGS"
         "agent-sandbox.paseo: mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
         "agent-sandbox.paseo: launchers.work.mcpServers.paseo has the name of the server Paseo gives its agents itself; rename the server"
+        "agent-sandbox.paseo: launchers.work.codex.settings sets mcp_servers, which the module writes from instructions and mcpServers; set those instead"
         "agent-sandbox.paseo: launchers.work.env must not set PASEO_DESKTOP_WINDOW_CONTROLS (Paseo throws at startup when packaged) or APPIMAGE (electron-updater would update the app)"
         "agent-sandbox.paseo: launchers.work.mcpServers.remote is a remote server (url), and the app starts local ones alone, from their command; switch it off with mcpServers.remote.enabled = false"
         # programs.mcp reaches Claude Desktop too.
@@ -4423,6 +4431,13 @@ in
           codexDocOff =
             (withPaseo { environmentDoc = false; })
             .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
+          codexSettings =
+            (withPaseo {
+              codex.settings = {
+                analytics.enabled = false;
+                check_for_update_on_startup = false;
+              };
+            }).config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
           codexInstructions =
             (withPaseo { instructions = "Run memo.\n"; })
             .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
@@ -4513,6 +4528,13 @@ in
           assert both == d + "\nRun memo.\n", both[-200:]
           assert only == "Run memo.\n", only
           ' $codexConfig $codexInstructions $codexInstructionsOnly || fail "Codex's developer_instructions with instructions"
+          python3 -c '
+          import sys, tomllib
+          c = tomllib.load(open(sys.argv[1], "rb"))
+          assert set(c) == {"developer_instructions", "mcp_servers", "analytics", "check_for_update_on_startup"}, c.keys()
+          assert c["analytics"] == {"enabled": False} and c["check_for_update_on_startup"] is False, c
+          assert c["developer_instructions"].startswith("# Your environment\n"), c["developer_instructions"][:80]
+          ' $codexSettings || fail "Codex's config with codex.settings: $(<$codexSettings)"
 
           mkdir -p cwd/proj && cd cwd
           got=$(bash -c "$prelude"'

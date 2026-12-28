@@ -15,6 +15,10 @@ let
   ids = sl.idsOf launcherName;
   servers = config.build.mcpServers;
   mcpServers = pkgs.writeText "paseo-mcp-servers${ids.suffix}.json" (builtins.toJSON servers);
+  ownCodexKeys = lib.filter (k: config.codex.settings ? ${k}) [
+    "developer_instructions"
+    "mcp_servers"
+  ];
   # Codex follows no import, so the doc goes in as text. Of a stdio server it takes command, args and env alone.
   codexConfig =
     pkgs.runCommand "paseo-codex-config${ids.suffix}.toml"
@@ -29,11 +33,14 @@ let
             pkgs.writeText "paseo-instructions${ids.suffix}.md" config.instructions
           );
         servers = mcpServers;
+        settings = pkgs.writeText "paseo-codex-settings${ids.suffix}.json" (
+          builtins.toJSON config.codex.settings
+        );
       }
       ''
-        jq -n --slurpfile s "$servers" '{
+        jq -n --slurpfile s "$servers" --slurpfile settings "$settings" '{
           mcp_servers: ($s[0] | map_values({command} + (if .args then {args} else {} end) + (if .env then {env} else {} end)))
-        }' >config.json
+        } + $settings[0]' >config.json
         if [[ -n $instructions ]]; then
           for f in $instructions; do
             [[ ! -s instructions.md ]] || echo >>instructions.md
@@ -51,10 +58,18 @@ let
   );
 in
 {
-  options.environmentDoc = lib.mkOption {
-    type = lib.types.bool;
-    default = true;
-    description = "Give the agents the environment doc of the sandbox (`${sl.environmentPath}`): Claude Code an import of it in its managed memory, `/etc/claude-code/CLAUDE.md`, and Codex its text as the `developer_instructions` of its system config, `/etc/codex/config.toml`. On, it is the fallback for a setup without agent-memos; off, the agents learn the sandbox from the memo stores in `${sl.memoDir}`.";
+  options = {
+    environmentDoc = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Give the agents the environment doc of the sandbox (`${sl.environmentPath}`): Claude Code an import of it in its managed memory, `/etc/claude-code/CLAUDE.md`, and Codex its text as the `developer_instructions` of its system config, `/etc/codex/config.toml`. On, it is the fallback for a setup without agent-memos; off, the agents learn the sandbox from the memo stores in `${sl.memoDir}`.";
+    };
+    codex.settings = lib.mkOption {
+      inherit (pkgs.formats.toml { }) type;
+      default = { };
+      example = lib.literalExpression "{ analytics.enabled = false; }";
+      description = "Keys of the system config of Codex, `/etc/codex/config.toml`, beside those the module writes there. `developer_instructions` and `mcp_servers` are the module's: set `instructions` and `mcpServers` instead.";
+    };
   };
 
   config = {
@@ -62,6 +77,10 @@ in
       {
         assertion = !servers ? paseo;
         message = "${ids.opt}mcpServers.paseo has the name of the server Paseo gives its agents itself; rename the server";
+      }
+      {
+        assertion = ownCodexKeys == [ ];
+        message = "${ids.opt}codex.settings sets ${lib.concatStringsSep " and " ownCodexKeys}, which the module writes from instructions and mcpServers; set those instead";
       }
     ];
     files."/etc/claude-code/CLAUDE.md" = {

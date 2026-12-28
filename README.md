@@ -222,7 +222,8 @@ Each launch gives the agents the sandbox's doc, the `instructions` of the launch
   name; a `~/.claude.json` bound from the host as a file is left alone, so add the servers there by hand.
 - Codex: all three in its system config, `/etc/codex/config.toml`, below `~/.codex/config.toml`, so nothing of Codex's
   is written into the home, bound or not. The text of the doc, unless `environmentDoc` is off, then the
-  instructions are its `developer_instructions`.
+  instructions are its `developer_instructions`. `codex.settings` adds keys of your own to that file, such as
+  `analytics.enabled = false`; `developer_instructions` and `mcp_servers` stay the module's.
 
 Each launch also turns Paseo's
 dictation off unless set (it downloads a 631 MB model), in `config.json`,
