@@ -1135,7 +1135,7 @@
           "args=start 1000 claude-desktop-offline")
       workstation.fail(offline_cmd("test -s /etc/resolv.conf"))
       journal = workstation.succeed("journalctl --namespace=claude-desktop-offline --no-pager")
-      assert "step=sandbox" in journal and "No DNS" not in journal, journal
+      assert "step=sandbox" in journal and "step=network" in journal and "No DNS" not in journal, journal
       status, out = workstation.execute(offline_cmd("xdg-open https://example.test/from-offline") + " 2>&1")
       assert status != 0 and "AccessDenied" in out and "open-uri feature" in out, f"xdg-open without open-uri: {status} {out}"
       def offline_portal(method, *args):

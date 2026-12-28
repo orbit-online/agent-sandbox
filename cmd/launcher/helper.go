@@ -130,23 +130,9 @@ func helperSteps(spec helperSpec, info []byte, pid, pidfd, bwrapPid int, block *
 			return err
 		}
 	}
-	// On the host alone: the bwrap of the FHS env runs this helper too
-	if spec.Units != nil {
-		slog.Info("Step", "step", stepSandbox)
-	}
-	// Each after what it builds on
-	var warnings []warning
-	if spec.Net != nil {
-		if err := spec.Net.run(pid); err != nil {
-			return err
-		}
-	}
-	if spec.Hooks != nil {
-		warnings = append(warnings, spec.Hooks.start(pid)...)
-	}
-	if spec.Net != nil {
-		warnings = append(warnings, spec.Net.hooks(pid)...)
-		slog.Info("Step", "step", stepNetwork)
+	warnings, err := connect(spec, pid)
+	if err != nil {
+		return err
 	}
 	if len(warnings) > 0 && spec.Units != nil {
 		acknowledge(spec.Units.App, warnings)
@@ -159,6 +145,30 @@ func helperSteps(spec helperSpec, info []byte, pid, pidfd, bwrapPid int, block *
 		forward.Close()
 	}
 	return nil
+}
+
+// The markers on the host alone: the bwrap of the FHS env runs this helper too
+func connect(spec helperSpec, pid int) ([]warning, error) {
+	if spec.Units != nil {
+		slog.Info("Step", "step", stepSandbox)
+	}
+	// Each after what it builds on
+	var warnings []warning
+	if spec.Net != nil {
+		if err := spec.Net.run(pid); err != nil {
+			return nil, err
+		}
+	}
+	if spec.Hooks != nil {
+		warnings = append(warnings, spec.Hooks.start(pid)...)
+	}
+	if spec.Net != nil {
+		warnings = append(warnings, spec.Net.hooks(pid)...)
+	}
+	if spec.Units != nil {
+		slog.Info("Step", "step", stepNetwork)
+	}
+	return warnings, nil
 }
 
 // How long bwrap's child may take to get to its hold, and subid-broker to answer for it

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,5 +65,35 @@ func TestNetnsEnvironment(t *testing.T) {
 		if strings.Contains(string(env), leaked) {
 			t.Errorf("%s reached what runs in the netns: %s", leaked, env)
 		}
+	}
+}
+
+func TestConnectMarkers(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		spec helperSpec
+		want []string
+	}{
+		{"on the host without a network", helperSpec{Units: &hostUnits{}}, []string{stepSandbox, stepNetwork}},
+		{"in the FHS env", helperSpec{}, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+			defer slog.SetDefault(prev)
+			if warnings, err := connect(c.spec, os.Getpid()); err != nil || len(warnings) > 0 {
+				t.Fatalf("connect: %v, %v", warnings, err)
+			}
+			var got []string
+			for _, line := range strings.Split(buf.String(), "\n") {
+				if _, step, ok := strings.Cut(line, "msg=Step step="); ok {
+					got = append(got, step)
+				}
+			}
+			if strings.Join(got, " ") != strings.Join(c.want, " ") {
+				t.Errorf("markers %q, want %q", got, c.want)
+			}
+		})
 	}
 }
