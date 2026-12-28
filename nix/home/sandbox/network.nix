@@ -110,6 +110,8 @@ in
       launcher follows systemd-resolved on the host, or NetworkManager without it, and gives the sandbox the servers
       of the uplink with the default route, none of a VPN or of split DNS; with neither, the sandbox has no DNS. The
       sandbox reaches a server through the uplinks only: a resolver of the host, on 127.0.0.53 say, is out of reach.
+      Without `permissions.network.enable` the listed servers are written all the same, for a device that a hook
+      brings, and an empty list leaves the sandbox without DNS.
     '';
   };
 

@@ -83,15 +83,15 @@ func (d *dns) update() error {
 
 // Under d.mu. A service of the host that isn't there gives no DNS; any other error reading it is an error
 func (d *dns) read() (string, string, error) {
-	if !d.cfg.Network {
-		return "", "no network", nil
-	}
 	if len(d.cfg.Nameservers) > 0 {
 		var b strings.Builder
 		for _, ns := range d.cfg.Nameservers {
 			b.WriteString("nameserver " + ns + "\n")
 		}
 		return b.String(), "nameservers option", nil
+	}
+	if !d.cfg.Network {
+		return "", "no network", nil
 	}
 	if d.bus == nil {
 		return "", "none", nil

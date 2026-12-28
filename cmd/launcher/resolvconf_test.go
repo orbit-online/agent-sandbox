@@ -140,6 +140,10 @@ func TestDNSSources(t *testing.T) {
 		t.Errorf("Without a source: %q from %s", got, src)
 	}
 	d = newDNS(&config{Nameservers: []string{"192.168.1.1"}})
+	if got, src, _ := d.read(); got != "nameserver 192.168.1.1\n" || src != "nameservers option" || d.bus != nil {
+		t.Errorf("Static without a network: %q from %s, bus %v", got, src, d.bus)
+	}
+	d = newDNS(&config{})
 	if got, src, _ := d.read(); got != "" || src != "no network" || d.bus != nil {
 		t.Errorf("Without a network: %q from %s, bus %v", got, src, d.bus)
 	}
