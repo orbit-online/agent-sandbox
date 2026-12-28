@@ -81,7 +81,6 @@ let
     displayName = "Stand-in";
     agent = "The stand-in";
     description = "A stand-in app";
-    environmentPath = "/etc/stand-in/environment.md";
     environment = ./stand-in-environment.memo;
     modules = [
       (
@@ -1940,13 +1939,13 @@ let
             command = "/srv/bin/plain";
             args = [ "x" ];
           };
-          claudeMd = "@/etc/claude/environment.md\n";
+          claudeMd = "@/etc/agent-sandbox/environment.md\n";
           codex = true;
         };
       };
-    testPaseoEnvironmentImportOff = {
+    testPaseoEnvironmentDocOff = {
       expr =
-        (withPaseoCfg { claudeCode.environmentImport = false; } { })
+        (withPaseoCfg { environmentDoc = false; } { })
         .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/claude-code/CLAUDE.md".enable;
       expected = false;
     };
@@ -3924,14 +3923,13 @@ in
         ''
           paths=$closure/store-paths
           doc=$(grep -- '-sandbox-environment\.md$' "$paths")
-          # environment.md imports its static part, so the sandbox needs that in its store.
-          import=$(grep -oxP '@\K/nix/store/[^/]+-claude-desktop-environment/environment\.md' "$doc") || { echo "environment.md lacks the import" >&2; exit 1; }
-          grep -qxF -- "''${import%/*}" "$paths" || { echo "$import is not in the closure" >&2; exit 1; }
-          grep -qxF '# Your environment' "$import" && grep -qxF '## The Claude Desktop sandbox' "$import" || { echo "$import is not the module's environment.md" >&2; exit 1; }
-          grep -qxF '## Nix' "$import" || { echo "$import lacks the sections memo would load" >&2; exit 1; }
-          ! grep -qF '<!-- memo' "$import" || { echo "$import keeps the memo markers" >&2; exit 1; }
+          [[ $(head -n 5 "$doc") == $'---\nenvironment: bwrap\n---\n\n# Your environment' ]] || { echo "$doc doesn't open with the front matter and the module's environment.md" >&2; exit 1; }
+          grep -qxF '## The Claude Desktop sandbox' "$doc" || { echo "$doc lacks the module's environment.md" >&2; exit 1; }
+          grep -qxF '## Nix' "$doc" || { echo "$doc lacks the sections memo would load" >&2; exit 1; }
+          ! grep -qF '<!-- memo' "$doc" || { echo "$doc keeps the memo markers" >&2; exit 1; }
+          ! grep -q '^@' "$doc" || { echo "$doc imports a file" >&2; exit 1; }
           custom=$(grep -- '-sandbox-environment\.md$' "$customClosure/store-paths")
-          grep -qxP '@/nix/store/[^/]+-custom-environment\.md' "$custom" || { echo "environmentFile is not imported" >&2; exit 1; }
+          [[ $(sed -n 5p "$custom") == custom ]] || { echo "$custom doesn't hold environmentFile" >&2; exit 1; }
           for line in \
             '- `/srv/project` (rw, MCP)' \
             '- `/srv/docs` (ro, MCP)' \
@@ -4316,7 +4314,7 @@ in
           for line in 'Name=Stand-in (work)' 'Exec=stand-in-work %U' 'Exec=stand-in-work --other' StartupWMClass=org.example.StandIn.work; do
             grep -qxF -- "$line" "$d" || { echo "$d lacks: $line" >&2; exit 1; }
           done
-          grep -qxF "@$file" $doc || { echo "$doc doesn't import $file" >&2; exit 1; }
+          diff <(sed 1,4d $doc | head -n "$(wc -l <$file)") $file || { echo "$doc doesn't hold $file" >&2; exit 1; }
           for line in '# Your environment' '## The stand-in' '`.stand-in` in the home.' \
             'Never widen the sandbox (binds, D-Bus rules, sockets, env, tokens) without'; do
             grep -qxF -- "$line" "$file" || { echo "$file lacks: $line" >&2; exit 1; }
@@ -4369,6 +4367,9 @@ in
           PLUGINS = vars.PLUGINS;
           SETTINGS = vars.PASEO_SETTINGS;
           codexConfig = paseo.files."/etc/codex/config.toml".source;
+          codexDocOff =
+            (withPaseo { environmentDoc = false; })
+            .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
           mounts = paseo.build.mounts;
           prelude = paseo.build.wrapperPrelude;
           buildState = inBuild.build.state;
@@ -4396,11 +4397,12 @@ in
 
           init=$(grep -- '-paseo-init$' $appClosure/store-paths)
           grep -qF "$paseoPkg/libexec/paseo-desktop/paseo-electron $root --no-sandbox" $init || fail "$init doesn't run the app root"
-          grep -qF -- "--ro-bind $doc /etc/claude/environment.md" $app/bin/paseo || fail "the doc isn't at /etc/claude/environment.md"
+          grep -qF -- "--ro-bind $doc /etc/agent-sandbox/environment.md" $app/bin/paseo || fail "the doc isn't at /etc/agent-sandbox/environment.md"
+          grep -qF -- "--symlink /etc/agent-sandbox/environment.md /etc/claude/environment.md" $app/bin/paseo || fail "no link at /etc/claude/environment.md"
           attached() { jq -er --arg d "$1" '.mounts[] | select(.dest == $d and .type == "bind" and (.rw | not)) | .source' $mounts; }
           claudeMd=$(attached /etc/claude-code/CLAUDE.md) || fail "no /etc/claude-code/CLAUDE.md"
-          [[ $(<$claudeMd) == '@/etc/claude/environment.md' ]] || fail "$claudeMd: $(<$claudeMd)"
-          grep -qxF "@$file" $doc || fail "$doc doesn't import $file"
+          [[ $(<$claudeMd) == '@/etc/agent-sandbox/environment.md' ]] || fail "$claudeMd: $(<$claudeMd)"
+          diff <(sed 1,4d $doc | head -n "$(wc -l <$file)") $file || fail "$doc doesn't hold $file"
           for line in '# Your environment' '## The Paseo sandbox' '## Paseo' 'launcher with a state dir of its own in the state root,' \
             '`.local/share/agent-sandbox` in the home of the user on the host: `paseo`'; do
             grep -qxF -- "$line" $file || fail "$file lacks: $line"
@@ -4439,6 +4441,11 @@ in
           assert d.startswith("# Your environment\n"), d[:80]
           assert "\n## Mounts\n" in d and "\n## Paseo\n" in d and "\n## PATH\n" in d, "a part missing"
           ' $codexConfig || fail "Codex's config: $(<$codexConfig)"
+          python3 -c '
+          import sys, tomllib
+          c = tomllib.load(open(sys.argv[1], "rb"))
+          assert set(c) == {"mcp_servers"}, c.keys()
+          ' $codexDocOff || fail "Codex's config with environmentDoc off: $(<$codexDocOff)"
 
           mkdir -p cwd/proj && cd cwd
           got=$(bash -c "$prelude"'

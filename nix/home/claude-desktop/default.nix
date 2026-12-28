@@ -5,12 +5,11 @@ import ../sandbox { inherit inputs; } {
   displayName = "Claude";
   agent = "Claude";
   description = "Claude Desktop";
-  # The path a CLAUDE.md of the user imports
-  environmentPath = "/etc/claude/environment.md";
   environment = ./environment.memo;
   modules = [
     ./app.nix
     ./mcp.nix
     ./scratchpad.nix
+    ../compat/environment-path.nix
   ];
 }

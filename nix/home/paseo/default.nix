@@ -6,13 +6,12 @@ import ../sandbox { inherit inputs; } {
   # Paseo runs several agents, so the broker names the sandbox that asks
   agent = "Paseo";
   description = "Paseo";
-  # The path a CLAUDE.md of the user imports, as in the sandbox of Claude Desktop
-  environmentPath = "/etc/claude/environment.md";
   environment = ./environment.memo;
   modules = [
     ./app.nix
     ./agents.nix
     ./plugins.nix
     ./settings.nix
+    ../compat/environment-path.nix
   ];
 }

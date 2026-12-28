@@ -4,7 +4,6 @@
 #   displayName      what the user sees it called
 #   agent            what the broker calls the agent ("<agent> wants to …")
 #   description      the text of the enable option
-#   environmentPath  where the environment doc is bound for the agent
 #   environment      the memo store of the app
 #   modules          the launcher modules of the app: they set build.app, which prints sl.readyLine on stdout once its
 #                    first window shows

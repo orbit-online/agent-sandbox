@@ -68,12 +68,12 @@ Each launch also gives the agents the MCP servers of the sandbox and its
 environment doc:
 
 - Claude Code: the doc through `/etc/claude-code/CLAUDE.md` unless
-  `claudeCode.environmentImport` is off, the servers in the `mcpServers` of
+  `environmentDoc` is off, the servers in the `mcpServers` of
   `~/.claude.json` beside your own (an entry of yours by the same name wins).
 - Codex: both in its system config, `/etc/codex/config.toml`, read-only,
   below your `~/.codex/config.toml`, which wins a key. The doc is its
-  `developer_instructions`, so a `developer_instructions` of your own
-  replaces it.
+  `developer_instructions` unless `environmentDoc` is off, so a
+  `developer_instructions` of your own replaces it.
 -- paseo-plugins/pragmas --
 filter=topic=paseo environment.app=paseo
 -- paseo-plugins/annotations --

@@ -9,17 +9,13 @@
 let
   inherit (lib) mkOption types;
   ids = sl.idsOf launcherName;
-  environmentDoc = pkgs.writeText "sandbox-environment.md" (
-    ''
-      ---
-      environment: bwrap
-      ---
-
-      @${config.environmentFile}
-
-    ''
-    + generated
-  );
+  environmentBody = pkgs.runCommand "sandbox-environment-body.md" {
+    inherit generated;
+    file = config.environmentFile;
+  } ''{ cat "$file"; echo; printf '%s' "$generated"; } >$out'';
+  environmentDoc = pkgs.runCommand "sandbox-environment.md" { body = environmentBody; } ''
+    { printf -- '---\nenvironment: bwrap\n---\n\n'; cat "$body"; } >$out
+  '';
   # The state root lies in the home of the user on the host, which a sandbox under a name and home of its own keeps out
   # of view
   shownSource =
@@ -122,12 +118,12 @@ in
       type = types.path;
       default = "${sl.environment}/environment.md";
       defaultText = lib.literalMD "`environment.md`, rendered from the memo stores";
-      description = "What the agent in the sandbox knows about it, imported by the environment doc of the sandbox (`${sl.app.environmentPath}`). Replace it to describe the setup of a consumer.";
+      description = "What the agent in the sandbox knows about it, the start of the environment doc of the sandbox (`${sl.environmentPath}`). Replace it to describe the setup of a consumer.";
     };
     environmentText = mkOption {
       type = types.lines;
       default = "";
-      description = "Appended to the environment doc of the sandbox (`${sl.app.environmentPath}`), which the agent loads every session: per-user notes, `@` imports and read-when triggers. Also a memo every session gets, in the memo store of the launcher.";
+      description = "Appended to the environment doc of the sandbox (`${sl.environmentPath}`), which the agent loads every session: per-user notes, `@` imports and read-when triggers. Also a memo every session gets, in the memo store of the launcher.";
     };
   };
 
@@ -135,10 +131,11 @@ in
     type = types.attrsOf types.anything;
     internal = true;
     readOnly = true;
-    description = "The environment doc, for an app that binds it elsewhere too or feeds an agent that follows no `@` imports: `doc` the file bound at environmentPath, `file` the part it imports (environmentFile), `generated` the part of this launcher as text, `store` the memo store of the launcher.";
+    description = "The environment doc, for the apps to give their agents: `doc` the file bound at `${sl.environmentPath}`, `body` its text without the front matter, `file` the start of it (environmentFile), `generated` the part of this launcher as text, `store` the memo store of the launcher.";
     default = {
       store = launcherStore;
       doc = environmentDoc;
+      body = environmentBody;
       file = config.environmentFile;
       inherit generated;
     };
@@ -146,7 +143,7 @@ in
 
   config = {
     build.fhsBwrapArgs = [
-      "--ro-bind ${environmentDoc} ${sl.app.environmentPath}"
+      "--ro-bind ${environmentDoc} ${sl.environmentPath}"
       "--ro-bind ${./environment.memo} ${sl.memoDir}/core.memo"
       "--ro-bind ${sl.environment}/environment.memo ${sl.memoDir}/app.memo"
       "--ro-bind ${launcherStore} ${sl.memoDir}/launcher.memo"

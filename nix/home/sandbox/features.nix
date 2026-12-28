@@ -31,7 +31,7 @@ in
     '';
     description = ''
       Features: each bundles entries of `permissions` behind `enable`, with a `description` and a `note` that the
-      Permissions window and the environment doc of the sandbox (`/etc/claude/environment.md` for Claude Desktop) show
+      Permissions window and the environment doc of the sandbox (`${sl.environmentPath}`) show
       while it is on. The module brings `notifications` and `open-uri`, which follow `permissions.network.enable`
       unless set, and `kvm`, `audio`, `gpu`, `cuda`, `tray`, `keep-awake` and `request-send`, which are off by default.
       Add your own by name, with a body of `permissions` options of the launcher.

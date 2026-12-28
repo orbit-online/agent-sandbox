@@ -174,14 +174,12 @@ in
       assert json.loads(workstation.succeed(f"cat {record}")) == {"permissions": servers["permissions"]}
 
   with subtest("Inside: the doc where Claude Code reads it, no agent CLI on PATH, a login shell's PATH"):
-      assert in_paseo("cat /etc/claude-code/CLAUDE.md") == "@/etc/claude/environment.md\n"
-      doc = in_paseo("cat /etc/claude/environment.md")
-      imported = [l[1:] for l in doc.splitlines() if l.startswith("@")]
-      assert len(imported) == 1, doc
-      imported_doc = in_paseo(f"cat {imported[0]}")
-      assert imported_doc.startswith("# Your environment\n") and "\n## The Paseo sandbox\n" in imported_doc, imported_doc[:200]
-      assert "\n## PATH\n" in doc, doc
-      assert agents.startswith(in_paseo(f"cat {imported[0]}")), agents[:300]
+      assert in_paseo("cat /etc/claude-code/CLAUDE.md") == "@/etc/agent-sandbox/environment.md\n"
+      doc = in_paseo("cat /etc/agent-sandbox/environment.md")
+      assert doc == "---\nenvironment: bwrap\n---\n\n" + agents, doc[:300]
+      assert "\n## The Paseo sandbox\n" in doc and "\n## PATH\n" in doc, doc
+      assert in_paseo("readlink /etc/claude/environment.md") == "/etc/agent-sandbox/environment.md\n"
+      assert in_paseo("cat /etc/claude/environment.md") == doc
       # The consumer adds Claude Code and Codex.
       for cli in ["claude", "codex"]:
           workstation.fail(paseo_cmd(f"sh -c {shlex.quote(f'command -v {cli}')}"))

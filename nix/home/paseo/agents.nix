@@ -15,7 +15,7 @@ let
   ids = sl.idsOf launcherName;
   servers = config.build.mcpServers;
   mcpServers = pkgs.writeText "paseo-mcp-servers${ids.suffix}.json" (builtins.toJSON servers);
-  # Codex follows no import, so the doc goes in whole. Of a stdio server it takes command, args and env alone.
+  # Codex follows no import, so the doc goes in as text. Of a stdio server it takes command, args and env alone.
   codexConfig =
     pkgs.runCommand "paseo-codex-config${ids.suffix}.toml"
       {
@@ -23,25 +23,27 @@ let
           pkgs.jq
           pkgs.remarshal
         ];
-        inherit (config.build.environment) generated;
-        file = config.build.environment.file;
+        instructions = lib.optional config.environmentDoc config.build.environment.body;
         servers = mcpServers;
       }
       ''
-        { cat "$file"; echo; printf '%s' "$generated"; } >doc.md
-        jq -n --rawfile doc doc.md --slurpfile s "$servers" '{
-          developer_instructions: $doc,
+        jq -n --slurpfile s "$servers" '{
           mcp_servers: ($s[0] | map_values({command} + (if .args then {args} else {} end) + (if .env then {env} else {} end)))
         }' >config.json
+        if [[ -n $instructions ]]; then
+          cat $instructions >instructions.md
+          jq --rawfile i instructions.md '{developer_instructions: $i} + .' config.json >c.json
+          mv c.json config.json
+        fi
         json2toml config.json $out
       '';
   claudeJson = sl.hostBindOf config ".claude.json";
 in
 {
-  options.claudeCode.environmentImport = lib.mkOption {
+  options.environmentDoc = lib.mkOption {
     type = lib.types.bool;
     default = true;
-    description = "Import the environment doc of the sandbox (`${sl.app.environmentPath}`) into the managed memory of Claude Code, `/etc/claude-code/CLAUDE.md`. Turn it off when the instructions of the user load the memo stores in `${sl.memoDir}`.";
+    description = "Give the agents the environment doc of the sandbox (`${sl.environmentPath}`): Claude Code an import of it in its managed memory, `/etc/claude-code/CLAUDE.md`, and Codex its text as the `developer_instructions` of its system config, `/etc/codex/config.toml`. On, it is the fallback for a setup without agent-memos; off, the agents learn the sandbox from the memo stores in `${sl.memoDir}`.";
   };
 
   config = {
@@ -52,8 +54,8 @@ in
       }
     ];
     files."/etc/claude-code/CLAUDE.md" = {
-      enable = config.claudeCode.environmentImport;
-      text = "@${sl.app.environmentPath}\n";
+      enable = config.environmentDoc;
+      text = "@${sl.environmentPath}\n";
     };
     files."/etc/codex/config.toml".source = codexConfig;
     build.storeRoots = [ mcpServers ];

@@ -6,7 +6,7 @@ which runs agent CLIs such as Claude Code and Codex. It needs Linux 6.8 or later
 
 The sandbox sees only the paths you bind in, has a Nix store of its own, so `nix shell` and `nix build` work without the
 daemon of the host, and leaves only through the physical uplink with the default route (Network). The agent inside
-gets a doc of its sandbox at `/etc/claude/environment.md`.
+gets a doc of its sandbox at `/etc/agent-sandbox/environment.md`.
 
 How it fits together, namespace by namespace, and the threat model:
 [`models/README.md`](models/README.md). Working on the repo: [`AGENTS.md`](AGENTS.md).
@@ -32,7 +32,8 @@ Import both modules and enable the Home Manager one per user:
 
 The NixOS module, the host side of every app's sandboxes, installs
 `netns-netkit` for group `users`, so the user has to be in it, and needs Linux
-6.8 or later. Then add `@/etc/claude/environment.md` to `~/.claude/CLAUDE.md`.
+6.8 or later. Then add `@/etc/agent-sandbox/environment.md` to `~/.claude/CLAUDE.md`. The doc was at
+`/etc/claude/environment.md` before, and that path still links to it.
 
 What a launcher reaches outside the sandbox is set under `permissions`. From the start: `permissions.mounts` (each
 a `bind` of a host path, the default, with `missing`: `fail`, `skip` or `create` when its source isn't there, or a
@@ -213,11 +214,13 @@ the tmpfs; a read-write bind there with `missing = "create"`, from a folder in t
 restarts of the sandbox, as Claude Desktop does.
 
 Each launch gives the agents the sandbox's doc and its MCP servers. Claude
-Code gets the doc through `/etc/claude-code/CLAUDE.md` and the servers in
+Code gets the doc through `/etc/claude-code/CLAUDE.md` unless
+`environmentDoc` is off, and the servers in
 `~/.claude.json` beside the user's own, whose entry wins a name; a
 `~/.claude.json` bound from the host as a file is left alone, so add the
 servers there by hand. Codex gets both in its system config,
-`/etc/codex/config.toml`, below `~/.codex/config.toml`, so nothing of Codex's
+`/etc/codex/config.toml`, the doc as `developer_instructions` unless
+`environmentDoc` is off, below `~/.codex/config.toml`, so nothing of Codex's
 is written into the home, bound or not. Each launch also turns Paseo's
 dictation off unless set (it downloads a 631 MB model), in `config.json`,
 also in a `~/.paseo` bound read-write from the host (Paseo's own home there
@@ -291,8 +294,9 @@ and give each launcher memo's package (`path`, with `lib.mkOptionDefault`) and
 its config (`files`). The memos every session needs carry
 `session.phase=start`, for memo's lookup at the start of a session; the rest
 load by `topic=agent-sandbox` and the `component` or `aspect` they're about.
-Paseo's `claudeCode.environmentImport = false` keeps the doc out of Claude
-Code's managed memory once your own instructions load the memos.
+The environment doc is the fallback for a setup without memo: Paseo's
+`environmentDoc = false` keeps it out of the instructions of every agent once
+your own instructions load the memos.
 
 ## MCP servers
 

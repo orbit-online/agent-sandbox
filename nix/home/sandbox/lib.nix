@@ -217,6 +217,7 @@ rec {
     APP_ID = app.appId;
   } "source ${./environment-render.sh}";
   memoDir = "/etc/agent-sandbox";
+  environmentPath = "${memoDir}/environment.md";
   feature = {
     options = {
       enable = lib.mkOption {

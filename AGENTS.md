@@ -12,6 +12,9 @@ and Paseo.
   `lib.nix` the shared helpers (`sl`), the names and ids every sandbox derives from its
   name; `environment.memo` the memo store of the core.
 - `nix/home/claude-desktop/`, `nix/home/paseo/`: the two apps, each a descriptor, its modules and its memo store.
+- `nix/home/compat/`: the compatibility layer, the link at the old path of the environment doc,
+  `/etc/claude/environment.md`. The descriptors list it and only checks name it, so removing the layer deletes the
+  directory, those lines and those checks.
 - `nix/nixos/`: the NixOS module, the host side: journald namespaces and setcap wrappers (`sandbox.nix`), the hooks
   run through `sandbox-hooks` (`hooks.nix`), einat and sandbox-uplink on the uplinks (`network.nix`).
 - `cmd/launcher/`: the launcher (`launcher --help`): the entry of the user, the app unit (`supervise`), the bwrap
