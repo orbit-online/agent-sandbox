@@ -153,7 +153,13 @@ in
         ];
       };
     };
-    build.nixpak = [ { dbus.args = dbusArgs; } ];
+    build.nixpak = [
+      {
+        dbus.args = dbusArgs;
+        # nixpak starts the same proxy for the system bus with arguments of xdg-dbus-proxy, which ours refuses
+        dbus.system.enable = false;
+      }
+    ];
     build.assertions = [
       {
         assertion =

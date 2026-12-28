@@ -2248,8 +2248,16 @@ let
           work = lib.attrNames c.launchers.work.permissions.bus;
           portal = lib.length c.permissions.bus."org.freedesktop.portal.Desktop".call;
           workPortal = lib.length c.launchers.work.permissions.bus."org.freedesktop.portal.Desktop".call;
+          systemBus = map (l: l.build.sandboxed.config.dbus.system.enable) [
+            c
+            c.launchers.work
+          ];
         };
       expected = {
+        systemBus = [
+          false
+          false
+        ];
         default = [
           "org.freedesktop.StatusNotifierItem-100-1"
           "org.freedesktop.portal.Desktop"
