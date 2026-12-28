@@ -333,13 +333,15 @@ filter=topic=agent-sandbox component=network environment.container=agent-sandbox
 @heading=## Network
 -- network-off/instructions --
 A launcher with `permissions.network.enable` off (for local models) leaves
-you a network namespace with `lo` alone (`ip link` shows no `eth0`): no
-routes, an empty `/etc/resolv.conf` and no `port` capability. A model
-server on the host is then reachable only through a host socket of the
-permissions broker that the user configured, a Unix socket at
-`/run/permissions/sockets/<name>` (`sockets/<name>/<instance>` for one with
-instances). A connection gets through only under a grant of it; without
-one it is closed at once.
+you a network namespace without `eth0` and without the `port`
+capability. `ip link` shows `lo`, and the devices of network hooks where
+the user configured them, with the routes those hooks added.
+`/etc/resolv.conf` is empty unless the launcher has the `nameservers`
+option. A model server on the host is then reachable only through a host
+socket of the permissions broker that the user configured, a Unix socket
+at `/run/permissions/sockets/<name>` (`sockets/<name>/<instance>` for one
+with instances). A connection gets through only under a grant of it;
+without one it is closed at once.
 -- tools-shell/pragmas --
 filter=topic=agent-sandbox component=tools environment.container=agent-sandbox
 -- tools-shell/annotations --
@@ -438,7 +440,8 @@ The sandbox:
   run its `scripts/nettest.sh`, with HOST:PORT pairs only when the user
   names services of the host. `/etc/resolv.conf` lists a server unless the
   launcher has no DNS. With the default `/sys`, `/sys/class/net` lists the
-  devices `ip link` shows, `lo` alone with `permissions.network.enable` off.
+  devices `ip link` shows: `lo` alone with `permissions.network.enable` off
+  and no network hooks.
 -- check-permissions/pragmas --
 filter=activity=self-diagnostic environment.container=agent-sandbox
 -- check-permissions/annotations --
