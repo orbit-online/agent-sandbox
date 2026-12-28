@@ -1949,6 +1949,59 @@ let
         .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/claude-code/CLAUDE.md".enable;
       expected = false;
     };
+    testInstructions =
+      let
+        claudeDesktop =
+          cfg:
+          (system.extendModules { modules = [ { home-manager.users.alice.agent-sandbox.claude-desktop = cfg; } ]; })
+          .config.home-manager.users.alice.agent-sandbox.claude-desktop.files;
+        paseoMd =
+          cfg:
+          (withPaseo cfg)
+          .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/claude-code/CLAUDE.md";
+        managed = pkgs.writeText "managed" "managed\n";
+        instructions = "Run memo.\n";
+      in
+      {
+        expr = {
+          claudeDesktop = (claudeDesktop { inherit instructions; })."/etc/claude-code/CLAUDE.md".text;
+          claudeDesktopUnset = (claudeDesktop { }) ? "/etc/claude-code/CLAUDE.md";
+          claudeDesktopOwn =
+            let
+              f =
+                (claudeDesktop { files."/etc/claude-code/CLAUDE.md".source = lib.mkForce managed; })
+                ."/etc/claude-code/CLAUDE.md";
+            in
+            [
+              f.enable
+              (toString f.source)
+            ];
+          paseo = (paseoMd { inherit instructions; }).text;
+          paseoDocOff = {
+            inherit
+              (paseoMd {
+                inherit instructions;
+                environmentDoc = false;
+              })
+              enable
+              text
+              ;
+          };
+        };
+        expected = {
+          claudeDesktop = instructions;
+          claudeDesktopUnset = false;
+          claudeDesktopOwn = [
+            true
+            (toString managed)
+          ];
+          paseo = "@/etc/agent-sandbox/environment.md\n\n" + instructions;
+          paseoDocOff = {
+            enable = true;
+            text = instructions;
+          };
+        };
+      };
     testPaseoAssertions = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -4370,6 +4423,14 @@ in
           codexDocOff =
             (withPaseo { environmentDoc = false; })
             .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
+          codexInstructions =
+            (withPaseo { instructions = "Run memo.\n"; })
+            .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
+          codexInstructionsOnly =
+            (withPaseo {
+              instructions = "Run memo.\n";
+              environmentDoc = false;
+            }).config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
           mounts = paseo.build.mounts;
           prelude = paseo.build.wrapperPrelude;
           buildState = inBuild.build.state;
@@ -4446,6 +4507,12 @@ in
           c = tomllib.load(open(sys.argv[1], "rb"))
           assert set(c) == {"mcp_servers"}, c.keys()
           ' $codexDocOff || fail "Codex's config with environmentDoc off: $(<$codexDocOff)"
+          python3 -c '
+          import sys, tomllib
+          [d, both, only] = [tomllib.load(open(f, "rb")).get("developer_instructions") for f in sys.argv[1:]]
+          assert both == d + "\nRun memo.\n", both[-200:]
+          assert only == "Run memo.\n", only
+          ' $codexConfig $codexInstructions $codexInstructionsOnly || fail "Codex's developer_instructions with instructions"
 
           mkdir -p cwd/proj && cd cwd
           got=$(bash -c "$prelude"'

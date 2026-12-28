@@ -64,16 +64,18 @@ at the next launch, so a change to it (`"$PASEO_CLI" daemon config set`, the
 settings of Paseo) lasts only until then: ask the user to change or remove it
 in `settings`. Any other key keeps the value set in Paseo.
 
-Each launch also gives the agents the MCP servers of the sandbox and its
-environment doc:
+Each launch also gives the agents the MCP servers of the sandbox, its
+environment doc and the instructions of the launcher:
 
-- Claude Code: the doc through `/etc/claude-code/CLAUDE.md` unless
-  `environmentDoc` is off, the servers in the `mcpServers` of
-  `~/.claude.json` beside your own (an entry of yours by the same name wins).
-- Codex: both in its system config, `/etc/codex/config.toml`, read-only,
-  below your `~/.codex/config.toml`, which wins a key. The doc is its
-  `developer_instructions` unless `environmentDoc` is off, so a
-  `developer_instructions` of your own replaces it.
+- Claude Code: the doc unless `environmentDoc` is off, then the
+  instructions, through `/etc/claude-code/CLAUDE.md`; the servers in the
+  `mcpServers` of `~/.claude.json` beside your own (an entry of yours by the
+  same name wins).
+- Codex: all of it in its system config, `/etc/codex/config.toml`, read-only,
+  below your `~/.codex/config.toml`, which wins a key. The doc, unless
+  `environmentDoc` is off, then the instructions are its
+  `developer_instructions`, so a `developer_instructions` of your own
+  replaces them.
 -- paseo-plugins/pragmas --
 filter=topic=paseo environment.app=paseo
 -- paseo-plugins/annotations --

@@ -23,7 +23,11 @@ let
           pkgs.jq
           pkgs.remarshal
         ];
-        instructions = lib.optional config.environmentDoc config.build.environment.body;
+        instructions =
+          lib.optional config.environmentDoc config.build.environment.body
+          ++ lib.optional (config.instructions != "") (
+            pkgs.writeText "paseo-instructions${ids.suffix}.md" config.instructions
+          );
         servers = mcpServers;
       }
       ''
@@ -31,13 +35,20 @@ let
           mcp_servers: ($s[0] | map_values({command} + (if .args then {args} else {} end) + (if .env then {env} else {} end)))
         }' >config.json
         if [[ -n $instructions ]]; then
-          cat $instructions >instructions.md
+          for f in $instructions; do
+            [[ ! -s instructions.md ]] || echo >>instructions.md
+            cat "$f" >>instructions.md
+          done
           jq --rawfile i instructions.md '{developer_instructions: $i} + .' config.json >c.json
           mv c.json config.json
         fi
         json2toml config.json $out
       '';
   claudeJson = sl.hostBindOf config ".claude.json";
+  claudeMd = lib.concatStringsSep "\n" (
+    lib.optional config.environmentDoc "@${sl.environmentPath}\n"
+    ++ lib.optional (config.instructions != "") config.instructions
+  );
 in
 {
   options.environmentDoc = lib.mkOption {
@@ -54,8 +65,8 @@ in
       }
     ];
     files."/etc/claude-code/CLAUDE.md" = {
-      enable = config.environmentDoc;
-      text = "@${sl.environmentPath}\n";
+      enable = claudeMd != "";
+      text = claudeMd;
     };
     files."/etc/codex/config.toml".source = codexConfig;
     build.storeRoots = [ mcpServers ];

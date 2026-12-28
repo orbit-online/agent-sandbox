@@ -125,6 +125,11 @@ in
       default = "";
       description = "Appended to the environment doc of the sandbox (`${sl.environmentPath}`), which the agent loads every session: per-user notes, `@` imports and read-when triggers. Also a memo every session gets, in the memo store of the launcher.";
     };
+    instructions = mkOption {
+      type = types.lines;
+      default = "";
+      description = "Instructions for every agent in the sandbox, which the app writes where each of its agents reads instructions, after the environment doc where an agent gets that there.";
+    };
   };
 
   options.build.environment = mkOption {

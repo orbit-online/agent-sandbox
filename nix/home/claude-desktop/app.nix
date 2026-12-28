@@ -119,5 +119,10 @@ in
       # package would add an FHS env without the module changes; the closure holds the unwrapped app anyway
       splash.agentLogo = lib.mkDefault "${config.package.unwrapped}/share/icons/hicolor/256x256/apps/claude-desktop.png";
     }
+    # Claude Code reads its managed memory, in the Code tab and as the claude-code server. No entry while unset: one
+    # with enable off would unmount a file the consumer writes there
+    (lib.mkIf (config.instructions != "") {
+      files."/etc/claude-code/CLAUDE.md".text = config.instructions;
+    })
   ];
 }

@@ -125,7 +125,9 @@ Other options: `extraPath` (directories ahead of the PATH packages),
 `environmentFile` (your own version of the environment doc, rendered from the core's memo store
 [`environment.memo`](nix/home/sandbox/environment.memo) and the app's
 [`environment.memo`](nix/home/claude-desktop/environment.memo)), `environmentText`
-(appended to it), `env`, `path`, `units` (of the sandbox's `systemd --user`), `splash` (see Launching) and
+(appended to it), `instructions` (text for the agents in the sandbox, which each app writes where its agents read
+instructions: Claude Desktop in the managed memory of Claude Code, `/etc/claude-code/CLAUDE.md`, and Paseo as in
+Paseo), `env`, `path`, `units` (of the sandbox's `systemd --user`), `splash` (see Launching) and
 `sandbox` (extra nixpak configuration). The descriptions are in the feature modules in
 [`nix/home/sandbox/`](nix/home/sandbox/), the general ones in
 [`options.nix`](nix/home/sandbox/options.nix), and Claude Desktop's own (`package`) in
@@ -213,15 +215,16 @@ and of the agents (`~/.claude`, `~/.claude.json`, `~/.codex`) in its own home; b
 the tmpfs; a read-write bind there with `missing = "create"`, from a folder in the `/tmp` of the host, keeps them across
 restarts of the sandbox, as Claude Desktop does.
 
-Each launch gives the agents the sandbox's doc and its MCP servers. Claude
-Code gets the doc through `/etc/claude-code/CLAUDE.md` unless
-`environmentDoc` is off, and the servers in
-`~/.claude.json` beside the user's own, whose entry wins a name; a
-`~/.claude.json` bound from the host as a file is left alone, so add the
-servers there by hand. Codex gets both in its system config,
-`/etc/codex/config.toml`, the doc as `developer_instructions` unless
-`environmentDoc` is off, below `~/.codex/config.toml`, so nothing of Codex's
-is written into the home, bound or not. Each launch also turns Paseo's
+Each launch gives the agents the sandbox's doc, the `instructions` of the launcher and its MCP servers:
+
+- Claude Code: an import of the doc, unless `environmentDoc` is off, then the instructions, in its managed
+  memory `/etc/claude-code/CLAUDE.md`. The servers go in `~/.claude.json` beside the user's own, whose entry wins a
+  name; a `~/.claude.json` bound from the host as a file is left alone, so add the servers there by hand.
+- Codex: all three in its system config, `/etc/codex/config.toml`, below `~/.codex/config.toml`, so nothing of Codex's
+  is written into the home, bound or not. The text of the doc, unless `environmentDoc` is off, then the
+  instructions are its `developer_instructions`.
+
+Each launch also turns Paseo's
 dictation off unless set (it downloads a 631 MB model), in `config.json`,
 also in a `~/.paseo` bound read-write from the host (Paseo's own home there
 too). The relay stays at Paseo's default, off for a fresh home, unless
