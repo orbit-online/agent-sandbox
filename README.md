@@ -9,7 +9,7 @@ daemon of the host, and leaves only through the physical uplink with the default
 gets a doc of its sandbox at `/etc/claude/environment.md`.
 
 How it fits together, namespace by namespace, and the threat model:
-[`models/README.md`](models/README.md). Working on the repo: [`CLAUDE.md`](CLAUDE.md).
+[`models/README.md`](models/README.md). Working on the repo: [`AGENTS.md`](AGENTS.md).
 
 ## Usage
 
