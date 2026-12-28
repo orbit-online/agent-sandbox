@@ -379,7 +379,7 @@ every core, hence `--max-jobs 4 --cores 4`, for example with
 `-p MemoryMax=24G` and `nix flake check -L --max-jobs 4 --cores 4`. Size the
 limit a little above the job's measured peak
 (`systemctl --user show -P MemoryPeak NAME.scope` before the stop); the
-repo's CLAUDE.md may name it.
+instruction file of the repo may name it.
 -- nix-store/pragmas --
 filter=topic=agent-sandbox component=nix environment.container=agent-sandbox
 -- nix-store/annotations --
