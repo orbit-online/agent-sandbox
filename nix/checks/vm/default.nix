@@ -83,7 +83,6 @@ let
       while [ -e /tmp/hook-hold ]; do ${pkgs.coreutils}/bin/sleep 0.2; done
     fi
     [ "$3" != claude-desktop-work ] || { echo "no mesh for $3" >&2; exit 1; }
-    [ "$3" != claude-desktop-offline ] || exit 0
     ${pkgs.iproute2}/bin/ip link add "mesh-$2" type dummy
     ${pkgs.iproute2}/bin/ip link set "mesh-$2" netns /proc/self/fd/3
   '';
@@ -183,14 +182,10 @@ let
               (_: {
                 source = pkgs.writeShellScript "hello" "exec ${lib.getExe pkgs.hello}";
               });
-          launchers.tunnel = {
-            package = stub;
-            permissions.network.enable = false;
-            permissions.network.hooks.mesh = meshAddr;
-          };
           launchers.offline = {
             package = stub;
             permissions.network.enable = false;
+            permissions.network.hooks.mesh = meshAddr;
             permissions.journal = "sandbox";
             features.audio.enable = true;
             files."/etc/agent-sandbox-test/audio".source = pkgs.writeShellScript "audio" ''

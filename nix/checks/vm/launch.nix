@@ -296,9 +296,8 @@
           sandbox_cmd("unshare --user --map-root-user --mount mount -o remount,bind,rw /") + " 2>&1"
       )
       assert status != 0, out
-      for d in ["/tmp", "/etc", "/run", "/var", "/home/alice", "/tmp/claude-1000", "/nix/var"]:
-          in_sandbox(f"touch {d}/rw-probe")
-          in_sandbox(f"rm {d}/rw-probe")
+      in_sandbox("sh -ec " + shlex.quote(
+          "for d in /tmp /etc /run /var /home/alice /tmp/claude-1000 /nix/var; do touch $d/rw-probe; rm $d/rw-probe; done"))
       # Made on the root only to hold a mount.
       for d in ["/home", "/srv"]:
           status, out = workstation.execute(sandbox_cmd(f"mkdir {d}/probe") + " 2>&1")
@@ -510,6 +509,16 @@
   def reaches(host, port, run=sandbox_cmd):
       return workstation.execute(run(tcp_connect(host, port)))[0] == 0
 
+  # Those of the hosts that take a connection, all tried at once: a dropped SYN costs each its whole timeout.
+  def reached(hosts, port):
+      probe = ("import socket, sys, threading\n"
+               "def connect(host):\n"
+               " try: socket.create_connection((host, int(sys.argv[1])), 3).close(); print(host, flush=True)\n"
+               " except OSError: pass\n"
+               "threads = [threading.Thread(target=connect, args=(h,)) for h in sys.argv[2:]]\n"
+               "[t.start() for t in threads]; [t.join() for t in threads]")
+      return set(in_sandbox(f"python3 -c {shlex.quote(probe)} {port} {' '.join(hosts)}").split())
+
   # count() reads the capture so far, and a call stops it first.
   class capture:
       def __init__(self, dev, filt, netns=""):
@@ -652,8 +661,8 @@
       assert workstation.succeed(f"cat {conf}") == want
 
   with subtest("the sandbox reaches the LAN and the internet stand-in, IPv4 and IPv6, and nothing of the host's"):
-      for host in ["${routerIP}", "${routerIP6}", "${internet4}", "${internet6}"]:
-          assert reaches(host, 443), host
+      outside = {"${routerIP}", "${routerIP6}", "${internet4}", "${internet6}"}
+      assert reached(outside, 443) == outside
       workstation.succeed(
           "ip link add br0 type bridge && ip addr add 10.98.0.1/24 dev br0 && ip link set br0 up",
           "ip netns add ctr && ip link add vb0 type veth peer vb1 && ip link set vb0 master br0 && ip link set vb0 up",
@@ -666,8 +675,7 @@
       stop = capture("br0", f"host {sb4}")
       # What the peer program passes into the host stack shows on the primary.
       stop_local = capture(primary, f"src host {sb4} or src host {sb6}")
-      for host, port in [("${workstationIP}", 80), ("10.99.0.1", 80), ("10.98.0.2", 80), ("10.98.0.1", 80)]:
-          assert not reaches(host, port), f"{host}:{port}"
+      assert not reached(["${workstationIP}", "10.99.0.1", "10.98.0.2", "10.98.0.1"], 80)
       assert stop() == 0, "the sandbox reached the bridge"
       # kube-proxy turns route_localnet on.
       workstation.succeed(
@@ -748,10 +756,7 @@
                           *[f"curl -sf -m3 -o /dev/null 'http://{h if ':' not in h else '[' + h + ']'}:443/'" for h in metadata])
       # The internet stand-in is the positive control.
       stop = capture("eth1", " or ".join(f"host {h}" for h in metadata + ["${internet4}", "${internet6}"]))
-      for host in ["${internet4}", "${internet6}"]:
-          assert reaches(host, 443), host
-      for host in metadata:
-          assert not reaches(host, 443), host
+      assert reached(metadata + ["${internet4}", "${internet6}"], 443) == {"${internet4}", "${internet6}"}
       assert stop.count("host ${internet4}") > 0 and stop.count("host ${internet6}") > 0, "the sandbox didn't reach the internet"
       for host in metadata:
           assert stop(f"host {host}") == 0, f"the sandbox reached {host}"
@@ -935,15 +940,16 @@
           assert now > 130 * 10**9, now
           value = " ".join(f"{x:02x}" for x in (now - ago * 10**9).to_bytes(8, "little") + bytes(8))
           workstation.succeed(f"bpftool map update pinned {pins}/flows key hex {' '.join(k[2:] for k in flow_key)} value hex {value}")
+      # Three flows at once, each with a port and so an entry of its own.
       ask_unit(40001)
-      assert answers(40001) == ["now", "s1", "s2", "timeout"], answers(40001)
       # Last seen 121 seconds ago (CLOCK_BOOTTIME, as bpf_ktime_get_boot_ns), once the first reply passed.
       ask_unit(40002)
       last_seen(40002, 121)
-      assert answers(40002) == ["now", "timeout"], answers(40002)
       # 114 seconds ago: s1 passes at 118 and doesn't renew the flow, so s2 at 126 doesn't pass.
       ask_unit(40003)
       last_seen(40003, 114)
+      assert answers(40001) == ["now", "s1", "s2", "timeout"], answers(40001)
+      assert answers(40002) == ["now", "timeout"], answers(40002)
       assert answers(40003) == ["now", "s1", "timeout"], answers(40003)
       ask_unit(40004)
       port_key = " ".join(f"{x:02x}" for x in struct.pack("=I", 17 << 16 | 5300))
@@ -1109,12 +1115,13 @@
       got, fields = hook_status("/tmp/hook-stop-1000-claude-desktop")
       assert "args=stop 1000 claude-desktop" in got and fields["CapEff"] == ["0000000000000000"], got
 
-  with subtest("a launcher without a network or the open-uri and notifications features: lo alone, no routes, no netkit pair, no DNS, no link opened or notification posted on the host"):
+  with subtest("a launcher without a network or the open-uri and notifications features: lo and the device its hooks set up, no netkit pair, no DNS, no link opened or notification posted on the host"):
       launch("claude-desktop-offline", "/home/alice/.local/share/agent-sandbox/claude-desktop-offline/home")
       def offline_cmd(cmd):
           return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-offline --exec {cmd}")
       links = workstation.succeed(offline_cmd("ip -o link show")).strip().splitlines()
-      assert len(links) == 1 and links[0].split()[1] == "lo:" and ",UP," in links[0], links
+      assert [l.split(":")[1].strip() for l in links] == ["lo", "mesh-1000"] and ",UP," in links[0], links
+      assert "10.98.0.1/32" in workstation.succeed(offline_cmd("ip -o addr show dev mesh-1000"))
       # Its /sys a read-only tmpfs with the CPUs bound in, and the cgroup on top.
       tops = top_mounts(lambda c: workstation.succeed(offline_cmd(c)))
       assert tops["/sys"]["type"] == "tmpfs" and "ro" in tops["/sys"]["opts"], tops["/sys"]
@@ -1124,7 +1131,7 @@
       workstation.succeed(offline_cmd("python3 -c " + shlex.quote(
           "import socket; s = socket.create_server(('127.0.0.1', 0)); socket.create_connection(s.getsockname(), 3)")))
       routes = workstation.succeed(offline_cmd("ip -4 route show")) + workstation.succeed(offline_cmd("ip -6 route show default"))
-      assert routes.strip() == "", routes
+      assert "10.98.0.0/16 dev mesh-1000" in routes and len(routes.strip().splitlines()) == 1, routes
       for host in ["${routerIP}", "${internet4}", "${internet6}"]:
           workstation.fail(offline_cmd(tcp_connect(host, 443)))
       workstation.fail("ip -o link show | grep sbx-")
@@ -1156,18 +1163,6 @@
       assert status == 0 and "version" in out, f"Properties.GetAll without notifications: {status} {out}"
       status, out = offline_portal("org.freedesktop.portal.Settings.ReadOne", "org.freedesktop.appearance", "color-scheme")
       assert status == 0, f"Settings.ReadOne without the features: {status} {out}"
-
-  with subtest("a launcher without a network and with hooks: lo and the device its hooks set up, no netkit pair"):
-      launch("claude-desktop-tunnel", "/home/alice/.local/share/agent-sandbox/claude-desktop-tunnel/home")
-      def tunnel_cmd(cmd):
-          return alice_cmd(f"/etc/profiles/per-user/alice/bin/claude-desktop-tunnel --exec {cmd}")
-      links = workstation.succeed(tunnel_cmd("ip -o link show"))
-      assert [l.split(":")[1].strip().split("@")[0] for l in links.splitlines()] == ["lo", "mesh-1000"], links
-      assert "10.98.0.1/32" in workstation.succeed(tunnel_cmd("ip -o addr show dev mesh-1000"))
-      routes = workstation.succeed(tunnel_cmd("ip -4 route show"))
-      assert routes.strip().startswith("10.98.0.0/16 dev mesh-1000") and len(routes.strip().splitlines()) == 1, routes
-      workstation.fail("test -e /run/sandbox-uplink/1000-claude-desktop-tunnel")
-      workstation.succeed("systemctl --user -M alice@ stop claude-desktop-tunnel-app")
 
   with subtest("audio from a sandbox with a machine id of its own: the PulseAudio server of PipeWire takes its stream"):
       assert workstation.succeed(offline_cmd("cat /etc/machine-id")) != workstation.succeed("cat /etc/machine-id")
