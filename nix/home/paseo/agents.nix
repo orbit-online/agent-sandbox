@@ -2,6 +2,10 @@
 # /etc/claude-code/managed-mcp.json is exclusive and would shut out the `paseo` server of Paseo.
 # Codex merges /etc/codex/config.toml below ~/.codex/config.toml table by table, the user winning a key (Codex
 # rust-v0.172.0). Paseo puts developer_instructions ahead of its own for a thread.
+# OpenCode loads /etc/opencode/opencode.json above every other config file, ~/.config/opencode/opencode.json and the
+# one OPENCODE_CONFIG names included. It merges mcp.servers by name, the later file winning a name, and joins the
+# instructions of every file, paths of files it reads (OpenCode 2.5.1). Paseo passes its own config to OpenCode in
+# OPENCODE_CONFIG_CONTENT, which ranks below that file.
 # Paseo leaves CLAUDE_CONFIG_DIR and CODEX_HOME unset, so these are the files the agents read.
 {
   lib,
@@ -13,6 +17,9 @@
 }:
 let
   ids = sl.idsOf launcherName;
+  instructions = lib.optional (config.instructions != "") (
+    pkgs.writeText "paseo-instructions${ids.suffix}.md" config.instructions
+  );
   servers = config.build.mcpServers;
   mcpServers = pkgs.writeText "paseo-mcp-servers${ids.suffix}.json" (builtins.toJSON servers);
   ownCodexKeys = lib.filter (k: config.codex.settings ? ${k}) [
@@ -27,11 +34,7 @@ let
           pkgs.jq
           pkgs.remarshal
         ];
-        instructions =
-          lib.optional config.environmentDoc config.build.environment.body
-          ++ lib.optional (config.instructions != "") (
-            pkgs.writeText "paseo-instructions${ids.suffix}.md" config.instructions
-          );
+        instructions = lib.optional config.environmentDoc config.build.environment.body ++ instructions;
         servers = mcpServers;
         settings = pkgs.writeText "paseo-codex-settings${ids.suffix}.json" (
           builtins.toJSON config.codex.settings
@@ -51,6 +54,21 @@ let
         fi
         json2toml config.json $out
       '';
+  opencodeConfig = lib.filterAttrs (_: v: v != { } && v != [ ]) {
+    mcp = lib.optionalAttrs (servers != { }) {
+      servers = lib.mapAttrs (
+        _: s:
+        {
+          type = "local";
+          command = [ s.command ] ++ lib.optionals (s.args or null != null) s.args;
+        }
+        // lib.optionalAttrs (s.env or null != null) { environment = s.env; }
+      ) servers;
+    };
+    instructions = map toString (
+      lib.optional config.environmentDoc config.build.environment.body ++ instructions
+    );
+  };
   claudeJson = sl.hostBindOf config ".claude.json";
   claudeMd = lib.concatStringsSep "\n" (
     lib.optional config.environmentDoc "@${sl.environmentPath}\n"
@@ -62,7 +80,7 @@ in
     environmentDoc = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Give the agents the environment doc of the sandbox (`${sl.environmentPath}`): Claude Code an import of it in its managed memory, `/etc/claude-code/CLAUDE.md`, and Codex its text as the `developer_instructions` of its system config, `/etc/codex/config.toml`. On, it is the fallback for a setup without agent-memos; off, the agents learn the sandbox from the memo stores in `${sl.memoDir}`.";
+      description = "Give the agents the environment doc of the sandbox (`${sl.environmentPath}`): Claude Code an import of it in its managed memory, `/etc/claude-code/CLAUDE.md`, Codex its text as the `developer_instructions` of its system config, `/etc/codex/config.toml`, and OpenCode its text as a file of the `instructions` of its system config, `/etc/opencode/opencode.json`. On, it is the fallback for a setup without agent-memos; off, the agents learn the sandbox from the memo stores in `${sl.memoDir}`.";
     };
     codex.settings = lib.mkOption {
       inherit (pkgs.formats.toml { }) type;
@@ -88,6 +106,9 @@ in
       text = claudeMd;
     };
     files."/etc/codex/config.toml".source = codexConfig;
+    files."/etc/opencode/opencode.json" = lib.mkIf (opencodeConfig != { }) {
+      source = (pkgs.formats.json { }).generate "paseo-opencode${ids.suffix}.json" opencodeConfig;
+    };
     build.storeRoots = [ mcpServers ];
     build.stateVars = {
       MCP_SERVERS = "${mcpServers}";

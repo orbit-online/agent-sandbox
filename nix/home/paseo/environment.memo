@@ -76,6 +76,11 @@ environment doc and the instructions of the launcher:
   `environmentDoc` is off, then the instructions are its
   `developer_instructions`, so a `developer_instructions` of your own
   replaces them.
+- OpenCode: all of it in its system config, `/etc/opencode/opencode.json`,
+  read-only, which OpenCode ranks above your own config files: a server of
+  yours by the same name loses, other servers and `instructions` add up. The
+  doc, unless `environmentDoc` is off, and the instructions are
+  files in its `instructions`.
 -- paseo-plugins/pragmas --
 filter=topic=paseo environment.app=paseo
 -- paseo-plugins/annotations --

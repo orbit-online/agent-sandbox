@@ -224,6 +224,10 @@ Each launch gives the agents the sandbox's doc, the `instructions` of the launch
   is written into the home, bound or not. The text of the doc, unless `environmentDoc` is off, then the
   instructions are its `developer_instructions`. `codex.settings` adds keys of your own to that file, such as
   `analytics.enabled = false`; `developer_instructions` and `mcp_servers` stay the module's.
+- OpenCode: all three in its system config, `/etc/opencode/opencode.json`, which OpenCode ranks above every other config
+  file, so a server of yours by the same name loses. Your own servers and instructions files add to it. The doc, unless
+  `environmentDoc` is off, and the instructions are files in its `instructions`. With neither and no servers
+  there is no file.
 
 Each launch also turns Paseo's
 dictation off unless set (it downloads a 631 MB model), in `config.json`,

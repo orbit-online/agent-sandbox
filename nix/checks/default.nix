@@ -1949,6 +1949,20 @@ let
         .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/claude-code/CLAUDE.md".enable;
       expected = false;
     };
+    testPaseoOpencodeUnset =
+      let
+        hasFile = cfg: (withPaseo cfg).config.home-manager.users.alice.agent-sandbox.paseo.files ? "/etc/opencode/opencode.json";
+      in
+      {
+        expr = map hasFile [
+          { }
+          { environmentDoc = false; }
+        ];
+        expected = [
+          true
+          false
+        ];
+      };
     testInstructions =
       let
         claudeDesktop =
@@ -4431,6 +4445,24 @@ in
           codexDocOff =
             (withPaseo { environmentDoc = false; })
             .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
+          opencodeMain = paseo.files."/etc/opencode/opencode.json".source;
+          opencodeConfig =
+            (withPaseoCfg
+              {
+                permissions.broker.enable = true;
+                instructions = "Run memo.\n";
+              }
+              {
+                programs.mcp = {
+                  enable = true;
+                  servers.plain = {
+                    command = "/srv/bin/plain";
+                    args = [ "x" ];
+                    env.A = "1";
+                  };
+                };
+              }
+            ).config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/opencode/opencode.json".source;
           codexSettings =
             (withPaseo {
               codex.settings = {
@@ -4508,6 +4540,7 @@ in
           jq -e 'keys == ["permissions"]' $SERVERS >/dev/null || fail "the servers: $(<$SERVERS)"
 
           [[ $(attached /etc/codex/config.toml) == "$codexConfig" ]] || fail "no /etc/codex/config.toml"
+          [[ $(attached /etc/opencode/opencode.json) == "$opencodeMain" ]] || fail "no /etc/opencode/opencode.json"
           python3 -c '
           import sys, tomllib
           c = tomllib.load(open(sys.argv[1], "rb"))
@@ -4522,6 +4555,18 @@ in
           c = tomllib.load(open(sys.argv[1], "rb"))
           assert set(c) == {"mcp_servers"}, c.keys()
           ' $codexDocOff || fail "Codex's config with environmentDoc off: $(<$codexDocOff)"
+          python3 -c '
+          import json, sys
+          c = json.load(open(sys.argv[1]))
+          assert set(c) == {"mcp", "instructions"}, c.keys()
+          s = c["mcp"]["servers"]
+          assert set(s) == {"permissions", "plain"}, s
+          assert s["plain"] == {"type": "local", "command": ["/srv/bin/plain", "x"], "environment": {"A": "1"}}, s["plain"]
+          assert s["permissions"]["type"] == "local" and s["permissions"]["command"][1:] == ["mcp"], s["permissions"]
+          [doc, instructions] = [open(f).read() for f in c["instructions"]]
+          assert doc.startswith("# Your environment\n") and "\n## PATH\n" in doc, doc[:80]
+          assert instructions == "Run memo.\n", instructions
+          ' $opencodeConfig || fail "OpenCode's config: $(<$opencodeConfig)"
           python3 -c '
           import sys, tomllib
           [d, both, only] = [tomllib.load(open(f, "rb")).get("developer_instructions") for f in sys.argv[1:]]

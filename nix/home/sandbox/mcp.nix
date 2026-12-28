@@ -37,8 +37,8 @@ in
       replaces that field for this launcher, and `enabled = false` leaves the server out. The app gets them as the
       clients of Home Manager do, the switched-off ones left out and `env` files read by a wrapper (Claude Desktop:
       `mcpServers` of `claude_desktop_config.json`, replaced at each launch; Paseo: `~/.claude.json` beside the
-      user's own, which win a name, and `/etc/codex/config.toml`). They run inside the sandbox, so each needs a
-      `command`.
+      user's own, which win a name, `/etc/codex/config.toml` and `/etc/opencode/opencode.json`). They run inside the
+      sandbox, so each needs a `command`.
     '';
   };
 
