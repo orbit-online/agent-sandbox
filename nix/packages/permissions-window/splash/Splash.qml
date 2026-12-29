@@ -140,7 +140,7 @@ ApplicationWindow {
         }
         Label {
             visible: root.failed && splash.log !== ""
-            text: "The app's output"
+            text: "App output"
             color: root.mutedColor
             Layout.bottomMargin: -12
         }

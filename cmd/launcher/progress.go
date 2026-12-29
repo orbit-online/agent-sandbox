@@ -141,7 +141,7 @@ func (p *progress) copying(f float64) {
 		g = p.copyFrom + (1-p.copyFrom)*p.copyShare(f, now)
 	}
 	p.shown = max(p.shown, g)
-	p.sp.step("Copying the sandbox's programs", &p.shown)
+	p.sp.step("Copying the sandbox programs", &p.shown)
 }
 
 // copyShare is the share of the copy in what the start had left when the copy began, with f of it done. Under mu

@@ -210,7 +210,7 @@ func TestSuperviseStateWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectMsg(t, msgs, "READY=1")
-	if !strings.Contains(buf.String(), `level=WARN msg="Prepare the sandbox's home" output="app-state: Left x as it was"`) {
+	if !strings.Contains(buf.String(), `level=WARN msg="Prepare the sandbox home" output="app-state: Left x as it was"`) {
 		t.Errorf("Logged:\n%s", buf.String())
 	}
 }

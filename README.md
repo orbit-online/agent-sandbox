@@ -279,7 +279,7 @@ that. To reach it from the host, set `daemon.listen` in
 
 `claude-desktop` starts the sandbox as a user unit and shows a splash while it
 gets ready: the step it's at, with a progress bar while it copies the
-sandbox's programs into its store (the first launch after a rebuild), until
+sandbox programs into its store (the first launch after a rebuild), until
 the app's first window is up. When the start fails, the splash shows why with
 the app's last output; so it does when the app ends with an error later. After
 10 seconds it offers Abort, which stops the start; so does Ctrl-C when you

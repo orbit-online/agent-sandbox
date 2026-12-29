@@ -73,7 +73,7 @@ func syncStore(cfg *config, progress func(float64)) error {
 	missingCmd.Stdin = strings.NewReader(strings.Join(closure, "\n") + "\n")
 	out, err = missingCmd.Output()
 	if err != nil {
-		return fmt.Errorf("Compare the sandbox's store: %w", err)
+		return fmt.Errorf("Compare the sandbox store: %w", err)
 	}
 	status, rest, _ := strings.Cut(string(out), "\n")
 	if status == "current" {
