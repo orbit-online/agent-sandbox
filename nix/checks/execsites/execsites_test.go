@@ -49,7 +49,7 @@ var sites = map[string]site{
 	"cmd/launcher/helper.go:ipIn":             {class: hostMounts, extra: []string{"-batch", "-"}},
 	"cmd/launcher/hooks.go:runIn":             {class: hostMounts},
 	"cmd/launcher/helper.go:netSetup.run":     {class: passes},
-	"cmd/launcher/hooks.go:netSetup.hooks":    {class: passes},
+	"cmd/launcher/hooks.go:netHooks.run":      {class: passes},
 	"cmd/launcher/helper.go:sandboxRoutes":    {class: passes},
 	"cmd/launcher/dns.go:dns.syncRoutes":      {class: passes},
 	"internal/mounttree/mounttree.go:Command": {class: hostMounts},
