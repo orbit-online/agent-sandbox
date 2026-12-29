@@ -56,6 +56,7 @@ let
         nsenter = lib.getExe' pkgs.util-linux "nsenter";
         ip = lib.getExe' pkgs.iproute2 "ip";
         inherit (net) mdns;
+        hostOnly = !net.uplink.enable;
         name = ids.sandbox;
       }
     }"
@@ -76,15 +77,27 @@ in
       Join the netns of the sandbox to the network (netkit pair, DNS, `port` grants of the permissions broker). Off,
       the sandbox keeps a netns of its own with `lo` alone, for local models say: it reaches servers of the host only
       through host sockets of the permissions broker. `permissions.network.hooks` still run, and what they set up for
-      a device that `agent-sandbox.hooks.start` moved in is then the only network. Unless set, `permissions.network.mdns`,
-      `features.notifications.enable` and `features.open-uri.enable` follow it.
+      a device that `agent-sandbox.hooks.start` moved in is then the only network. For a link with port grants alone, leave this on and turn off
+      `permissions.network.uplink.enable`.
+    '';
+  };
+
+  options.permissions.network.uplink.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = net.enable;
+    defaultText = lib.literalExpression "permissions.network.enable";
+    description = ''
+      Allow the sandbox to reach the LAN and Internet through the netkit pair. Off, only the host user can
+      open connections through the pair, to granted ports. Both address families have routes for replies even
+      without a host uplink. No automatic DNS or mDNS. Devices added by hooks are independent.
+      `features.notifications.enable` and `features.open-uri.enable` follow this option by default.
     '';
   };
 
   options.permissions.network.mdns = lib.mkOption {
     type = lib.types.bool;
-    default = net.enable;
-    defaultText = lib.literalExpression "permissions.network.enable";
+    default = net.uplink.enable;
+    defaultText = lib.literalExpression "permissions.network.uplink.enable";
     description = ''
       mDNS (`.local` names) in the sandbox: queries go out of the uplink with the default route, from the address
       of the host and port 5353, and the responses on the LAN come in, to a querier on port 5353 in the sandbox (avahi,
@@ -117,7 +130,7 @@ in
       launcher follows systemd-resolved on the host, or NetworkManager without it, and gives the sandbox the servers
       of the uplink with the default route, none of a VPN or of split DNS; with neither, the sandbox has no DNS. The
       sandbox reaches a server through the uplinks only: a resolver of the host, on 127.0.0.53 say, is out of reach.
-      Without `permissions.network.enable` the listed servers are written all the same, for a device that a hook
+      Without `permissions.network.uplink.enable` the listed servers are written all the same, for a device that a hook
       brings, and an empty list leaves the sandbox without DNS.
     '';
   };
@@ -127,6 +140,7 @@ in
     build.launcherConfig = {
       inherit (config) nameservers;
       network = net.enable;
+      hostOnly = net.enable && !net.uplink.enable;
       hooks = osHooks.start ++ osHooks.stop != [ ];
     };
     build.nixpak = [
@@ -140,6 +154,14 @@ in
       }
     ];
     build.assertions = [
+      {
+        assertion = !net.uplink.enable || net.enable;
+        message = "${ids.opt}permissions.network.uplink.enable requires permissions.network.enable";
+      }
+      {
+        assertion = !net.mdns || net.uplink.enable;
+        message = "${ids.opt}permissions.network.mdns requires permissions.network.uplink.enable";
+      }
       {
         assertion = lib.all isIP config.nameservers;
         message = "${ids.opt}nameservers must be IP addresses: ${lib.concatStringsSep ", " (map builtins.toJSON config.nameservers)}";

@@ -26,6 +26,7 @@ type netSetup struct {
 	Nsenter     string `json:"nsenter"`
 	IP          string `json:"ip"`
 	Name        string `json:"name,omitempty"` // The launcher's, empty for the default one
+	HostOnly    bool   `json:"hostOnly,omitempty"`
 	Mdns        bool   `json:"mdns,omitempty"`
 }
 
@@ -243,6 +244,9 @@ func (n *netSetup) run(pid int) error {
 	if n.Name != "" {
 		args = append(args, "--name="+n.Name)
 	}
+	if n.HostOnly {
+		args = append(args, "--host-only")
+	}
 	if n.Mdns {
 		args = append(args, "--mdns")
 	}
@@ -262,10 +266,18 @@ func (n *netSetup) run(pid int) error {
 	}
 	defer closeNs(ns)
 	ip := ipIn(n.Nsenter, n.IP, ns)
-	ip.Stdin = strings.NewReader(ipBatch(addrs[0], addrs[1]))
+	batch := ipBatch(addrs[0], addrs[1])
+	if n.HostOnly {
+		// Replies to the host need routes even when the host has no default route.
+		batch += "route replace 0.0.0.0/0 dev eth0\nroute replace ::/0 dev eth0\n"
+	}
+	ip.Stdin = strings.NewReader(batch)
 	ip.Stdout, ip.Stderr = hostOut, hostOut
 	if err := ip.Run(); err != nil {
 		return fmt.Errorf("Addressing the sandbox: %w", err)
+	}
+	if n.HostOnly {
+		return nil
 	}
 	return sandboxRoutes(n.NetnsNetkit, n.Nsenter, n.IP, ns)
 }

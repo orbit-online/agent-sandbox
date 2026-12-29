@@ -143,9 +143,11 @@ func TestDNSSources(t *testing.T) {
 	if got, src, _ := d.read(); got != "nameserver 192.168.1.1\n" || src != "nameservers option" || d.bus != nil {
 		t.Errorf("Static without a network: %q from %s, bus %v", got, src, d.bus)
 	}
-	d = newDNS(&config{})
-	if got, src, _ := d.read(); got != "" || src != "no network" || d.bus != nil {
-		t.Errorf("Without a network: %q from %s, bus %v", got, src, d.bus)
+	for _, cfg := range []*config{{}, {Network: true, HostOnly: true}} {
+		d = newDNS(cfg)
+		if got, src, _ := d.read(); got != "" || src != "no uplink" || d.bus != nil {
+			t.Errorf("Without an uplink (network %v): %q from %s, bus %v", cfg.Network, got, src, d.bus)
+		}
 	}
 }
 

@@ -25,13 +25,18 @@ var (
 var protocols = map[string]uint8{"tcp": unix.IPPROTO_TCP, "udp": unix.IPPROTO_UDP}
 
 // The pins keep the programs attached after this process ends
-func attach(dir string, sb uplink.Sandbox, mdns bool) error {
+func attach(dir string, sb uplink.Sandbox, mdns, hostOnly bool) error {
 	spec, err := ebpf.LoadCollectionSpec(object)
 	if err != nil {
 		return fmt.Errorf("Reading %s: %w", object, err)
 	}
 	// The size of the pinned map that replaces it
 	spec.Maps["uplinks"].MaxEntries = uplink.MaxUplinks
+	if hostOnly {
+		if err := spec.Variables["host_only"].Set(uint8(1)); err != nil {
+			return fmt.Errorf("Setting host_only: %w", err)
+		}
+	}
 	if mdns {
 		if err := spec.Variables["mdns"].Set(uint8(1)); err != nil {
 			return fmt.Errorf("Setting mdns: %w", err)

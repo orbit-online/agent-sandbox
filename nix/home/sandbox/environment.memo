@@ -224,24 +224,30 @@ filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox
 -- dbus-proxy/annotations --
 @heading=## Session D-Bus
 -- dbus-proxy/instructions --
-Session D-Bus goes through a filtering proxy on the host, which lets
-through calls only: Settings on the portal, Notification on the portal with
-the `notifications` feature, OpenURI on the portal with the `open-uri`
-feature, and the StatusNotifierWatcher registration with the tray. Of their
-broadcasts, only the `SettingChanged` of the portal gets in. The
-notification server itself and anything else the desktop exports are out
-of reach. There is no system bus, and processes running as a subuid can't
-connect to the session bus.
-
-`notifications` and `open-uri` are on by default for a launcher with a
-network and off for one without. With `notifications` on, notifications go
-through the portal (`notify-send` included); off, the proxy refuses them.
-With `open-uri` on, `xdg-open` opens links in the host browser; off, it
-fails with a message saying so, and nothing here can open a link on the
-host. File dialogs are the GTK chooser of the app, which sees the files of
-the sandbox only.
+The session D-Bus proxy passes Settings calls and the portal’s
+`SettingChanged` signal. Processes running as a subuid can’t connect to
+the session bus. File dialogs use the app’s GTK chooser, which sees only
+the sandbox’s files.
+-- dbus-notifications/pragmas --
+filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox capability.notifications=true
+-- dbus-notifications/annotations --
+@heading=## Session D-Bus
+-- dbus-notifications/instructions --
+`notify-send` sends notifications through the desktop portal.
+-- dbus-open-uri/pragmas --
+filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox capability.open-uri=true
+-- dbus-open-uri/annotations --
+@heading=## Session D-Bus
+-- dbus-open-uri/instructions --
+`xdg-open` opens links in the host browser through the desktop portal.
+-- dbus-tray/pragmas --
+filter=topic=agent-sandbox component=dbus environment.container=agent-sandbox capability.tray=true
+-- dbus-tray/annotations --
+@heading=## Session D-Bus
+-- dbus-tray/instructions --
+The app registers its tray icon with the host’s StatusNotifierWatcher.
 -- network-egress/pragmas --
-filter=topic=agent-sandbox component=network environment.container=agent-sandbox
+filter=topic=agent-sandbox component=network environment.container=agent-sandbox capability.uplink=true
 -- network-egress/annotations --
 @heading=## Network
 -- network-egress/instructions --
@@ -269,8 +275,8 @@ each family only while the host has an uplink with a default route of that
 family: without IPv6 there, `ip -6 route` shows no default and IPv6
 connections fail at once.
 -- network-ports/pragmas --
-filter=topic=agent-sandbox component=network environment.container=agent-sandbox
-filter=topic=agent-sandbox component=permissions environment.container=agent-sandbox
+filter=topic=agent-sandbox component=network environment.container=agent-sandbox capability.ports=true
+filter=topic=agent-sandbox component=permissions environment.container=agent-sandbox capability.ports=true
 -- network-ports/annotations --
 @heading=## Network
 -- network-ports/instructions --
@@ -286,7 +292,7 @@ host opened end with the grant, with a TCP reset of the host, and when
 idle: TCP after an hour, UDP and a TCP connection the host closed after 2
 minutes, until the host sends again.
 -- network-dns/pragmas --
-filter=topic=agent-sandbox component=network environment.container=agent-sandbox
+filter=topic=agent-sandbox component=network environment.container=agent-sandbox capability.uplink=true
 -- network-dns/annotations --
 @heading=## Network
 -- network-dns/instructions --
@@ -301,16 +307,14 @@ on port 53, also to a server the host reaches over DNS-over-TLS. An empty
 file means no DNS; the launcher then logs a warning in the journal
 namespace of the host side.
 -- network-mdns/pragmas --
-filter=topic=agent-sandbox component=network environment.container=agent-sandbox
+filter=topic=agent-sandbox component=network environment.container=agent-sandbox capability.mdns=true
 -- network-mdns/annotations --
 @heading=## Network
 -- network-mdns/instructions --
-mDNS (`.local` names) works unless the launcher has
-`permissions.network.mdns` off. Your queries to `224.0.0.251` or `ff02::fb`
-port 5353 leave from the host address and port 5353, and the responses
-come back to the group, so only a querier on port 5353 gets them (avahi, or
-a socket on 5353 that joined the group). A one-shot query from another port,
-as `dig -p 5353` sends, gets no answer.
+For `.local` names, mDNS queries to `224.0.0.251` or `ff02::fb` port 5353
+leave from the host address and port 5353. Responses come back to the
+group, so only a querier on port 5353 that joined the group gets them.
+A one-shot query from another port, as `dig -p 5353` sends, gets no answer.
 
 You can't publish a name on the LAN: responses, probes and announcements
 stay in, and so does a query with an additional section (an EDNS0 OPT
@@ -328,20 +332,22 @@ their traffic never crosses `eth0`. You can't change them. A hook that
 failed at launch was shown as a warning, and the sandbox runs without what
 it sets up.
 -- network-off/pragmas --
-filter=topic=agent-sandbox component=network environment.container=agent-sandbox
+filter=topic=agent-sandbox component=network environment.container=agent-sandbox capability.netkit=false
 -- network-off/annotations --
 @heading=## Network
 -- network-off/instructions --
-A launcher with `permissions.network.enable` off (for local models) leaves
-you a network namespace without `eth0` and without the `port`
-capability. `ip link` shows `lo`, and the devices of network hooks where
-the user configured them, with the routes those hooks added.
-`/etc/resolv.conf` is empty unless the launcher has the `nameservers`
-option. A model server on the host is then reachable only through a host
-socket of the permissions broker that the user configured, a Unix socket
-at `/run/permissions/sockets/<name>` (`sockets/<name>/<instance>` for one
-with instances). A connection gets through only under a grant of it;
-without one it is closed at once.
+`ip link` shows loopback and any devices the network hooks set up. To reach
+a service on the host, connect to its granted Unix socket under
+`/run/permissions/sockets/`.
+-- network-host-only/pragmas --
+filter=topic=agent-sandbox component=network environment.container=agent-sandbox capability.netkit=true capability.uplink=false
+filter=topic=agent-sandbox component=permissions environment.container=agent-sandbox capability.netkit=true capability.uplink=false
+-- network-host-only/annotations --
+@heading=## Network
+-- network-host-only/instructions --
+Only the host user can open connections through `eth0`, to granted ports.
+The IPv4 and IPv6 default routes let you reply even when the host has no
+uplink.
 -- tools-shell/pragmas --
 filter=topic=agent-sandbox component=tools environment.container=agent-sandbox
 -- tools-shell/annotations --
@@ -435,6 +441,11 @@ The sandbox:
   and `journalctl -n 1` shows an entry.
 - `/tmp` is a tmpfs, with the binds below it on top.
 - `/` is mounted read-only, and `mkdir /probe` fails.
+-- check-network/pragmas --
+filter=activity=self-diagnostic environment.container=agent-sandbox capability.uplink=true
+-- check-network/annotations --
+@heading=## Self-check
+-- check-network/instructions --
 - The host (its `127.0.0.1` and LAN address) is out of reach, the LAN and
   the internet aren't: with a checkout of orbit-online/agent-sandbox bound,
   run its `scripts/nettest.sh`, with HOST:PORT pairs only when the user

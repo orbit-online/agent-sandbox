@@ -142,7 +142,7 @@ asking the user.
 | `permissions.mounts.<path>` | from the start | What is mounted at `<path>`: `type` (a `bind` of the host path `src`, a `tmpfs`, a `sysfs`), `rw`, `missing`, `enable`, and an app's own (Claude Desktop's `mcp`) |
 | `permissions.devices.<path>` | from the start | A device node, bound where it exists on the host: `enable` |
 | `permissions.bus.<name>` | from the start | What the app reaches of a well-known name on the session bus, through the proxy (D-Bus): `policy`, `call`, `broadcast`, `versions` |
-| `permissions.network.enable`, `.mdns` | from the start | The network of the sandbox, and mDNS in it |
+| `permissions.network.enable`, `.uplink.enable`, `.mdns` | from the start | The network of the sandbox, and mDNS in it |
 | `permissions.network.hooks.<name>` | from the start | An executable the launcher runs in the netns of the sandbox before the app starts, in the order of their names |
 | `permissions.commands.<capability>` | on request | Host commands (Declared host commands) |
 | `permissions.sockets.<name>` | on request | Host sockets (Host sockets) |
@@ -357,7 +357,8 @@ commands.
 ### Ports
 
 The capability `port` lets the host reach one TCP or UDP port of the sandbox: `{"protocol": "tcp", "port": 8080}`.
-Every launcher with the broker and `permissions.network.enable` has it. The network of the sandbox drops everything
+Every launcher with the broker and `permissions.network.enable` has it, even with
+`permissions.network.uplink.enable = false`. The network of the sandbox drops everything
 else the host sends it, and the LAN reaches no port. Over UDP the sandbox answers only a host client with a connected
 socket: a datagram from an unconnected `sendto` starts no flow, so the reply is dropped. The user can change only the
 lease of a port request.

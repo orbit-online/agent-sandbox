@@ -182,6 +182,10 @@ let
               (_: {
                 source = pkgs.writeShellScript "hello" "exec ${lib.getExe pkgs.hello}";
               });
+          launchers.hostonly = {
+            package = stub;
+            permissions.network.uplink.enable = false;
+          };
           launchers.offline = {
             package = stub;
             permissions.network.enable = false;

@@ -23,7 +23,7 @@ import (
 const usage = `netns-netkit - Connect a user-owned network namespace to the network through a netkit pair
 
 Usage:
-  netns-netkit up --name=<name> [--mdns] <pid>
+  netns-netkit up --name=<name> [(--mdns | --host-only)] <pid>
   netns-netkit down --name=<name>
   netns-netkit addr --name=<name>
   netns-netkit uplinks
@@ -58,6 +58,7 @@ Options:
   --name=<name>  The name of the sandbox, <app>[-<launcher>]: claude-desktop
                  for Claude Desktop's default launcher
   --all          Every port granted
+  --host-only    Only allow connections from the host to granted ports
   --mdns         Copy mDNS queries out and responses in
 `
 
@@ -126,10 +127,10 @@ func run(opts docopt.Opts) error {
 	if err != nil {
 		return fmt.Errorf("Parsing <pid>: %w", err)
 	}
-	return up(reg, uid, pid, name, primary, dir, opts["--mdns"] == true)
+	return up(reg, uid, pid, name, primary, dir, opts["--mdns"] == true, opts["--host-only"] == true)
 }
 
-func up(reg *ebpf.Map, uid, pid int, name, primary, dir string, mdns bool) (err error) {
+func up(reg *ebpf.Map, uid, pid int, name, primary, dir string, mdns, hostOnly bool) (err error) {
 	netnsFd, err := caller.OpenNetns(pid, uid, "/proc/self/ns/user")
 	if err != nil {
 		return err
@@ -182,11 +183,14 @@ func up(reg *ebpf.Map, uid, pid int, name, primary, dir string, mdns bool) (err 
 		return err
 	}
 	sb := uplink.Sandbox{V4: v4.As16(), V6: v6.As16(), Primary: uint32(link.Attrs().Index), UID: uint32(uid)}
-	if err := attach(dir, sb, mdns); err != nil {
+	if err := attach(dir, sb, mdns, hostOnly); err != nil {
 		return err
 	}
-	if err := register(reg, sb, mdns); err != nil {
-		return err
+	// A stale einat binding may name this address. Without a registration post drops it.
+	if !hostOnly {
+		if err := register(reg, sb, mdns); err != nil {
+			return err
+		}
 	}
 	slog.Info("Up", "primary", primary, "ipv4", v4, "ipv6", v6)
 	fmt.Println(v4, v6)

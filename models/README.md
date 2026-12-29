@@ -104,7 +104,7 @@ namespace stays the host one: joining it needs CAP_SYS_ADMIN in init, so the re-
 | `/run/subid-broker.sock` | subid-broker | M1, M2 and copies | `SO_PEERCRED` and `SO_PEERPIDFD`; client and target owned by that uid, checked against their pidfds; target below the client; the kernel then checks the map |
 | netns-netkit | netns-netkit | callers in group `users` on the host | the target process owned by the caller, by pidfd; its netns owned by a user namespace below the caller, the one right below owned by the caller uid |
 | the session bus | dbus-proxy | M1, M2 | the fixed rules (D1-D5) |
-| the netkit pair (`eth0`) | `peer` and `primary` | N | N1-N14 |
+| the netkit pair (`eth0`) | `peer` and `primary` | N | N1-N15 |
 | `/run/sandbox-uplink` | sandbox-uplink, netns-netkit | group `sandbox-uplink` on the host; not bound | the modes of the pins (`internal/uplink`); netns-netkit acts only on the dirs of the caller uid |
 | notifications | notification daemon | host, and the sandbox through the portal | random action keys per notification; signals only from the current owner of the name; an action within 1 s ignored; the portal keys the notifications of the sandbox by app ID, so it can't replace or close the broker's |
 | `bwrapinfo.json`, `info` | read by broker and launcher | host only | the child pid in a mount ns other than the reader's; pidfd taken, file re-read |
@@ -364,6 +364,10 @@ attached programs, einat running. Each check of a program is a guard with a reve
 - N14. No sandbox packet reaches a link-local destination off the host or a known cloud metadata address, so a metadata
   service doesn't answer it with the credentials of the host: einat would NAT it to the host address.
 
+- N15. With the uplink off, only the host exchanges packets with the sandbox through netkit. N1, N11 and N12
+  constrain those packets. The model admits old NAT bindings for reused host-only addresses. `vm-launch` checks
+  both address families, grant and revocation, absence from the redirect map and denied LAN and Internet access.
+
 Known limits, not modelled:
 
 1. einat filters endpoint-independently: once a sandbox sent out from a port, any host reaches that binding.
@@ -376,7 +380,7 @@ Known limits, not modelled:
 1. Kernel bugs: the models take the man pages as the behaviour of the kernel.
 2. The compositor, the portals and the notification daemon beyond what the proxy lets through, and Wayland itself.
 3. A compromised host user: it owns U1 and everything below it.
-4. A launcher with `permissions.network.enable` off: N1-N14 say nothing about it. `vm-launch` checks it has no `eth0`,
+4. A launcher with `permissions.network.enable` off: N1-N15 say nothing about it. `vm-launch` checks it has no `eth0`,
    and with hooks the device they set up.
    What is left of making the host fetch something is outside the models or the user's to give: a granted host command
    or socket, bus rules of the consumer (the limit of D5), and the tray, whose replies D2 lets through.
@@ -413,7 +417,7 @@ mounts, with checks that test only that encoding. `protocol.als` with `protocol_
 | L18, L19 | `launch-ready.als` | L19: `TestSuperviseFailureLogs`; `vm-launch`: L18 in "a journal of the sandbox's own" (a start after one that left its ready line in the kept journal waits for the app) |
 | L12-L16 | `launch-attach.als` | L12: `TestHoldKillsBeforeRelease`, `TestBwrapHoldRefused`, `TestHoldAttaches`, `TestAttachOrder`, `TestAttachFailedKeepsRootWritable`, the `claude-desktop` check (ChildCheck, NoBwrapRemount); L13: `TestAuthorizeHold`, `TestHoldServedOnce`, `TestHoldRefusedUsesItUp`; L14: `TestAttachOrder`, `TestHoldAttaches`; L15: `TestOpen`, `TestOpenMakes`, `TestOpenMagicLink`, `TestAttachSourceLinks`, `TestAttachRefused`, `TestAttachOptional`, `TestAttachDestLinks`, `TestAttachOntoEtcLink`, `TestAttachRename`; L16: `TestAttachOrder`, `TestAttachReadOnlyTree`, `TestCloneFlags`; `vm-launch`: L12, L15 in "launch" (a link in the middle of a source in the home: the launch fails, the launcher says why, and no app runs; one at the last name is mounted as the link), L12, L14, L16 in "the root is read-only, the mounts on it aren't" and "the launcher's mounts land where the config says" (/tmp, /etc, rw below ro, links at sources, bind parents read-only); `vm-work`: a folder grant beside the attached mounts |
 | L17 | `launch-create.als` | `TestOwnDir`, `TestBindsCreateExists`; `vm-launch`: "launch" (a folder of another user at the name of the scratchpad refuses the launch), "Claude Code's temp dir is bound from the host" |
-| N1-N14 (N8 and N9 as `M1` and `M2`) | `network.als` | |
+| N1-N15 (N8 and N9 as `M1` and `M2`) | `network.als` | |
 | D1, D2, D4, D5 | `proxy-checks.als` | D1, D2: `TestJudgeMachine`; D1, D2, D4: `TestProxyMachine` |
 
 The state machines run the actions of a model as `rapid` sequences and compare the code with a reference model after

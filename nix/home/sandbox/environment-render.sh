@@ -6,6 +6,10 @@ mkdir -p "$out"
 cp "$APP_SRC" "$out/environment.memo"
 
 awk -v out="$out" -v app="$APP" -v appid="$APP_ID" '
+  BEGIN {
+    nfact = split(ENVIRON["CAPABILITIES"], facts, " ")
+    for (i = 1; i <= nfact; i++) enabled[facts[i]] = 1
+  }
   function fill(s) {
     gsub(/<appId>/, appid, s)
     gsub(/<app>/, app, s)
@@ -13,6 +17,7 @@ awk -v out="$out" -v app="$APP" -v appid="$APP_ID" '
   }
   function flush() {
     if (slug == "") return
+    if (filtered && !selected) { slug = ""; return }
     g = (start ? 0 : 2) + (fromapp ? 0 : 1)
     if (g == 1) g = 0.5
     n[g]++
@@ -26,12 +31,20 @@ awk -v out="$out" -v app="$APP" -v appid="$APP_ID" '
     split(name, parts, "/")
     if (parts[1] != slug) flush()
     if (parts[1] == "store") { sec = ""; next }
-    if (slug == "") { slug = parts[1]; fromapp = FILENAME == ARGV[1]; start = 0; head = ""; instr = "" }
+    if (slug == "") { slug = parts[1]; fromapp = FILENAME == ARGV[1]; filtered = selected = start = 0; head = ""; instr = "" }
     sec = parts[2]
     next
   }
   heredoc != "" { if ($0 == heredoc) heredoc = ""; next }
   sec == "pragmas" && /^filter=/ {
+    filtered = 1
+    matches = 1
+    for (i = 1; i <= NF; i++) {
+      term = $i
+      sub(/^filter=/, "", term)
+      if (term ~ /^capability[.]/ && !(term in enabled)) matches = 0
+    }
+    if (matches) selected = 1
     if (/(=| )session\.phase=start( |$)/) start = 1
     next
   }

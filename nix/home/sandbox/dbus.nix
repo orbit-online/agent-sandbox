@@ -125,7 +125,7 @@ in
       };
     };
     features.notifications = {
-      enable = lib.mkDefault config.permissions.network.enable;
+      enable = lib.mkDefault config.permissions.network.uplink.enable;
       description = "Notifications on the host desktop, through the notification portal on the session bus";
       note = "A process in the sandbox chooses what a notification contains, and the host notification server may fetch what it refers to. That is a way to send data out, even with the network off.";
       permissions.bus."org.freedesktop.portal.Desktop".call = [
@@ -133,7 +133,7 @@ in
       ];
     };
     features.open-uri = {
-      enable = lib.mkDefault config.permissions.network.enable;
+      enable = lib.mkDefault config.permissions.network.uplink.enable;
       description = "Links open in the host browser, through the OpenURI portal on the session bus";
       note = "A process in the sandbox chooses the URI, and the host fetches it. That is a way to send data out, even with the network off.";
       permissions.bus."org.freedesktop.portal.Desktop".call = [

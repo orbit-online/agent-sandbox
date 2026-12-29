@@ -104,7 +104,9 @@ let
         inherit (config.build) features;
         dbus = config.build.dbusRules;
         network =
-          if config.permissions.network.enable then
+          if config.permissions.network.enable && !config.permissions.network.uplink.enable then
+            "Its own network namespace, joined to the host by a netkit pair for granted ports alone"
+          else if config.permissions.network.enable then
             "Its own network namespace, joined to the host by a netkit pair whose programs let it out only through the uplinks, NATed: no host-only services, routes or abstract sockets"
           else
             "Its own network namespace with lo alone: no network";

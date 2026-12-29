@@ -9,6 +9,18 @@
 let
   inherit (lib) mkOption types;
   ids = sl.idsOf launcherName;
+  net = config.permissions.network;
+  capabilities = {
+    netkit = net.enable;
+    uplink = net.uplink.enable;
+    mdns = net.mdns;
+    ports = net.enable && config.permissions.broker.enable && config.build.mcpServers ? permissions;
+    notifications = config.features.notifications.enable;
+    open-uri = config.features.open-uri.enable;
+    tray = config.features.tray.enable;
+  };
+  facts = lib.mapAttrsToList (name: value: "capability.${name}=${lib.boolToString value}") capabilities;
+  environment = sl.environment facts;
   environmentBody = pkgs.runCommand "sandbox-environment-body.md" {
     inherit generated;
     file = config.environmentFile;
@@ -78,8 +90,7 @@ let
     -- ${name}/instructions --
     ${text}
   '';
-  # Types, documents and injects environment.container and environment.app for the memos of all three stores: memo
-  # takes an injected attribute, and documents a name, only from a store that types it
+  # Only the launcher types the attributes it injects into all three stores.
   launcherStore = pkgs.writeText "agent-sandbox-launcher${ids.suffix}.memo" (
     ''
       What the launcher of this sandbox adds to the core's and the app's stores: its mounts, features, journal and PATH.
@@ -90,14 +101,23 @@ let
       -- store/types --
       environment.container=string
       environment.app=string
+      ${lib.concatMapStringsSep "\n" (name: "capability.${name}=boolean") (lib.attrNames capabilities)}
       -- store/docs --
       environment.container # The container or sandbox the agent runs in
       environment.container=agent-sandbox # The agent sandbox, a bubblewrap sandbox on NixOS
       environment.app # The app whose sandbox the agent runs in
       environment.app=${sl.app.name} # ${sl.app.description}
+      capability.netkit # Whether eth0 joins the sandbox to the host
+      capability.uplink # Whether the sandbox can reach the LAN and Internet through eth0
+      capability.mdns # Whether the sandbox can query the LAN over mDNS
+      capability.ports # Whether the permissions MCP server accepts port requests
+      capability.notifications # Whether the desktop portal accepts notifications
+      capability.open-uri # Whether the desktop portal opens links on the host
+      capability.tray # Whether the app can register a tray icon on the host
       -- store/values/static --
       environment.container=agent-sandbox
       environment.app=${sl.app.name}
+      ${lib.concatStringsSep "\n" facts}
     ''
     + memo "launcher-mounts" "topic=agent-sandbox component=filesystem environment.container=agent-sandbox" mounts
     + lib.optionalString (features != "") (
@@ -116,7 +136,7 @@ in
   options = {
     environmentFile = mkOption {
       type = types.path;
-      default = "${sl.environment}/environment.md";
+      default = "${environment}/environment.md";
       defaultText = lib.literalMD "`environment.md`, rendered from the memo stores";
       description = "What the agent in the sandbox knows about it, the start of the environment doc of the sandbox (`${sl.environmentPath}`). Replace it to describe the setup of a consumer.";
     };
@@ -150,7 +170,7 @@ in
     build.fhsBwrapArgs = [
       "--ro-bind ${environmentDoc} ${sl.environmentPath}"
       "--ro-bind ${./environment.memo} ${sl.memoDir}/core.memo"
-      "--ro-bind ${sl.environment}/environment.memo ${sl.memoDir}/app.memo"
+      "--ro-bind ${environment}/environment.memo ${sl.memoDir}/app.memo"
       "--ro-bind ${launcherStore} ${sl.memoDir}/launcher.memo"
     ];
   };

@@ -209,10 +209,11 @@ rec {
     trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
   '';
   mcpServerType = hmOptions.programs.mcp.servers.type.nestedTypes.elemType;
-  environment = pkgs.runCommand "${app.name}-environment" {
+  environment = facts: pkgs.runCommand "${app.name}-environment" {
     nativeBuildInputs = [ pkgs.gawk ];
     APP_SRC = app.environment;
     CORE_SRC = ./environment.memo;
+    CAPABILITIES = lib.concatStringsSep " " facts;
     APP = app.name;
     APP_ID = app.appId;
   } "source ${./environment-render.sh}";

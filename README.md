@@ -39,7 +39,7 @@ What a launcher reaches outside the sandbox is set under `permissions`. From the
 a `bind` of a host path, the default, with `missing`: `fail`, `skip` or `create` when its source isn't there, or a
 `tmpfs` or a `sysfs` of its own), `permissions.devices` (device nodes, by
 path), `permissions.bus` (names on the session bus, through the D-Bus proxy), `permissions.network.enable` (off: a
-netns with `lo` alone, for local models, and what the hooks set up), `permissions.network.mdns` (`.local` names; on with the network) and
+netns with `lo` alone, for local models, and what the hooks set up), `permissions.network.mdns` (`.local` names; on with the uplink) and
 `permissions.network.hooks` (executables run in the netns at launch, by name and in that order). On request, through the broker (see Permissions): `permissions.commands`, `permissions.sockets`,
 `permissions.folders` and `permissions.grants`. Each is an attrset, so one entry can be overridden or turned off
 (`permissions.mounts."/srv/x".enable = false`).
@@ -97,8 +97,8 @@ Permissions window and the environment doc show while it is on:
 
 | Feature | Default | Gives | Risk |
 |---|---|---|---|
-| `notifications` | with the network | the notification portal, for the notifications of the app | a way to send data out, also without a network |
-| `open-uri` | with the network | the OpenURI portal: links open in the browser of the host | a way to send data out, also without a network |
+| `notifications` | with the uplink | the notification portal, for the notifications of the app | a way to send data out, also without a network |
+| `open-uri` | with the uplink | the OpenURI portal: links open in the browser of the host | a way to send data out, also without a network |
 | `tray` | off | a tray icon; closing the window then hides the app | a way to send data out |
 | `kvm` | off | `/dev/kvm`, for VMs and NixOS tests inside | a KVM bug is a way out |
 | `gpu` | off | `/dev/dri`, the graphics drivers of the host (`hardware.graphics` on), the NVIDIA nodes where they exist, `/etc/egl` | a driver bug is a way out |
@@ -135,7 +135,19 @@ Paseo), `env`, `path`, `units` (of the sandbox's `systemd --user`), `splash` (se
 
 ## Network
 
-Each sandbox has a network namespace of its own, joined to the host by a netkit pair whose eBPF programs let it out
+Each sandbox has its own network namespace. The launcher controls the netkit pair with two switches.
+
+| `permissions.network.enable` | `permissions.network.uplink.enable` | Access through the pair |
+| --- | --- | --- |
+| false | false (default when disabled) | No pair or port grants |
+| true (default) | false | The host user can connect to granted ports |
+| true | true (default when enabled) | Granted ports, Internet and LAN |
+
+For local models with a web UI, set `permissions.network.uplink.enable = false;` and enable the permissions broker.
+The sandbox can reply to the host over IPv4 and IPv6 even without an uplink. Automatic DNS, mDNS, notifications
+and opening links on the host default off. Devices added by hooks and access through host sockets are independent.
+
+With the uplink enabled, the eBPF programs on the pair let the sandbox out
 only through the physical uplink with the default route (Ethernet or Wi-Fi, IPv4 and IPv6), NATed by
 [einat](https://github.com/EHfive/einat-ebpf). It reaches the internet and the LAN of that uplink and nothing else,
 whatever the host firewall says: no service on the host, no subnet of another NIC, no VPN route, container bridge,
@@ -294,8 +306,9 @@ What the agent knows of the sandbox is written as memo stores: the core's
 rendered from them. Every sandbox has them at `/etc/agent-sandbox/core.memo`
 and `app.memo`, beside `launcher.memo`, its launcher's own store with its
 mounts, features and PATH. That store injects
-`environment.container=agent-sandbox` and `environment.app`, which the others'
-memos filter on. To give the agent
+`environment.container=agent-sandbox`, `environment.app` and the launcher's
+network and desktop capabilities. The core memos and the rendered doc use
+the same capability filters. To give the agent
 [memo](https://github.com/orbit-online/agent-memos), list
 `/etc/agent-sandbox/*.memo` in memo's config, right after the embedded stores,
 and give each launcher memo's package (`path`, with `lib.mkOptionDefault`) and

@@ -102,6 +102,7 @@ type config struct {
 	Relaunch       int               `json:"relaunch"` // The status the app exits with to be started again, 0 for none
 	Nameservers    []string          `json:"nameservers"`
 	Network        bool              `json:"network"`
+	HostOnly       bool              `json:"hostOnly"`
 	Hooks          bool              `json:"hooks"` // sandbox-hooks has hooks for this sandbox
 	Tools          struct {
 		IP         string `json:"ip"`

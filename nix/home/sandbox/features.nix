@@ -32,7 +32,7 @@ in
     description = ''
       Features: each bundles entries of `permissions` behind `enable`, with a `description` and a `note` that the
       Permissions window and the environment doc of the sandbox (`${sl.environmentPath}`) show
-      while it is on. The module brings `notifications` and `open-uri`, which follow `permissions.network.enable`
+      while it is on. The module brings `notifications` and `open-uri`, which follow `permissions.network.uplink.enable`
       unless set, and `kvm`, `audio`, `gpu`, `cuda`, `tray`, `keep-awake` and `request-send`, which are off by default.
       Add your own by name, with a body of `permissions` options of the launcher.
 
@@ -48,7 +48,7 @@ in
       `tray` is a way to send data out as well: the desktop shows what the tray item of the app hands it, and no rule
       of the D-Bus proxy filters that.
 
-      Turning `open-uri`, `notifications` or `tray` on with `permissions.network.enable` off leaves that way out open
+      Turning `open-uri`, `notifications` or `tray` on with `permissions.network.uplink.enable` off leaves that way out open
       on a launcher that otherwise has no network.
 
       `gpu` binds `/dev/dri`, primary and render nodes, and where they exist `/dev/nvidiactl`, `/dev/nvidia0` and

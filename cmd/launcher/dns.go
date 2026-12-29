@@ -43,7 +43,7 @@ type dns struct {
 
 func newDNS(cfg *config) *dns {
 	d := &dns{cfg: cfg, route: route}
-	if cfg.Network && len(cfg.Nameservers) == 0 {
+	if cfg.Network && !cfg.HostOnly && len(cfg.Nameservers) == 0 {
 		bus, err := dbus.ConnectSystemBus()
 		if err != nil {
 			slog.Warn("No system bus for the DNS of the host", "err", err)
@@ -72,7 +72,7 @@ func (d *dns) update() error {
 		return fmt.Errorf("Writing the resolv.conf of the sandbox: %w: %s", err, out)
 	}
 	d.last = &conf
-	if conf == "" && d.cfg.Network {
+	if conf == "" && d.cfg.Network && !d.cfg.HostOnly {
 		slog.Warn("No DNS in the sandbox: no nameservers option, and the DNS of the host has no server the sandbox reaches",
 			"source", source)
 	} else if conf != "" {
@@ -90,8 +90,8 @@ func (d *dns) read() (string, string, error) {
 		}
 		return b.String(), "nameservers option", nil
 	}
-	if !d.cfg.Network {
-		return "", "no network", nil
+	if !d.cfg.Network || d.cfg.HostOnly {
+		return "", "no uplink", nil
 	}
 	if d.bus == nil {
 		return "", "none", nil
@@ -246,7 +246,7 @@ func route(a netip.Addr) (int, bool, error) {
 
 // The first read comes right after subscribing, to catch what changed while the sandbox started
 func (d *dns) follow() {
-	if !d.cfg.Network {
+	if !d.cfg.Network || d.cfg.HostOnly {
 		return
 	}
 	changes := make(chan struct{}, 1)

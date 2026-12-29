@@ -1,11 +1,11 @@
 /*
- * The sandbox network on netkit, over time (README.md, N1-N14). Citations
+ * The sandbox network on netkit, over time (README.md, N1-N15). Citations
  * are the code: the helper netns-netkit (cmd/netns-netkit: pair.go,
  * bpf.go, the programs in netkit.bpf.c), the uplink programs and
  * sandbox-uplink (cmd/sandbox-uplink: uplink.bpf.c, attach.go,
  * sandboxes.go), and the kernel (v6.18) for its behaviour.
  *
- * Each launcher gets a netkit pair in L3 mode, both ends with policy
+ * Each networked launcher gets a netkit pair in L3 mode, both ends with policy
  * NETKIT_POLICY_BLACKHOLE (NETKIT_DROP): the primary sbx-<uid>-<hash> in
  * the host netns, the peer (eth0) in the sandbox netns, over which the
  * sandbox holds no capabilities. The program peer runs in netkit_xmit
@@ -15,7 +15,7 @@
  * the uplinks at tcx egress and reverse-SNATs at tcx ingress, returning
  * TCX_NEXT; a program of ours ahead of it on ingress (pre) drops packets
  * addressed straight to a sandbox prefix, one after it (post) hands
- * packets for a sandbox prefix to the netkit peer with bpf_redirect_peer.
+ * packets for registered addresses to the netkit peer with bpf_redirect_peer.
  * Netfilter is on no path; it shows up here only where a missing guard
  * hands a packet to the host stack.
  *
@@ -116,7 +116,7 @@ fun group: set Addr { Mcast + mdns }
 
 // Launchers with permissions.network.mdns, their programs loaded with the constant
 // mdns (netns-netkit main.go, bpf.go attach)
-sig Mdns in Sandbox {}
+sig Mdns, HostOnly in Sandbox {}
 
 // The host: the kernel default route and routes off the host, and the
 // einat uplink with the default route that sandbox-uplink publishes in
@@ -170,6 +170,9 @@ one sig
                  // means no traffic (kernel netkit.c:298-373)
   EndsOnVerdict, // code: peer (netkit.bpf.c) drops what it doesn't redirect or pass, never NETKIT_NEXT, which
                  // counts as pass (kernel netkit.c:38-48)
+  HostOnlyReg,   // netns-netkit up omits host-only addresses from the map post redirects through
+  HostOnlyDrop,  // peer drops non-local routes before redirecting to an uplink
+  HostOnlyMdns,  // netns-netkit up excludes --mdns with --host-only
   MultiDrop,     // code: peer (netkit.bpf.c) drops multicast and broadcast before the lookup
   LocalDrop,     // code: peer (netkit.bpf.c) passes NOT_FWDED only for a recorded flow
   FwdDisabled,   // kernel: the lookup returns FWD_DISABLED without forwarding on the primary (filter.c:6092)
@@ -335,6 +338,7 @@ pred sbxSend[g: set Guard, s: Sandbox, a, d: Addr, f: Flow] {
       implies toHost
       else { LocalDrop in g implies drop else stackFromSbx[g, s, a, d, f] }
   }
+  else (HostOnlyDrop in g and s in HostOnly) implies drop
   // SUCCESS through an einat uplink: bpf_redirect_neigh there, if it is
   // the gateway uplink
   else hop[d] in pub[g] implies {
@@ -374,6 +378,7 @@ pred lanSend[g: set Guard, u: Uplink, a, d: Addr, f: Flow] {
     else d2 in SbxAddr implies {
       (u in PostOn and (Handoff in g implies u in PreOn))
         implies { (VlanDrop in g and some Tagged') implies drop
+                  else (HostOnlyReg in g and d2 in HostOnly.addr) implies drop
                   else land[addr.d2, none, rev, none -> none, none -> none, none -> none, none -> none -> none] }
         else stackFromDev[g, u, d2, f, rev]
     }
@@ -453,7 +458,9 @@ pred evict[s: Sandbox, f: Flow] {
 pred stutter { keepHost and keepFlows and granted' = granted and quiet }
 
 pred init {
-  no rec + started + outBy + idle + reset and no nat
+  no rec + started + outBy + idle + reset
+  // An old binding can still name an address reused for a host-only launcher.
+  nat in Uplink -> Flow -> HostOnly.addr
   MdnsReg = Mdns and no Moving
   no Pkt.from + Pkt.fl + Pkt.dst + Pkt.to + Pkt.natted + Pkt.via
 }
@@ -470,6 +477,7 @@ pred ghosts {
 }
 
 pred system[g: set Guard] {
+  HostOnlyMdns in g implies no HostOnly & Mdns
   init
   always ghosts
   always (
@@ -879,3 +887,27 @@ run N14premise {
   system[Guard]
   eventually some s: Sandbox | Pkt.from = s and Pkt.dst = Metadata and before (K.route[Metadata] in EinatOn and s in PeerOn & Fwd)
 } for 3 but 2 Sandbox, 2 SbxAddr, 2 Uplink, 1 Tunnel, 1 Remote, 2 Port, 2 Flow, 1..6 steps expect 1
+
+// N15. peer (netkit.bpf.c) stops after local delivery. query_out runs
+// before the lookup, so main.go also excludes mDNS on host-only links.
+pred hostOnlyOk {
+  some Pkt.from & HostOnly implies Pkt.to in Host
+  some Pkt.to & HostOnly implies Pkt.from in Host
+}
+assert N15hostOnly { system[Guard] implies always hostOnlyOk }
+check N15hostOnly for 3 but 2 Sandbox, 2 SbxAddr, 2 Uplink, 1 Tunnel, 1 Remote, 2 Port, 2 Flow, 1..6 steps expect 0
+
+assert N15revertRoute { system[Guard - HostOnlyDrop] implies always hostOnlyOk }
+check N15revertRoute for 3 but 2 Sandbox, 2 SbxAddr, 2 Uplink, 1 Tunnel, 1 Remote, 2 Port, 2 Flow, 1..6 steps expect 1
+
+assert N15revertMdns { system[Guard - HostOnlyMdns] implies always hostOnlyOk }
+check N15revertMdns for 3 but 2 Sandbox, 2 SbxAddr, 2 Uplink, 1 Tunnel, 1 Remote, 2 Port, 2 Flow, 1..6 steps expect 1
+
+run N15reply {
+  system[Guard]
+  eventually (Pkt.from in HostOnly and some Pkt.from and Host in Pkt.to and Pkt.fl.port in Pkt.from.granted)
+} for 3 but 2 Sandbox, 2 SbxAddr, 2 Uplink, 1 Tunnel, 1 Remote, 2 Port, 2 Flow, 1..6 steps expect 1
+
+// post (uplink.bpf.c) needs an address registered by up, even for an old binding.
+assert N15revertRegistration { system[Guard - HostOnlyReg] implies always hostOnlyOk }
+check N15revertRegistration for 3 but 2 Sandbox, 2 SbxAddr, 2 Uplink, 1 Tunnel, 1 Remote, 2 Port, 2 Flow, 1..6 steps expect 1

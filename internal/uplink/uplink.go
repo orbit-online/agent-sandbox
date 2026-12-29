@@ -6,7 +6,7 @@
 // mode of a pin and of PinDir decides who opens it, so no pin here has world access. The group writes SandboxesMap
 // and MdnsMap and only reads UplinksMap and GatewaysMap.
 //
-// netns-netkit up registers both addresses of a sandbox, an IPv4 /32 from V4Block and an IPv6 /128 from ULABlock,
+// Unless --host-only, netns-netkit up registers both addresses of a sandbox, an IPv4 /32 from V4Block and an IPv6 /128 from ULABlock,
 // against the ifindex of the netkit primary, and with --mdns that ifindex in MdnsMap. The uplink programs drop an
 // unregistered destination in the blocks. netns-netkit down removes the registration, the mdns entry and SandboxDir.
 // After every round sandbox-uplink removes what a crashed launcher left: registrations, mdns entries and dirs whose

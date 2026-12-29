@@ -819,6 +819,38 @@ let
           failed = [ ];
         };
       };
+    testHostOnly = {
+      expr =
+        let
+          sys = nixos (
+            lib.recursiveUpdate enabled {
+              launchers.work.permissions = {
+                network.uplink.enable = false;
+                broker.enable = true;
+                grants.web = {
+                  capability = "port";
+                  params = {
+                    protocol = "tcp";
+                    port = 8080;
+                  };
+                };
+              };
+            }
+          );
+          l = sys.config.home-manager.users.alice.agent-sandbox.claude-desktop.launchers.work;
+        in
+        {
+          inherit (l.build.launcherConfig) network hostOnly;
+          inherit (l.permissions.network) mdns;
+          failed = failedAssertions sys;
+        };
+      expected = {
+        network = true;
+        hostOnly = true;
+        mdns = false;
+        failed = [ ];
+      };
+    };
     testNetworkOffPortGrant = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -3463,6 +3495,7 @@ let
           openUriOff = of { features.open-uri.enable = false; };
           notificationsOff = of { features.notifications.enable = false; };
           offline = of { permissions.network.enable = false; };
+          hostOnly = of { permissions.network.uplink.enable = false; };
           offlineOpenUri = of {
             permissions.network.enable = false;
             features.open-uri.enable = true;
@@ -3525,6 +3558,7 @@ let
             inherit openUri;
           };
           offline = none;
+          hostOnly = none;
           offlineOpenUri = none // {
             on = [ "open-uri" ];
             inherit openUri;
@@ -4373,7 +4407,17 @@ in
 
     stand-in =
       let
-        si = (withStandInCfg { } { }).config.home-manager.users.alice.agent-sandbox.stand-in;
+        sys = withStandInCfg { } {
+          agent-sandbox.stand-in.launchers = {
+            work.permissions = {
+              broker.enable = true;
+              network.uplink.enable = false;
+            };
+            offline.permissions.network.enable = false;
+            offline.features.notifications.enable = true;
+          };
+        };
+        si = sys.config.home-manager.users.alice.agent-sandbox.stand-in;
       in
       pkgs.runCommand "stand-in-check"
         {
@@ -4381,6 +4425,10 @@ in
           work = si.launchers.work.build.package;
           doc = si.build.environment.doc;
           file = si.build.environment.file;
+          workFile = si.launchers.work.build.environment.file;
+          workStore = si.launchers.work.build.environment.store;
+          offlineFile = si.launchers.offline.build.environment.file;
+          offlineStore = si.launchers.offline.build.environment.store;
           coreStore = ../home/sandbox/environment.memo;
           appStore = "${dirOf si.build.environment.file}/environment.memo";
           mounts = si.build.mounts;
@@ -4407,6 +4455,20 @@ in
           for line in 'Name=Stand-in (work)' 'Exec=stand-in-work %U' 'Exec=stand-in-work --other' StartupWMClass=org.example.StandIn.work; do
             grep -qxF -- "$line" "$d" || { echo "$d lacks: $line" >&2; exit 1; }
           done
+          grep -qF 'capability.ports=true' "$workStore"
+          grep -qF 'capability.netkit=false' "$offlineStore"
+          grep -qF 'For `.local` names' "$file"
+          grep -qF '`xdg-open` opens links' "$file"
+          grep -qF 'Only the host user can open connections' "$workFile"
+          grep -qF 'The host reaches a port' "$workFile"
+          grep -qF '`ip link` shows loopback' "$offlineFile"
+          grep -qF '`notify-send` sends notifications' "$offlineFile"
+          if grep -F -e 'For `.local` names' -e '`xdg-open` opens links' "$workFile" "$offlineFile" ||
+             grep -F -e 'Only the host user can open connections' -e 'The host reaches a port' "$file" "$offlineFile" ||
+             grep -F -e '`notify-send` sends notifications' -e '`ip link` shows loopback' "$workFile"; then
+            echo "environment.md describes a capability the launcher lacks" >&2
+            exit 1
+          fi
           diff <(sed 1,4d $doc | head -n "$(wc -l <$file)") $file || { echo "$doc doesn't hold $file" >&2; exit 1; }
           for line in '# Your environment' '## The stand-in' '`.stand-in` in the home.' \
             'Never widen the sandbox (binds, D-Bus rules, sockets, env, tokens) without'; do

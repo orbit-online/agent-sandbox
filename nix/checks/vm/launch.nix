@@ -1095,6 +1095,31 @@
       workstation.wait_until_fails("test -e /run/sandbox-uplink/1001-claude-desktop", timeout=30)
       workstation.fail(f"bpftool map lookup pinned /run/sandbox-uplink/sandboxes key {key(bob4)}")
 
+  with subtest("host-only netkit accepts granted connections but has no uplink"):
+      name = "claude-desktop-hostonly"
+      launch(name, f"/home/alice/.local/share/agent-sandbox/{name}/home")
+      def hostonly_cmd(cmd):
+          return alice_cmd(f"/etc/profiles/per-user/alice/bin/{name} --exec {cmd}")
+      workstation.fail(hostonly_cmd("test -s /etc/resolv.conf"))
+      for host in ["${routerIP}", "${internet4}", "${internet6}"]:
+          assert reaches(host, 443), host
+          assert not reaches(host, 443, hostonly_cmd), host
+      workstation.succeed(hostonly_cmd("sh -c 'setsid python3 -m http.server 8080 --bind :: >/dev/null 2>&1 </dev/null &'"))
+      workstation.wait_until_succeeds(hostonly_cmd(tcp_connect("::1", 8080)), timeout=30)
+      status, out = as_user("alice", f"{netkit} addr --name={name}")
+      assert status == 0, out
+      local4, local6 = out.split()
+      for addr in [local4, local6]:
+          workstation.fail(f"bpftool map lookup pinned /run/sandbox-uplink/sandboxes key {key(addr)}")
+      assert not curl("alice", local4)
+      status, out = as_user("alice", f"{netkit} grant --name={name} tcp 8080")
+      assert status == 0, out
+      assert curl("alice", local4) and curl("alice", f"[{local6}]")
+      status, out = as_user("alice", f"{netkit} revoke --name={name} tcp 8080")
+      assert status == 0, out
+      assert not curl("alice", local4)
+      workstation.succeed(f"systemctl --user -M alice@ stop {name}-app")
+
   with subtest("the launcher's supervise, which follows the theme, is the app's unit and ends it"):
       workstation.succeed("systemctl stop sandbox-uplink")
       main = workstation.succeed("systemctl --user -M alice@ show -P MainPID claude-desktop-app").strip()

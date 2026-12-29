@@ -12,6 +12,18 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func TestHostOnly(t *testing.T) {
+	parser := docopt.Parser{HelpHandler: docopt.NoHelpHandler}
+	args := []string{"up", "1", "--name=test", "--host-only"}
+	opts, err := parser.ParseArgs(usage, args, "")
+	if err != nil || opts["--host-only"] != true || opts["--mdns"] == true {
+		t.Fatalf("host-only: %v, %v", opts, err)
+	}
+	if _, err := parser.ParseArgs(usage, append(args, "--mdns"), ""); err == nil {
+		t.Fatal("mDNS allowed on a host-only link")
+	}
+}
+
 func TestRunRefuses(t *testing.T) {
 	long := strings.Repeat("a", 48)
 	for _, tc := range []struct {

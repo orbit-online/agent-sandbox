@@ -48,6 +48,7 @@ struct {
 } sandbox SEC(".maps");
 
 volatile const __u8 mdns;
+volatile const __u8 host_only;
 
 // Replaced at load by uplink.UplinksMap, which sandbox-uplink keeps current
 struct {
@@ -321,6 +322,8 @@ int peer(struct __sk_buff *skb)
 			return NETKIT_DROP;
 		return NETKIT_PASS;
 	}
+	if (host_only)
+		return NETKIT_DROP;
 	if (rc != BPF_FIB_LKUP_RET_SUCCESS && rc != BPF_FIB_LKUP_RET_NO_NEIGH)
 		return NETKIT_DROP;
 	struct gateway *gw = default_gw(p.family == AF_INET6);
