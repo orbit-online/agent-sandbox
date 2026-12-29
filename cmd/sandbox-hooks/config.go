@@ -37,12 +37,12 @@ func loadHooks(config string, owner uint32) (hooks, error) {
 	}
 	data, err := os.ReadFile(config)
 	if err != nil {
-		return nil, fmt.Errorf("Read %s: %w", config, err)
+		return nil, fmt.Errorf("Reading %s: %w", config, err)
 	}
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&h); err != nil {
-		return nil, fmt.Errorf("Parse %s: %w", config, err)
+		return nil, fmt.Errorf("Parsing %s: %w", config, err)
 	}
 	for phase, list := range h {
 		if !contains(phases, phase) {

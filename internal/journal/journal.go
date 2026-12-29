@@ -119,7 +119,7 @@ func Cat(systemdCat, namespace, identifier string) (w io.Writer, end func(), err
 		err = cmd.Start()
 	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("Start systemd-cat: %w", err)
+		return nil, nil, fmt.Errorf("Starting systemd-cat: %w", err)
 	}
 	return &lockedWriter{w: in}, func() {
 		in.Close()

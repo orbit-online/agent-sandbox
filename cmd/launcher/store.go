@@ -46,7 +46,7 @@ func syncStore(cfg *config, progress func(float64)) error {
 			// unshare runs newuidmap and newgidmap from PATH
 			rm.Env = append(os.Environ(), "PATH="+os.Getenv("PATH")+":"+cfg.Tools.WrapperDir)
 			if out, err := rm.CombinedOutput(); err != nil {
-				return fmt.Errorf("Delete %s: %w: %s", strings.Join(stale, " and "), err, out)
+				return fmt.Errorf("Deleting %s: %w: %s", strings.Join(stale, " and "), err, out)
 			}
 		}
 		// The record goes in before the first copy, so a sync that doesn't finish goes on in the same directory next
@@ -66,14 +66,14 @@ func syncStore(cfg *config, progress func(float64)) error {
 	// Dependencies first, as the import needs them
 	out, err := exec.Command(cfg.Tools.NixStore, "-qR", cfg.StoreRoots).Output()
 	if err != nil {
-		return fmt.Errorf("Query the sandbox closure: %w", err)
+		return fmt.Errorf("Querying the sandbox closure: %w", err)
 	}
 	closure := strings.Fields(string(out))
 	missingCmd := exec.Command(cfg.State, append(dirs, "--", "store-missing", cfg.StoreRoots)...)
 	missingCmd.Stdin = strings.NewReader(strings.Join(closure, "\n") + "\n")
 	out, err = missingCmd.Output()
 	if err != nil {
-		return fmt.Errorf("Compare the sandbox store: %w", err)
+		return fmt.Errorf("Comparing the sandbox store: %w", err)
 	}
 	status, rest, _ := strings.Cut(string(out), "\n")
 	if status == "current" {
@@ -95,7 +95,7 @@ func syncStore(cfg *config, progress func(float64)) error {
 	if len(missing) == 0 {
 		importCmd.Args = append(importCmd.Args, "none")
 		if err := importCmd.Run(); err != nil {
-			return fmt.Errorf("Root the sandbox closure: %w", err)
+			return fmt.Errorf("Rooting the sandbox closure: %w", err)
 		}
 		return nil
 	}
@@ -113,17 +113,17 @@ func export(cfg *config, missing []string, importCmd *exec.Cmd, progress func(fl
 	}
 	importCmd.Stdin = &counter{r: stream, total: total, progress: progress}
 	if err := exportCmd.Start(); err != nil {
-		return fmt.Errorf("Export the sandbox closure: %w", err)
+		return fmt.Errorf("Exporting the sandbox closure: %w", err)
 	}
 	importErr := importCmd.Run()
 	// The import may stop reading early; the export then ends on a broken pipe
 	stream.Close()
 	exportErr := exportCmd.Wait()
 	if importErr != nil {
-		return fmt.Errorf("Import the sandbox closure: %w", importErr)
+		return fmt.Errorf("Importing the sandbox closure: %w", importErr)
 	}
 	if exportErr != nil {
-		return fmt.Errorf("Export the sandbox closure: %w", exportErr)
+		return fmt.Errorf("Exporting the sandbox closure: %w", exportErr)
 	}
 	return nil
 }

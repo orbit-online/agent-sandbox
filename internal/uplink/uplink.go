@@ -79,7 +79,7 @@ var appID, _ = hex.DecodeString("0840b57391704da6960f221fb40de13b")
 func ULABlock() (netip.Prefix, error) {
 	id, err := os.ReadFile("/etc/machine-id")
 	if err != nil {
-		return netip.Prefix{}, fmt.Errorf("Read machine ID: %w", err)
+		return netip.Prefix{}, fmt.Errorf("Reading machine ID: %w", err)
 	}
 	return ulaBlock(string(id))
 }
@@ -87,7 +87,7 @@ func ULABlock() (netip.Prefix, error) {
 func ulaBlock(machineID string) (netip.Prefix, error) {
 	id, err := hex.DecodeString(strings.TrimSpace(machineID))
 	if err != nil || len(id) != 16 {
-		return netip.Prefix{}, fmt.Errorf("Parse machine ID %q: not 32 hex digits", strings.TrimSpace(machineID))
+		return netip.Prefix{}, fmt.Errorf("Parsing machine ID %q: not 32 hex digits", strings.TrimSpace(machineID))
 	}
 	mac := hmac.New(sha256.New, id)
 	mac.Write(appID)
@@ -137,13 +137,13 @@ func Forward(dev string) ([]string, error) {
 		path := "/proc/sys/net/" + f + "/conf/" + dev + "/forwarding"
 		b, err := os.ReadFile(path)
 		if err != nil {
-			return on, fmt.Errorf("Read %s forwarding of %s: %w", f, dev, err)
+			return on, fmt.Errorf("Reading %s forwarding of %s: %w", f, dev, err)
 		}
 		if strings.TrimSpace(string(b)) != "0" {
 			continue
 		}
 		if err := os.WriteFile(path, []byte("1"), 0); err != nil {
-			return on, fmt.Errorf("Turn %s forwarding on for %s: %w", f, dev, err)
+			return on, fmt.Errorf("Turning %s forwarding on for %s: %w", f, dev, err)
 		}
 		on = append(on, f)
 	}

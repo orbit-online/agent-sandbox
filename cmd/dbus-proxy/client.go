@@ -67,11 +67,11 @@ func (c *client) connect() error {
 	c.bus.SetDeadline(deadline)
 	guid, err := sasl.Client(c.bus, c.busR, uid)
 	if err != nil {
-		return fmt.Errorf("Authenticate to the bus: %w", err)
+		return fmt.Errorf("Authenticating to the bus: %w", err)
 	}
 	negotiate := func() (bool, error) { return sasl.NegotiateFDs(c.bus, c.busR) }
 	if c.unixFDs, err = sasl.Serve(c.conn, c.clientR, peer, guid, negotiate); err != nil {
-		return fmt.Errorf("Authenticate the client: %w", err)
+		return fmt.Errorf("Authenticating the client: %w", err)
 	}
 	if _, err := c.bus.Write([]byte("BEGIN\r\n")); err != nil {
 		return err
@@ -172,7 +172,7 @@ func (c *client) act(a judge.Action, m *wire.Message, to, bus *wire.Sender) erro
 	case judge.Forward:
 		data, err := m.Encode()
 		if err != nil {
-			return fmt.Errorf("Encode message: %w", err)
+			return fmt.Errorf("Encoding message: %w", err)
 		}
 		if err := to.Send(data, m.TakeFDs()); err != nil {
 			return err

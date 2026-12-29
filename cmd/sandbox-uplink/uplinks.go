@@ -25,7 +25,7 @@ func uplinks(sysNet string, names []string) ([]string, error) {
 	if len(names) == 0 {
 		entries, err := os.ReadDir(sysNet)
 		if err != nil {
-			return nil, fmt.Errorf("List network devices: %w", err)
+			return nil, fmt.Errorf("Listing network devices: %w", err)
 		}
 		for _, e := range entries {
 			if _, err := os.Stat(filepath.Join(sysNet, e.Name(), "device")); err != nil {

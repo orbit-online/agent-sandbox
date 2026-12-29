@@ -15,7 +15,7 @@ import (
 func makeMountpoint(grantDir, name string, dir bool) error {
 	dfd, err := unix.Open(grantDir, unix.O_PATH|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return fmt.Errorf("Open the grant directory: %w", err)
+		return fmt.Errorf("Opening the grant directory: %w", err)
 	}
 	defer unix.Close(dfd)
 	if dir {
@@ -75,7 +75,7 @@ func (b *broker) attachGrant(g *grant) error {
 		return err
 	}
 	if err := makeMountpoint(b.cfg.GrantDir, g.ID, isDir(src.path())); err != nil {
-		return fmt.Errorf("Create the mountpoint: %w", err)
+		return fmt.Errorf("Creating the mountpoint: %w", err)
 	}
 	dir, err := grantDirOf(b.cfg)
 	if err != nil {

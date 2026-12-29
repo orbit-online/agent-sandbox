@@ -30,7 +30,7 @@ func SameNs(pid int, kind string) bool {
 func Parent(pid int) (int, bool, error) {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
 	if err != nil {
-		return 0, false, fmt.Errorf("Read status of %d: %w", pid, err)
+		return 0, false, fmt.Errorf("Reading status of %d: %w", pid, err)
 	}
 	ppid, nsInit := 0, false
 	for _, line := range strings.Split(string(data), "\n") {

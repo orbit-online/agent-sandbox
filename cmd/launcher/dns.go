@@ -54,7 +54,7 @@ func newDNS(cfg *config) *dns {
 }
 
 // The file keeps what it holds, and follow tries again
-var errUnread = errors.New("Read the DNS of the host")
+var errUnread = errors.New("Reading the DNS of the host")
 
 func (d *dns) update() error {
 	d.mu.Lock()
@@ -69,7 +69,7 @@ func (d *dns) update() error {
 	cmd := exec.Command(d.cfg.State, d.cfg.Home, "--", "resolv")
 	cmd.Stdin = strings.NewReader(conf)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("Write the resolv.conf of the sandbox: %w: %s", err, out)
+		return fmt.Errorf("Writing the resolv.conf of the sandbox: %w: %s", err, out)
 	}
 	d.last = &conf
 	if conf == "" && d.cfg.Network {
@@ -169,7 +169,7 @@ func (d *dns) get(name, path, iface, prop string, v any) error {
 		return err
 	}
 	if err := dbus.Store([]any{variant.Value()}, v); err != nil {
-		return fmt.Errorf("Read %s of %s: %w", prop, name, err)
+		return fmt.Errorf("Reading %s of %s: %w", prop, name, err)
 	}
 	return nil
 }

@@ -167,7 +167,7 @@ func TestAuthorize(t *testing.T) {
 
 func TestServeEndsWithPid(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "sock")
-	if err := serve(sock, 1<<22, noMounts); err == nil || !strings.Contains(err.Error(), "Open pidfd") {
+	if err := serve(sock, 1<<22, noMounts); err == nil || !strings.Contains(err.Error(), "Opening pidfd") {
 		t.Errorf("Gone pid: %v", err)
 	}
 	cmd, stdin, err := start()

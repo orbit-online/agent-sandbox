@@ -50,7 +50,7 @@ func Clone(fd int, ro, recursive bool) (int, error) {
 	}
 	if err := unix.MountSetattr(tree, "", uint(setFlags), &unix.MountAttr{Attr_set: attr}); err != nil {
 		unix.Close(tree)
-		return -1, fmt.Errorf("Set the attributes: %w", err)
+		return -1, fmt.Errorf("Setting the attributes: %w", err)
 	}
 	return tree, nil
 }

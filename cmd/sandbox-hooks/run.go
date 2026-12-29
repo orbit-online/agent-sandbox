@@ -28,7 +28,7 @@ func runHooks(list []hook, phase string, uid int, name string, files []*os.File)
 	runtime.LockOSThread()
 	// Never unlocked: the thread's credentials stay changed, so it goes when the goroutine ends
 	if egid := unix.Getegid(); unix.Setresgid(egid, egid, egid) != nil {
-		return fmt.Errorf("Take gid %d for the hooks", egid)
+		return fmt.Errorf("Taking gid %d for the hooks", egid)
 	}
 	failed := false
 	for _, h := range list {
@@ -83,12 +83,12 @@ func runHook(h hook, phase string, uid int, name string, files []*os.File, out *
 // capability it doesn't hold is an error
 func capsFor(caps []uintptr) error {
 	if err := unix.Prctl(unix.PR_CAP_AMBIENT, unix.PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0); err != nil {
-		return fmt.Errorf("Clear the ambient capabilities: %w", err)
+		return fmt.Errorf("Clearing the ambient capabilities: %w", err)
 	}
 	hdr := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
 	var data [2]unix.CapUserData
 	if err := unix.Capget(&hdr, &data[0]); err != nil {
-		return fmt.Errorf("Read the capabilities: %w", err)
+		return fmt.Errorf("Reading the capabilities: %w", err)
 	}
 	data[0].Inheritable, data[1].Inheritable = 0, 0
 	for _, c := range caps {
@@ -98,7 +98,7 @@ func capsFor(caps []uintptr) error {
 		data[c/32].Inheritable |= 1 << (c % 32)
 	}
 	if err := unix.Capset(&hdr, &data[0]); err != nil {
-		return fmt.Errorf("Set the inheritable capabilities: %w", err)
+		return fmt.Errorf("Setting the inheritable capabilities: %w", err)
 	}
 	return nil
 }

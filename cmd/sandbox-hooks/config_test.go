@@ -70,7 +70,7 @@ func TestLoadHooks(t *testing.T) {
 		"cap.json":     {`{"start": [{"path": "` + dir + `/hook", "capabilities": ["CAP_EVERYTHING"]}]}`, "no capability"},
 		"phase.json":   {`{"boot": [{"path": "` + dir + `/hook"}]}`, `phase "boot"`},
 		"field.json":   {`{"start": [{"path": "` + dir + `/hook", "uid": 0}]}`, "unknown field"},
-		"bad.json":     {`{"start": "x"}`, "Parse"},
+		"bad.json":     {`{"start": "x"}`, "Parsing"},
 	} {
 		write(t, dir+"/"+f, tc.content, 0o644)
 		if _, err := loadHooks(dir+"/"+f, me); err == nil || !strings.Contains(err.Error(), tc.want) {

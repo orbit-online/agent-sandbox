@@ -81,13 +81,13 @@ func main() {
 	}
 	opts, err := docopt.ParseDoc(usage)
 	if err != nil {
-		slog.Error("Parse arguments", "err", err)
+		slog.Error("Parsing arguments", "err", err)
 		os.Exit(2)
 	}
 	socket, _ := opts.String("<socket>")
 	pid, err := opts.Int("<pid>")
 	if err != nil {
-		slog.Error("Parse <pid>", "err", err)
+		slog.Error("Parsing <pid>", "err", err)
 		os.Exit(2)
 	}
 	path, _ := opts.String("<mounts>")
@@ -109,7 +109,7 @@ func parseMap(args []string) (int, string, error) {
 	}
 	pid, err := strconv.Atoi(args[0])
 	if err != nil {
-		return 0, "", fmt.Errorf("Parse pid %q: %w", args[0], err)
+		return 0, "", fmt.Errorf("Parsing pid %q: %w", args[0], err)
 	}
 	var lines []string
 	for i := 1; i < len(args); i += 3 {
@@ -117,7 +117,7 @@ func parseMap(args []string) (int, string, error) {
 		for j := range ids {
 			n, err := strconv.ParseUint(args[i+j], 10, 32)
 			if err != nil {
-				return 0, "", fmt.Errorf("Parse id %q: %w", args[i+j], err)
+				return 0, "", fmt.Errorf("Parsing id %q: %w", args[i+j], err)
 			}
 			ids[j] = uint32(n)
 		}
@@ -142,7 +142,7 @@ func client(kind string, args []string) int {
 func request(body string, pid int) error {
 	pidfd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
-		return fmt.Errorf("Open pidfd for %d: %w", pid, err)
+		return fmt.Errorf("Opening pidfd for %d: %w", pid, err)
 	}
 	defer unix.Close(pidfd)
 	socket := os.Getenv("SUBID_BROKER_SOCKET")
@@ -151,16 +151,16 @@ func request(body string, pid int) error {
 	}
 	conn, err := net.DialUnix("unixpacket", nil, &net.UnixAddr{Name: socket, Net: "unixpacket"})
 	if err != nil {
-		return fmt.Errorf("Connect to the broker: %w", err)
+		return fmt.Errorf("Connecting to the broker: %w", err)
 	}
 	defer conn.Close()
 	if _, _, err := conn.WriteMsgUnix([]byte(body), unix.UnixRights(pidfd), nil); err != nil {
-		return fmt.Errorf("Send request: %w", err)
+		return fmt.Errorf("Sending request: %w", err)
 	}
 	reply := make([]byte, 4096)
 	n, err := conn.Read(reply)
 	if err != nil {
-		return fmt.Errorf("Read reply: %w", err)
+		return fmt.Errorf("Reading reply: %w", err)
 	}
 	if r := string(reply[:n]); r != "ok" {
 		return errors.New(r)
@@ -172,12 +172,12 @@ func serve(socket string, pid int, mounts *attach.List) error {
 	// Opened before the socket exists: the launcher waits for it, so pid is still bwrap's
 	pidfd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
-		return fmt.Errorf("Open pidfd for %d: %w", pid, err)
+		return fmt.Errorf("Opening pidfd for %d: %w", pid, err)
 	}
 	unix.Umask(0o077)
 	l, err := net.ListenUnix("unixpacket", &net.UnixAddr{Name: socket, Net: "unixpacket"})
 	if err != nil {
-		return fmt.Errorf("Listen on %s: %w", socket, err)
+		return fmt.Errorf("Listening on %s: %w", socket, err)
 	}
 	// Close unlinks the socket
 	sig := make(chan os.Signal, 1)
@@ -197,7 +197,7 @@ func serve(socket string, pid int, mounts *attach.List) error {
 			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
-			return fmt.Errorf("Accept: %w", err)
+			return fmt.Errorf("Accepting: %w", err)
 		}
 		go func() {
 			defer conn.Close()
@@ -234,7 +234,7 @@ func (srv *server) handle(conn *net.UnixConn) error {
 	oob := make([]byte, unix.CmsgSpace(4))
 	n, oobn, _, _, err := conn.ReadMsgUnix(buf, oob)
 	if err != nil {
-		return fmt.Errorf("Read request: %w", err)
+		return fmt.Errorf("Reading request: %w", err)
 	}
 	var fds []int
 	if msgs, err := unix.ParseSocketControlMessage(oob[:oobn]); err == nil && len(msgs) == 1 {
@@ -274,7 +274,7 @@ func (srv *server) handle(conn *net.UnixConn) error {
 	defer dir.Close()
 	self, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("Find own executable: %w", err)
+		return fmt.Errorf("Finding own executable: %w", err)
 	}
 	// The Go runtime is multithreaded and can't setns into a user namespace; nsenter can. Without
 	// --preserve-credentials it becomes uid 0 there, which keeps the capabilities setns granted through the exec
@@ -282,7 +282,7 @@ func (srv *server) handle(conn *net.UnixConn) error {
 	cmd.ExtraFiles = []*os.File{parent, dir}
 	cmd.Stdin = strings.NewReader(idMap)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("Write %s map of %d: %s", kind, pid, strings.TrimSpace(string(out)))
+		return fmt.Errorf("Writing %s map of %d: %s", kind, pid, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -304,7 +304,7 @@ func authorize(clientPidfd, uid, targetPidfd int) (*os.File, *os.File, int, erro
 	defer unix.Close(targetNs)
 	dir, err := unix.Open("/proc/"+strconv.Itoa(pid), unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, nil, 0, fmt.Errorf("Open process %d: %w", pid, err)
+		return nil, nil, 0, fmt.Errorf("Opening process %d: %w", pid, err)
 	}
 	dirF := os.NewFile(uintptr(dir), "proc")
 	// As in openUserns: the directory is this process's only while its pidfd is alive
@@ -315,7 +315,7 @@ func authorize(clientPidfd, uid, targetPidfd int) (*os.File, *os.File, int, erro
 	parent, err := unix.IoctlRetInt(targetNs, unix.NS_GET_PARENT)
 	if err != nil {
 		dirF.Close()
-		return nil, nil, 0, fmt.Errorf("Get parent of process %d's user namespace: %w", pid, err)
+		return nil, nil, 0, fmt.Errorf("Getting parent of process %d's user namespace: %w", pid, err)
 	}
 	parentF := os.NewFile(uintptr(parent), "parent")
 	if !below(parent, clientNs) {
@@ -330,15 +330,15 @@ func authorize(clientPidfd, uid, targetPidfd int) (*os.File, *os.File, int, erro
 func writeMap(kind string) error {
 	idMap, err := io.ReadAll(os.Stdin)
 	if err != nil {
-		return fmt.Errorf("Read map: %w", err)
+		return fmt.Errorf("Reading map: %w", err)
 	}
 	fd, err := unix.Openat(4, kind+"_map", unix.O_WRONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return fmt.Errorf("Open %s_map: %w", kind, err)
+		return fmt.Errorf("Opening %s_map: %w", kind, err)
 	}
 	defer unix.Close(fd)
 	if _, err := unix.Write(fd, idMap); err != nil {
-		return fmt.Errorf("Write %s_map: %w", kind, err)
+		return fmt.Errorf("Writing %s_map: %w", kind, err)
 	}
 	return nil
 }
@@ -352,14 +352,14 @@ func openNs(pidfd, uid int, kind string) (int, int, error) {
 	}
 	var st unix.Stat_t
 	if err := unix.Stat("/proc/"+strconv.Itoa(pid), &st); err != nil {
-		return -1, 0, fmt.Errorf("Stat process %d: %w", pid, err)
+		return -1, 0, fmt.Errorf("Statting process %d: %w", pid, err)
 	}
 	if int(st.Uid) != uid {
 		return -1, 0, fmt.Errorf("Process %d belongs to uid %d, not %d", pid, st.Uid, uid)
 	}
 	fd, err := unix.Open("/proc/"+strconv.Itoa(pid)+"/ns/"+kind, unix.O_RDONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return -1, 0, fmt.Errorf("Open %s namespace of %d: %w", kind, pid, err)
+		return -1, 0, fmt.Errorf("Opening %s namespace of %d: %w", kind, pid, err)
 	}
 	// The pidfd outlives a recycled pid, so a successful signal 0 means the checks above were about this process
 	if err := unix.PidfdSendSignal(pidfd, 0, nil, 0); err != nil {
@@ -372,10 +372,10 @@ func openNs(pidfd, uid int, kind string) (int, int, error) {
 func sameNs(fd int, path string) (bool, error) {
 	var a, b unix.Stat_t
 	if err := unix.Fstat(fd, &a); err != nil {
-		return false, fmt.Errorf("Stat namespace: %w", err)
+		return false, fmt.Errorf("Statting namespace: %w", err)
 	}
 	if err := unix.Stat(path, &b); err != nil {
-		return false, fmt.Errorf("Stat %s: %w", path, err)
+		return false, fmt.Errorf("Statting %s: %w", path, err)
 	}
 	return a.Ino == b.Ino && a.Dev == b.Dev, nil
 }

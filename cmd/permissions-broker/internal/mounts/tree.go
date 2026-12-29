@@ -21,7 +21,7 @@ func Attach(s Sandbox, root, rel string, ro bool, dir GrantDir, name string) (*o
 	}
 	self, err := Executable()
 	if err != nil {
-		return nil, "", fmt.Errorf("Find own executable: %w", err)
+		return nil, "", fmt.Errorf("Finding own executable: %w", err)
 	}
 	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
@@ -38,7 +38,7 @@ func Attach(s Sandbox, root, rel string, ro bool, dir GrantDir, name string) (*o
 	out, err := clone.CombinedOutput()
 	theirs.Close()
 	if err != nil {
-		return nil, "", fmt.Errorf("Clone %s: %s", filepath.Join(root, rel), strings.TrimSpace(string(out)))
+		return nil, "", fmt.Errorf("Cloning %s: %s", filepath.Join(root, rel), strings.TrimSpace(string(out)))
 	}
 	tree, resolvedPath, err := recvTree(int(ours.Fd()))
 	if err != nil {
@@ -46,7 +46,7 @@ func Attach(s Sandbox, root, rel string, ro bool, dir GrantDir, name string) (*o
 	}
 	if err := inM1(s, dir, []*os.File{tree}, "move-tree", name); err != nil {
 		tree.Close()
-		return nil, "", fmt.Errorf("Mount %s/%s: %w", dir.path, name, err)
+		return nil, "", fmt.Errorf("Mounting %s/%s: %w", dir.path, name, err)
 	}
 	return tree, resolvedPath, nil
 }
@@ -57,7 +57,7 @@ func recvTree(sock int) (*os.File, string, error) {
 	// Close-on-exec from the start: a command the daemon starts meanwhile mustn't inherit the tree
 	n, oobn, _, _, err := unix.Recvmsg(sock, buf, oob, unix.MSG_CMSG_CLOEXEC)
 	if err != nil {
-		return nil, "", fmt.Errorf("Receive the cloned tree: %w", err)
+		return nil, "", fmt.Errorf("Receiving the cloned tree: %w", err)
 	}
 	msgs, err := unix.ParseSocketControlMessage(oob[:oobn])
 	if err != nil || len(msgs) != 1 {
@@ -75,7 +75,7 @@ func CloneTree(root, rel, mode string) error {
 	// The new mount namespace is this thread's, so everything below stays on it; the process ends after
 	runtime.LockOSThread()
 	if err := unix.Unshare(unix.CLONE_FS | unix.CLONE_NEWNS); err != nil {
-		return fmt.Errorf("Unshare a mount namespace: %w (%s)", err, mounttree.Credentials())
+		return fmt.Errorf("Unsharing a mount namespace: %w (%s)", err, mounttree.Credentials())
 	}
 	slash, err := nofollow.Root()
 	if err != nil {
@@ -90,7 +90,7 @@ func CloneTree(root, rel, mode string) error {
 	defer unix.Close(fd)
 	tree, err := mounttree.Clone(fd, mode == "ro", true)
 	if err != nil {
-		return fmt.Errorf("Clone %s: %w", rel, err)
+		return fmt.Errorf("Cloning %s: %w", rel, err)
 	}
 	defer unix.Close(tree)
 	opened, err := os.Readlink(fmt.Sprintf("/proc/self/fd/%d", fd))
@@ -98,7 +98,7 @@ func CloneTree(root, rel, mode string) error {
 		return err
 	}
 	if err := unix.Sendmsg(4, []byte(opened), unix.UnixRights(tree), nil, 0); err != nil {
-		return fmt.Errorf("Send the tree: %w", err)
+		return fmt.Errorf("Sending the tree: %w", err)
 	}
 	return nil
 }

@@ -15,7 +15,7 @@ import (
 func PidOf(pidfd int) (int, error) {
 	f, err := os.Open("/proc/self/fdinfo/" + strconv.Itoa(pidfd))
 	if err != nil {
-		return 0, fmt.Errorf("Read pidfd info: %w", err)
+		return 0, fmt.Errorf("Reading pidfd info: %w", err)
 	}
 	defer f.Close()
 	s := bufio.NewScanner(f)

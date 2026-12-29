@@ -83,7 +83,7 @@ func openBelow(tree *os.File, rel string, id uint64) *os.File {
 func mountID(fd int) (uint64, error) {
 	var stx unix.Statx_t
 	if err := unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &stx); err != nil || stx.Mask&unix.STATX_MNT_ID == 0 {
-		return 0, fmt.Errorf("Get a mount id: %v", err)
+		return 0, fmt.Errorf("Getting a mount id: %v", err)
 	}
 	return stx.Mnt_id, nil
 }

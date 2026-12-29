@@ -35,11 +35,11 @@ func readCommands(path string) ([]Commands, error) {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("Read the host commands: %w", err)
+		return nil, fmt.Errorf("Reading the host commands: %w", err)
 	}
 	var cfgs []Commands
 	if err := json.Unmarshal(data, &cfgs); err != nil {
-		return nil, fmt.Errorf("Parse the host commands %s: %w", path, err)
+		return nil, fmt.Errorf("Parsing the host commands %s: %w", path, err)
 	}
 	return cfgs, nil
 }

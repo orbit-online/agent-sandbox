@@ -70,7 +70,7 @@ func moveLegacyState(cfg *config) error {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
-		return fmt.Errorf("Look for the state of the sandbox in %s, where it was kept before: %w", old, err)
+		return fmt.Errorf("Looking for the state of the sandbox in %s, where it was kept before: %w", old, err)
 	}
 	// Anything else there, such as the folder of an app outside a sandbox, isn't the launcher's
 	if hfi, err := os.Stat(filepath.Join(old, "home")); err != nil || !hfi.IsDir() {
@@ -88,12 +88,12 @@ func moveLegacyState(cfg *config) error {
 			"once nothing in it is needed.", cfg.StateDir, old, cfg.StateDir, old)}})
 		return nil
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("Look for the state of the sandbox in %s: %w", cfg.StateDir, err)
+		return fmt.Errorf("Looking for the state of the sandbox in %s: %w", cfg.StateDir, err)
 	}
 	if fi.Mode()&os.ModeSymlink != 0 {
 		target, err := filepath.EvalSymlinks(old)
 		if err != nil {
-			return fmt.Errorf("Resolve %s, where the state of the sandbox was kept before: %w", old, err)
+			return fmt.Errorf("Resolving %s, where the state of the sandbox was kept before: %w", old, err)
 		}
 		return fmt.Errorf("The sandbox keeps its state in %s now. %s, where it was kept before, is a link to %s, "+
 			"which the launcher doesn't move. Move it, then start again: mkdir -p %s && mv %s %s && rm %s",

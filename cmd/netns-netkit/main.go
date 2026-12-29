@@ -65,7 +65,7 @@ func main() {
 	journal.Setup()
 	opts, err := docopt.ParseDoc(usage)
 	if err != nil {
-		slog.Error("Parse arguments", "err", err)
+		slog.Error("Parsing arguments", "err", err)
 		os.Exit(2)
 	}
 	if err := run(opts); err != nil {
@@ -112,7 +112,7 @@ func run(opts docopt.Opts) error {
 	}
 	reg, err := ebpf.LoadPinnedMap(uplink.SandboxesMap, nil)
 	if err != nil {
-		return fmt.Errorf("Open %s (is sandbox-uplink running?): %w", uplink.SandboxesMap, err)
+		return fmt.Errorf("Opening %s (is sandbox-uplink running?): %w", uplink.SandboxesMap, err)
 	}
 	defer reg.Close()
 	primary := primaryName(uplink.PrimaryPrefix, uid, name)
@@ -124,7 +124,7 @@ func run(opts docopt.Opts) error {
 	}
 	pid, err := strconv.Atoi(opts["<pid>"].(string))
 	if err != nil {
-		return fmt.Errorf("Parse <pid>: %w", err)
+		return fmt.Errorf("Parsing <pid>: %w", err)
 	}
 	return up(reg, uid, pid, name, primary, dir, opts["--mdns"] == true)
 }
@@ -151,7 +151,7 @@ func up(reg *ebpf.Map, uid, pid int, name, primary, dir string, mdns bool) (err 
 	defer unlock()
 	links, err := netlink.LinkList()
 	if err != nil {
-		return fmt.Errorf("List the devices: %w", err)
+		return fmt.Errorf("Listing the devices: %w", err)
 	}
 	var names []string
 	for _, l := range links {
@@ -197,11 +197,11 @@ func up(reg *ebpf.Map, uid, pid int, name, primary, dir string, mdns bool) (err 
 func lock(pinDir string, uid int) (func(), error) {
 	dir := filepath.Join(pinDir, "lock-"+strconv.Itoa(uid))
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, fmt.Errorf("Create %s: %w", dir, err)
+		return nil, fmt.Errorf("Creating %s: %w", dir, err)
 	}
 	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, fmt.Errorf("Open %s: %w", dir, err)
+		return nil, fmt.Errorf("Opening %s: %w", dir, err)
 	}
 	var st unix.Stat_t
 	if err := unix.Fstat(fd, &st); err != nil || st.Uid != uint32(uid) {
@@ -210,7 +210,7 @@ func lock(pinDir string, uid int) (func(), error) {
 	}
 	if err := unix.Flock(fd, unix.LOCK_EX); err != nil {
 		unix.Close(fd)
-		return nil, fmt.Errorf("Lock %s: %w", dir, err)
+		return nil, fmt.Errorf("Locking %s: %w", dir, err)
 	}
 	return func() { unix.Close(fd) }, nil
 }
@@ -220,7 +220,7 @@ func lock(pinDir string, uid int) (func(), error) {
 func sandboxCount(pinDir string, uid int, devices []string) (int, error) {
 	entries, err := os.ReadDir(pinDir)
 	if err != nil {
-		return 0, fmt.Errorf("List the sandboxes: %w", err)
+		return 0, fmt.Errorf("Listing the sandboxes: %w", err)
 	}
 	id, primaries := strconv.Itoa(uid)+"-", map[string]bool{}
 	for _, e := range entries {
@@ -248,7 +248,7 @@ func delPrimary(name string) error {
 		err = netlink.LinkDel(l)
 	}
 	if err != nil && !errors.Is(err, unix.ENODEV) {
-		return fmt.Errorf("Delete %s: %w", name, err)
+		return fmt.Errorf("Deleting %s: %w", name, err)
 	}
 	return nil
 }

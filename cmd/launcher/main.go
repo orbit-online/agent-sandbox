@@ -270,11 +270,11 @@ func runtimeDir() string {
 func loadConfig(path string) (*config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("Read the config: %w", err)
+		return nil, fmt.Errorf("Reading the config: %w", err)
 	}
 	var cfg config
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return nil, fmt.Errorf("Parse the config: %w", err)
+		return nil, fmt.Errorf("Parsing the config: %w", err)
 	}
 	return &cfg, nil
 }
@@ -284,7 +284,7 @@ func readVars(opts docopt.Opts) ([]string, error) {
 	if path, _ := opts.String("--vars-file"); path != "" {
 		var err error
 		if data, err = os.ReadFile(path); err != nil {
-			return nil, fmt.Errorf("Read the sandbox's environment: %w", err)
+			return nil, fmt.Errorf("Reading the sandbox's environment: %w", err)
 		}
 		os.Remove(path)
 	} else if s, _ := opts.String("--vars-fd"); s != "" {
@@ -295,7 +295,7 @@ func readVars(opts docopt.Opts) ([]string, error) {
 		f := os.NewFile(uintptr(fd), "vars")
 		defer f.Close()
 		if data, err = io.ReadAll(f); err != nil {
-			return nil, fmt.Errorf("Read the sandbox's environment: %w", err)
+			return nil, fmt.Errorf("Reading the sandbox's environment: %w", err)
 		}
 	}
 	var vars []string

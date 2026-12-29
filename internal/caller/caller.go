@@ -25,12 +25,12 @@ const SandboxNameRule = "[a-z][a-z0-9-]*, at most 47 characters"
 func Human() error {
 	g, err := user.LookupGroup("users")
 	if err != nil {
-		return fmt.Errorf("Look up group users: %w", err)
+		return fmt.Errorf("Looking up group users: %w", err)
 	}
 	gid, _ := strconv.Atoi(g.Gid)
 	groups, err := unix.Getgroups()
 	if err != nil {
-		return fmt.Errorf("Read the groups of the caller: %w", err)
+		return fmt.Errorf("Reading the groups of the caller: %w", err)
 	}
 	if unix.Getgid() != gid && !slices.Contains(groups, gid) {
 		return errors.New("Only members of group users may run " + filepath.Base(os.Args[0]))

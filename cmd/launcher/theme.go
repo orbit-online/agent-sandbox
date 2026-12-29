@@ -34,7 +34,7 @@ func setTheme(cfg *config, scheme string) error {
 func applyScheme(cfg *config, scheme string) error {
 	out, err := exec.Command(cfg.State, cfg.Home, "--", "theme", scheme).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("Set the GTK theme: %w: %s", err, out)
+		return fmt.Errorf("Setting the GTK theme: %w: %s", err, out)
 	}
 	return nil
 }

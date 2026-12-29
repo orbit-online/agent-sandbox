@@ -164,7 +164,7 @@ func watchLogind(b *broker, setup func() (<-chan *dbus.Signal, string, error)) {
 func logindSignals() (<-chan *dbus.Signal, string, error) {
 	conn, err := dbus.ConnectSystemBus()
 	if err != nil {
-		return nil, "", fmt.Errorf("Connect to the system bus: %w", err)
+		return nil, "", fmt.Errorf("Connecting to the system bus: %w", err)
 	}
 	user := conn.Object("org.freedesktop.login1", "/org/freedesktop/login1/user/self")
 	var display struct {
@@ -173,7 +173,7 @@ func logindSignals() (<-chan *dbus.Signal, string, error) {
 	}
 	if err := user.StoreProperty("org.freedesktop.login1.User.Display", &display); err != nil {
 		conn.Close()
-		return nil, "", fmt.Errorf("Find the graphical session: %w", err)
+		return nil, "", fmt.Errorf("Finding the graphical session: %w", err)
 	}
 	if display.Path == "/" || display.Path == "" {
 		conn.Close()

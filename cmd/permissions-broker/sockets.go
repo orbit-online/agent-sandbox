@@ -24,7 +24,7 @@ func listen(path string) (*net.UnixListener, error) {
 	_ = os.Remove(path)
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
-		return nil, fmt.Errorf("Listen on %s: %w", path, err)
+		return nil, fmt.Errorf("Listening on %s: %w", path, err)
 	}
 	return ln, nil
 }

@@ -59,7 +59,7 @@ func (u *hostUnits) start(name, namespace, identifier string, props []string, ar
 	argv = journal.Wrap(u.SystemdCat, namespace, identifier, argv...)
 	out, err := exec.Command(u.SystemdRun, append(append(args, "--"), argv...)...).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("Start %s-%s: %w: %s", u.Prefix, name, err, out)
+		return fmt.Errorf("Starting %s-%s: %w: %s", u.Prefix, name, err, out)
 	}
 	return nil
 }
@@ -198,7 +198,7 @@ func holdChild(tool string, pid, pidfd int, hold *os.File, setup, answer time.Du
 	}
 	if err != nil {
 		if kerr := unix.PidfdSendSignal(pidfd, unix.SIGKILL, nil, 0); kerr != nil && !errors.Is(kerr, unix.ESRCH) {
-			return errors.Join(err, fmt.Errorf("Kill bwrap's child: %w", kerr))
+			return errors.Join(err, fmt.Errorf("Killing bwrap's child: %w", kerr))
 		}
 		return err
 	}
@@ -265,7 +265,7 @@ func (n *netSetup) run(pid int) error {
 	ip.Stdin = strings.NewReader(ipBatch(addrs[0], addrs[1]))
 	ip.Stdout, ip.Stderr = hostOut, hostOut
 	if err := ip.Run(); err != nil {
-		return fmt.Errorf("Address the sandbox: %w", err)
+		return fmt.Errorf("Addressing the sandbox: %w", err)
 	}
 	return sandboxRoutes(n.NetnsNetkit, n.Nsenter, n.IP, ns)
 }
@@ -273,7 +273,7 @@ func (n *netSetup) run(pid int) error {
 func openSandbox(pid int) ([]*os.File, error) {
 	pidfd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
-		return nil, fmt.Errorf("Open the sandbox: %w", err)
+		return nil, fmt.Errorf("Opening the sandbox: %w", err)
 	}
 	defer unix.Close(pidfd)
 	return openNs(pid, pidfd)
@@ -295,7 +295,7 @@ func defaultUplinks(netnsNetkit string) ([2]int, error) {
 		return ups, fmt.Errorf("Run netns-netkit uplinks: %w", err)
 	}
 	if _, err := fmt.Sscan(string(out), &ups[0], &ups[1]); err != nil {
-		return ups, fmt.Errorf("Read netns-netkit uplinks %q: %w", out, err)
+		return ups, fmt.Errorf("Reading netns-netkit uplinks %q: %w", out, err)
 	}
 	return ups, nil
 }
@@ -307,7 +307,7 @@ func openNs(pid, pidfd int) ([]*os.File, error) {
 		f, err := os.Open(fmt.Sprintf("/proc/%d/ns/%s", pid, kind))
 		if err != nil {
 			closeNs(ns)
-			return nil, fmt.Errorf("Open the %s namespace of the sandbox: %w", kind, err)
+			return nil, fmt.Errorf("Opening the %s namespace of the sandbox: %w", kind, err)
 		}
 		ns = append(ns, f)
 	}
@@ -357,7 +357,7 @@ func sandboxRoutes(netnsNetkit, nsenter, ipTool string, ns []*os.File) error {
 	ip := ipIn(nsenter, ipTool, ns)
 	ip.Stdin = strings.NewReader(batch.String())
 	if out, err := ip.CombinedOutput(); err != nil {
-		return fmt.Errorf("Route the sandbox: %w: %s", err, out)
+		return fmt.Errorf("Routing the sandbox: %w: %s", err, out)
 	}
 	return nil
 }

@@ -38,7 +38,7 @@ all of a name with talk or own. The client can't monitor the bus or eavesdrop, w
 
 func syncFD(fd int) error {
 	if _, err := unix.Write(fd, []byte("x")); err != nil {
-		return fmt.Errorf("Write to --fd %d: %w", fd, err)
+		return fmt.Errorf("Writing to --fd %d: %w", fd, err)
 	}
 	for {
 		// No events asked for: poll returns on POLLHUP or POLLERR alone, which the write end of a pipe gets when
@@ -89,7 +89,7 @@ func main() {
 	journal.Setup()
 	opts, err := docopt.ParseDoc(usage)
 	if err != nil {
-		slog.Error("Parse arguments", "err", err)
+		slog.Error("Parsing arguments", "err", err)
 		os.Exit(2)
 	}
 	if err := run(opts); err != nil {

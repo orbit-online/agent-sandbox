@@ -64,19 +64,19 @@ func exchange(conn net.Conn, req Request, res any) error {
 	}
 	var raw json.RawMessage
 	if err := json.NewDecoder(conn).Decode(&raw); err != nil {
-		return fmt.Errorf("Read the broker's answer: %w", err)
+		return fmt.Errorf("Reading the broker's answer: %w", err)
 	}
 	var answer struct {
 		Error string `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &answer); err != nil {
-		return fmt.Errorf("Read the broker's answer: %w", err)
+		return fmt.Errorf("Reading the broker's answer: %w", err)
 	}
 	if answer.Error != "" {
 		return errors.New(strings.TrimSpace(answer.Error))
 	}
 	if err := json.Unmarshal(raw, res); err != nil {
-		return fmt.Errorf("Read the broker's answer: %w", err)
+		return fmt.Errorf("Reading the broker's answer: %w", err)
 	}
 	return nil
 }

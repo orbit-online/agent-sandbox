@@ -42,7 +42,7 @@ func inM1(s Sandbox, dir GrantDir, extra []*os.File, helper string, args ...stri
 	}
 	self, err := Executable()
 	if err != nil {
-		return fmt.Errorf("Find own executable: %w", err)
+		return fmt.Errorf("Finding own executable: %w", err)
 	}
 	user, mnt, uts := s.Namespaces()
 	cmd := mounttree.Command(self, user, mnt, uts, extra, append([]string{helper, dir.path, dir.id}, args...)...)
@@ -54,7 +54,7 @@ func inM1(s Sandbox, dir GrantDir, extra []*os.File, helper string, args ...stri
 
 func Share(s Sandbox, dir GrantDir) error {
 	if err := inM1(s, dir, nil, "make-shared"); err != nil {
-		return fmt.Errorf("Make %s shared: %w", dir.path, err)
+		return fmt.Errorf("Making %s shared: %w", dir.path, err)
 	}
 	return nil
 }
@@ -64,7 +64,7 @@ func Detach(s Sandbox, dir GrantDir, names ...string) error {
 		return nil
 	}
 	if err := inM1(s, dir, nil, "detach", names...); err != nil {
-		return fmt.Errorf("Unmount %s: %w", strings.Join(names, ", "), err)
+		return fmt.Errorf("Unmounting %s: %w", strings.Join(names, ", "), err)
 	}
 	return nil
 }
@@ -92,15 +92,15 @@ func enterM1(path, id string) (int, error) {
 	// The process ends with the helper, on this thread
 	runtime.LockOSThread()
 	if err := unix.Unshare(unix.CLONE_FS); err != nil {
-		return -1, fmt.Errorf("Unshare the filesystem context: %w", err)
+		return -1, fmt.Errorf("Unsharing the filesystem context: %w", err)
 	}
 	if err := unix.Setns(4, unix.CLONE_NEWNS); err != nil {
-		return -1, fmt.Errorf("Join the sandbox's mount namespace: %w (%s)", err, mounttree.Credentials())
+		return -1, fmt.Errorf("Joining the sandbox's mount namespace: %w (%s)", err, mounttree.Credentials())
 	}
 	fd, err := unix.Openat2(unix.AT_FDCWD, path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_DIRECTORY | unix.O_CLOEXEC,
 		Resolve: unix.RESOLVE_NO_SYMLINKS})
 	if err != nil {
-		return -1, fmt.Errorf("Open %s in the sandbox without links: %w", path, err)
+		return -1, fmt.Errorf("Opening %s in the sandbox without links: %w", path, err)
 	}
 	var st unix.Stat_t
 	var stx unix.Statx_t
@@ -136,7 +136,7 @@ func MoveTree(path, id, name string) error {
 		return err
 	}
 	if err := unix.MoveMount(6, "", dir, name, unix.MOVE_MOUNT_F_EMPTY_PATH); err != nil {
-		return fmt.Errorf("Attach at %s/%s: %w", path, name, err)
+		return fmt.Errorf("Attaching at %s/%s: %w", path, name, err)
 	}
 	return nil
 }
@@ -156,7 +156,7 @@ func DetachHelper(path, id string, names []string) error {
 	}
 	for _, n := range names {
 		if err := unix.Unmount(n, unix.MNT_DETACH|unix.UMOUNT_NOFOLLOW); err != nil && !errors.Is(err, unix.EINVAL) {
-			return fmt.Errorf("Unmount %s/%s: %w", path, n, err)
+			return fmt.Errorf("Unmounting %s/%s: %w", path, n, err)
 		}
 	}
 	return nil

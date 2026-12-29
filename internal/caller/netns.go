@@ -13,19 +13,19 @@ import (
 func OpenNetns(pid, uid int, ownUserns string) (int, error) {
 	pidfd, err := unix.PidfdOpen(pid, 0)
 	if err != nil {
-		return -1, fmt.Errorf("Open pidfd for %d: %w", pid, err)
+		return -1, fmt.Errorf("Opening pidfd for %d: %w", pid, err)
 	}
 	defer unix.Close(pidfd)
 	var st unix.Stat_t
 	if err := unix.Stat("/proc/"+strconv.Itoa(pid), &st); err != nil {
-		return -1, fmt.Errorf("Stat process %d: %w", pid, err)
+		return -1, fmt.Errorf("Statting process %d: %w", pid, err)
 	}
 	if int(st.Uid) != uid {
 		return -1, fmt.Errorf("Process %d belongs to uid %d, not %d", pid, st.Uid, uid)
 	}
 	netnsFd, err := openAsCaller("/proc/" + strconv.Itoa(pid) + "/ns/net")
 	if err != nil {
-		return -1, fmt.Errorf("Open network namespace of %d: %w", pid, err)
+		return -1, fmt.Errorf("Opening network namespace of %d: %w", pid, err)
 	}
 	ok := false
 	defer func() {
@@ -39,17 +39,17 @@ func OpenNetns(pid, uid int, ownUserns string) (int, error) {
 	}
 	var own unix.Stat_t
 	if err := unix.Stat("/proc/self/ns/net", &own); err != nil {
-		return -1, fmt.Errorf("Stat own network namespace: %w", err)
+		return -1, fmt.Errorf("Statting own network namespace: %w", err)
 	}
 	if err := unix.Fstat(netnsFd, &st); err != nil {
-		return -1, fmt.Errorf("Stat network namespace of %d: %w", pid, err)
+		return -1, fmt.Errorf("Statting network namespace of %d: %w", pid, err)
 	}
 	if st.Dev == own.Dev && st.Ino == own.Ino {
 		return -1, fmt.Errorf("Process %d shares the caller's network namespace", pid)
 	}
 	usernsFd, err := unix.IoctlRetInt(netnsFd, unix.NS_GET_USERNS)
 	if err != nil {
-		return -1, fmt.Errorf("Get user namespace owning the network namespace of %d: %w", pid, err)
+		return -1, fmt.Errorf("Getting user namespace owning the network namespace of %d: %w", pid, err)
 	}
 	defer unix.Close(usernsFd)
 	if err := ownedBelow(usernsFd, ownUserns, uid); err != nil {

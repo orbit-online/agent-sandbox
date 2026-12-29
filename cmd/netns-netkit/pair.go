@@ -23,16 +23,16 @@ func addPair(primary string, netnsFd int) (netlink.Link, error) {
 	}
 	nk.SetPeerAttrs(&netlink.LinkAttrs{Name: "eth0", Namespace: netlink.NsFd(netnsFd)})
 	if err := netlink.LinkAdd(nk); err != nil {
-		return nil, fmt.Errorf("Create the netkit pair %s: %w", primary, err)
+		return nil, fmt.Errorf("Creating the netkit pair %s: %w", primary, err)
 	}
 	link, err := netlink.LinkByName(primary)
 	if err != nil {
-		return nil, fmt.Errorf("Find %s: %w", primary, err)
+		return nil, fmt.Errorf("Finding %s: %w", primary, err)
 	}
 	// No IPv6 link-local address while still down, so device auto-detection (of Cilium) takes no primary for a NIC
 	if err := netlink.LinkSetIP6AddrGenMode(link, nl.IN6_ADDR_GEN_MODE_NONE); err != nil {
 		netlink.LinkDel(link)
-		return nil, fmt.Errorf("Turn IPv6 address generation off on %s: %w", primary, err)
+		return nil, fmt.Errorf("Turning IPv6 address generation off on %s: %w", primary, err)
 	}
 	return link, nil
 }
@@ -42,13 +42,13 @@ func addPair(primary string, netnsFd int) (netlink.Link, error) {
 func routePair(link netlink.Link, addrs ...netip.Addr) error {
 	// Up first: IPv4 refuses a route through a device that's down
 	if err := netlink.LinkSetUp(link); err != nil {
-		return fmt.Errorf("Set %s up: %w", link.Attrs().Name, err)
+		return fmt.Errorf("Setting %s up: %w", link.Attrs().Name, err)
 	}
 	for _, a := range addrs {
 		dst := netip.PrefixFrom(a, a.BitLen())
 		r := &netlink.Route{LinkIndex: link.Attrs().Index, Dst: prefixNet(dst), Scope: netlink.SCOPE_LINK}
 		if err := netlink.RouteAdd(r); err != nil {
-			return fmt.Errorf("Route %v to %s: %w", dst, link.Attrs().Name, err)
+			return fmt.Errorf("Routing %v to %s: %w", dst, link.Attrs().Name, err)
 		}
 	}
 	_, err := uplink.Forward(link.Attrs().Name)
@@ -63,11 +63,11 @@ func prefixNet(p netip.Prefix) *net.IPNet {
 func hostAddrs() (map[netip.Addr]bool, error) {
 	addrs, err := netlink.AddrList(nil, netlink.FAMILY_ALL)
 	if err != nil {
-		return nil, fmt.Errorf("List the host addresses: %w", err)
+		return nil, fmt.Errorf("Listing the host addresses: %w", err)
 	}
 	routes, err := netlink.RouteList(nil, netlink.FAMILY_ALL)
 	if err != nil {
-		return nil, fmt.Errorf("List the host routes: %w", err)
+		return nil, fmt.Errorf("Listing the host routes: %w", err)
 	}
 	m := map[netip.Addr]bool{}
 	for _, a := range addrs {

@@ -57,15 +57,15 @@ func pinMap(dir string, spec *ebpf.MapSpec) (*ebpf.Map, error) {
 	// Pinned by a sandbox-uplink with another shape: replaced. Running sandboxes keep the old one until relaunched
 	if errors.Is(err, ebpf.ErrMapIncompatible) {
 		if err := os.Remove(filepath.Join(dir, spec.Name)); err != nil {
-			return nil, fmt.Errorf("Replace the %s map: %w", spec.Name, err)
+			return nil, fmt.Errorf("Replacing the %s map: %w", spec.Name, err)
 		}
 		m, err = ebpf.NewMapWithOptions(spec, ebpf.MapOptions{PinPath: dir})
 	}
 	if err != nil {
-		return nil, fmt.Errorf("Pin the %s map: %w", spec.Name, err)
+		return nil, fmt.Errorf("Pinning the %s map: %w", spec.Name, err)
 	}
 	if err := os.Chmod(filepath.Join(dir, spec.Name), 0o640); err != nil {
-		return nil, fmt.Errorf("Open the %s map to its group: %w", spec.Name, err)
+		return nil, fmt.Errorf("Opening the %s map to its group: %w", spec.Name, err)
 	}
 	return m, nil
 }
@@ -101,7 +101,7 @@ func (s *sandboxes) publish(uplinks []string) error {
 		routes, err := netlink.RouteListFiltered(family, &netlink.Route{Table: unix.RT_TABLE_MAIN},
 			netlink.RT_FILTER_TABLE|netlink.RT_FILTER_DST)
 		if err != nil {
-			return fmt.Errorf("List the default routes: %w", err)
+			return fmt.Errorf("Listing the default routes: %w", err)
 		}
 		g := gateway(routes, want)
 		if err := source(&g, family); err != nil {
@@ -121,12 +121,12 @@ func source(g *uplink.Gateway, family int) error {
 	}
 	l, err := netlink.LinkByIndex(int(g.Ifindex))
 	if err != nil {
-		return fmt.Errorf("Find uplink %d: %w", g.Ifindex, err)
+		return fmt.Errorf("Finding uplink %d: %w", g.Ifindex, err)
 	}
 	copy(g.MAC[:], l.Attrs().HardwareAddr)
 	addrs, err := netlink.AddrList(l, family)
 	if err != nil {
-		return fmt.Errorf("List the addresses of %s: %w", l.Attrs().Name, err)
+		return fmt.Errorf("Listing the addresses of %s: %w", l.Attrs().Name, err)
 	}
 	for _, a := range addrs {
 		ip, ok := netip.AddrFromSlice(a.IP)
@@ -159,7 +159,7 @@ func gateway(routes []netlink.Route, uplinks map[uint32]bool) uplink.Gateway {
 func (s *sandboxes) forward() error {
 	links, err := netlink.LinkList()
 	if err != nil {
-		return fmt.Errorf("List the devices: %w", err)
+		return fmt.Errorf("Listing the devices: %w", err)
 	}
 	for _, l := range links {
 		if !isPrimary(l) {
@@ -239,7 +239,7 @@ func (s *sandboxes) collect() error {
 	}
 	links, err := netlink.LinkList()
 	if err != nil {
-		return fmt.Errorf("List the devices: %w", err)
+		return fmt.Errorf("Listing the devices: %w", err)
 	}
 	primaries := map[uint32]netlink.Link{}
 	for _, l := range links {
@@ -250,7 +250,7 @@ func (s *sandboxes) collect() error {
 	for _, p := range orphaned(s.orphans, slices.Collect(maps.Keys(primaries)), pinned, time.Now()) {
 		slog.Info("Deleting a primary without pins", "primary", primaries[p].Attrs().Name)
 		if err := netlink.LinkDel(primaries[p]); err != nil && !errors.Is(err, unix.ENODEV) {
-			return fmt.Errorf("Delete %s: %w", primaries[p].Attrs().Name, err)
+			return fmt.Errorf("Deleting %s: %w", primaries[p].Attrs().Name, err)
 		}
 	}
 	return nil

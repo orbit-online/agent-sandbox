@@ -82,7 +82,7 @@ func (r *Reader) fill(n int) error {
 func (r *Reader) takeFDs(oob []byte) error {
 	scms, err := syscall.ParseSocketControlMessage(oob)
 	if err != nil {
-		return fmt.Errorf("Parse control Message: %w", err)
+		return fmt.Errorf("Parsing control Message: %w", err)
 	}
 	for _, scm := range scms {
 		if scm.Header.Level != unix.SOL_SOCKET || scm.Header.Type != unix.SCM_RIGHTS {
@@ -90,7 +90,7 @@ func (r *Reader) takeFDs(oob []byte) error {
 		}
 		fds, err := syscall.ParseUnixRights(&scm)
 		if err != nil {
-			return fmt.Errorf("Parse file descriptors: %w", err)
+			return fmt.Errorf("Parsing file descriptors: %w", err)
 		}
 		if err := r.acct.take(0, len(fds)); err != nil {
 			closeAll(fds)
@@ -233,7 +233,7 @@ func parse(raw []byte, order binary.ByteOrder, bodyStart int, acct *Account) (*M
 			err = fmt.Errorf("Invalid message: %w", err)
 		}
 	} else {
-		err = fmt.Errorf("Parse header: %w", err)
+		err = fmt.Errorf("Parsing header: %w", err)
 	}
 	if err == nil && m.serial == 0 {
 		err = errors.New("Message without a serial")

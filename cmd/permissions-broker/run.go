@@ -50,7 +50,7 @@ func (b *broker) start() (reqLn, ctlLn *net.UnixListener, err error) {
 	// What an earlier daemon left, if its ExecStopPost didn't run
 	cleanup(b.cfg, b.sb, b.clock)
 	if err := os.MkdirAll(b.cfg.GrantDir, 0o700); err != nil {
-		return nil, nil, fmt.Errorf("Create the grant directory: %w", err)
+		return nil, nil, fmt.Errorf("Creating the grant directory: %w", err)
 	}
 	// The launcher creates it: it must be ours and a directory, not a link to elsewhere
 	if fi, err := os.Lstat(b.cfg.GrantDir); err != nil || !fi.IsDir() || fi.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {

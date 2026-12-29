@@ -81,7 +81,7 @@ func (b *broker) endHolders(hs []mounts.Holder) error {
 			errs = append(errs, fmt.Errorf("%d isn't in the sandbox", h.Pid))
 		default:
 			if err := unix.PidfdSendSignal(fd, unix.SIGKILL, nil, 0); err != nil && !errors.Is(err, unix.ESRCH) {
-				errs = append(errs, fmt.Errorf("End %d: %w", h.Pid, err))
+				errs = append(errs, fmt.Errorf("Ending %d: %w", h.Pid, err))
 			}
 		}
 		unix.Close(fd)

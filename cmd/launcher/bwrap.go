@@ -167,7 +167,7 @@ func execBwrap(bwrap string, spec helperSpec, forward *os.File, args []string) e
 	helper.Stdout, helper.Stderr = os.Stdout, os.Stderr
 	helper.ExtraFiles = []*os.File{infoR, blockW, forward, holdW}
 	if err := helper.Start(); err != nil {
-		return fmt.Errorf("Start the helper: %w", err)
+		return fmt.Errorf("Starting the helper: %w", err)
 	}
 	infoR.Close()
 	blockW.Close()

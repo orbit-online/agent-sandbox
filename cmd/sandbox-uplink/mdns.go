@@ -15,11 +15,11 @@ type mdnsGroups struct{ v4, v6 int }
 func openMdnsGroups() (*mdnsGroups, error) {
 	v4, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
-		return nil, fmt.Errorf("Open a socket for the mDNS group: %w", err)
+		return nil, fmt.Errorf("Opening a socket for the mDNS group: %w", err)
 	}
 	v6, err := unix.Socket(unix.AF_INET6, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
-		return nil, fmt.Errorf("Open a socket for the mDNS group: %w", err)
+		return nil, fmt.Errorf("Opening a socket for the mDNS group: %w", err)
 	}
 	return &mdnsGroups{v4, v6}, nil
 }

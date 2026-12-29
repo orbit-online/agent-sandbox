@@ -28,7 +28,7 @@ type account struct {
 func writeIdentity(files map[string]string, shell string, as account) error {
 	for _, path := range files {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return fmt.Errorf("Make %s: %w", filepath.Dir(path), err)
+			return fmt.Errorf("Making %s: %w", filepath.Dir(path), err)
 		}
 	}
 	if path, ok := files["machine-id"]; ok {
@@ -79,7 +79,7 @@ func newMachineID(path string) error {
 	defer os.Remove(tmp)
 	err = unix.Renameat2(unix.AT_FDCWD, tmp, unix.AT_FDCWD, path, unix.RENAME_NOREPLACE)
 	if err != nil && !errors.Is(err, unix.EEXIST) {
-		return fmt.Errorf("Write the machine id %s: %w", path, err)
+		return fmt.Errorf("Writing the machine id %s: %w", path, err)
 	}
 	return nil
 }
@@ -114,7 +114,7 @@ func replaceFile(path, data string) error {
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("Write %s: %w", path, err)
+		return fmt.Errorf("Writing %s: %w", path, err)
 	}
 	return nil
 }
@@ -122,13 +122,13 @@ func replaceFile(path, data string) error {
 func writeTemp(path, data string) (string, error) {
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
-		return "", fmt.Errorf("Write %s: %w", path, err)
+		return "", fmt.Errorf("Writing %s: %w", path, err)
 	}
 	_, err = f.WriteString(data)
 	err = errors.Join(err, f.Chmod(0o644), f.Close())
 	if err != nil {
 		os.Remove(f.Name())
-		return "", fmt.Errorf("Write %s: %w", path, err)
+		return "", fmt.Errorf("Writing %s: %w", path, err)
 	}
 	return f.Name(), nil
 }
@@ -187,7 +187,7 @@ func readInside(l *attach.List, path string) ([]byte, error) {
 		}
 		data, err := readNoFollow(filepath.Join(m.Source, strings.TrimPrefix(path, m.Dest)))
 		if err != nil {
-			return nil, fmt.Errorf("Read %s: %w", path, err)
+			return nil, fmt.Errorf("Reading %s: %w", path, err)
 		}
 		return data, nil
 	}

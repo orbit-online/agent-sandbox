@@ -46,7 +46,7 @@ func call(socket string, request any) (map[string]json.RawMessage, error) {
 	}
 	var answer map[string]json.RawMessage
 	if err := json.NewDecoder(conn).Decode(&answer); err != nil {
-		return nil, fmt.Errorf("Read the broker's answer: %w", err)
+		return nil, fmt.Errorf("Reading the broker's answer: %w", err)
 	}
 	if e, ok := answer["error"]; ok {
 		var msg string

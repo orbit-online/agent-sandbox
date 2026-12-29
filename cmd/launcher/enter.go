@@ -119,7 +119,7 @@ func enter(cfg *config, app int, vars, cmd []string) error {
 
 func closeInherited() error {
 	if err := unix.CloseRange(3, math.MaxUint32, unix.CLOSE_RANGE_CLOEXEC); err != nil {
-		return fmt.Errorf("Close the caller's descriptors: %w", err)
+		return fmt.Errorf("Closing the caller's descriptors: %w", err)
 	}
 	return nil
 }
@@ -230,7 +230,7 @@ func activateUnit(cfg *config) (running bool, err error) {
 	}
 	if out, err := exec.Command(cfg.Tools.Systemctl, "--user", "kill", "--kill-whom=main", "--signal=SIGUSR1",
 		cfg.Unit).CombinedOutput(); err != nil {
-		return true, fmt.Errorf("Bring %s's window to the front: %w: %s", cfg.Unit, err, out)
+		return true, fmt.Errorf("Bringing %s's window to the front: %w: %s", cfg.Unit, err, out)
 	}
 	return true, nil
 }

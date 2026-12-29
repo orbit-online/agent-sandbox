@@ -33,7 +33,7 @@ func prepareBinds(binds []bindSource) error {
 		case attach.MissingSkip:
 		case attach.MissingCreate:
 			if err := makeSource(b.Src); err != nil {
-				return fmt.Errorf("Make the bind source: %w", err)
+				return fmt.Errorf("Making the bind source: %w", err)
 			}
 		default:
 			return fmt.Errorf("Bind source %s: missing is %q", b.Src, b.Missing)

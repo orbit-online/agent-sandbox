@@ -59,7 +59,7 @@ type List struct {
 func Load(path string, extra ...Mount) (*List, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("Read the mount list: %w", err)
+		return nil, fmt.Errorf("Reading the mount list: %w", err)
 	}
 	l, err := decode(bytes.NewReader(data))
 	if err == nil {
@@ -125,7 +125,7 @@ var Executable = os.Executable
 func (l *List) Into(user, mnt, uts, net *os.File) error {
 	self, err := Executable()
 	if err != nil {
-		return fmt.Errorf("Find own executable: %w", err)
+		return fmt.Errorf("Finding own executable: %w", err)
 	}
 	data, err := json.Marshal(l)
 	if err != nil {
@@ -134,7 +134,7 @@ func (l *List) Into(user, mnt, uts, net *os.File) error {
 	cmd := mounttree.Command(self, user, mnt, uts, []*os.File{net}, "attach")
 	cmd.Stdin = bytes.NewReader(data)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("Attach the launcher's mounts: %s (%w)", strings.TrimSpace(string(out)), err)
+		return fmt.Errorf("Attaching the launcher's mounts: %s (%w)", strings.TrimSpace(string(out)), err)
 	}
 	return nil
 }
@@ -154,12 +154,12 @@ func Helper(in io.Reader) error {
 	// The kernel mounts a sysfs only for a caller with CAP_SYS_ADMIN over its network namespace, and shows that
 	// namespace's devices in it
 	if err := unix.Setns(6, unix.CLONE_NEWNET); err != nil {
-		return fmt.Errorf("Join the sandbox's network namespace: %w (%s)", err, mounttree.Credentials())
+		return fmt.Errorf("Joining the sandbox's network namespace: %w (%s)", err, mounttree.Credentials())
 	}
 	// A mount namespace of its own, copied from the host's, to clone the sources in: open_tree clones only from the
 	// caller's own
 	if err := unix.Unshare(unix.CLONE_FS | unix.CLONE_NEWNS); err != nil {
-		return fmt.Errorf("Unshare a mount namespace: %w (%s)", err, mounttree.Credentials())
+		return fmt.Errorf("Unsharing a mount namespace: %w (%s)", err, mounttree.Credentials())
 	}
 	mounts := slices.Clone(l.Mounts)
 	// DepthOrder (L12): a mount after every mount above its destination, so none lands on a mount point another hides
@@ -171,7 +171,7 @@ func Helper(in io.Reader) error {
 		}
 	}
 	if err := unix.Setns(4, unix.CLONE_NEWNS); err != nil {
-		return fmt.Errorf("Join the app's mount namespace: %w (%s)", err, mounttree.Credentials())
+		return fmt.Errorf("Joining the app's mount namespace: %w (%s)", err, mounttree.Credentials())
 	}
 	root, err := nofollow.Root()
 	if err != nil {
@@ -198,7 +198,7 @@ func Helper(in io.Reader) error {
 	for i, m := range mounts {
 		if m.Type == TypeTmpfs && !m.RW {
 			if err := unix.MountSetattr(trees[i].fd, "", unix.AT_EMPTY_PATH, &unix.MountAttr{Attr_set: unix.MOUNT_ATTR_RDONLY}); err != nil {
-				return fmt.Errorf("%s: Remount read-only: %w", m.Dest, err)
+				return fmt.Errorf("%s: Remounting read-only: %w", m.Dest, err)
 			}
 		}
 	}
@@ -206,7 +206,7 @@ func Helper(in io.Reader) error {
 	// so a child released by a crash before here runs no app
 	ro := unix.MountAttr{Attr_set: unix.MOUNT_ATTR_RDONLY}
 	if err := unix.MountSetattr(root, "", unix.AT_EMPTY_PATH, &ro); err != nil {
-		return fmt.Errorf("Remount / read-only: %w", err)
+		return fmt.Errorf("Remounting / read-only: %w", err)
 	}
 	return nil
 }
@@ -253,7 +253,7 @@ func (l *List) clone(m Mount) (tree, error) {
 	}
 	fd, err := mounttree.Clone(src, !m.RW, true)
 	if err != nil {
-		return tree{}, fmt.Errorf("Clone %s: %w", m.Source, err)
+		return tree{}, fmt.Errorf("Cloning %s: %w", m.Source, err)
 	}
 	return tree{fd: fd, dir: st.Mode&unix.S_IFMT == unix.S_IFDIR}, nil
 }
@@ -262,7 +262,7 @@ func (l *List) clone(m Mount) (tree, error) {
 func newFs(fs string, attr int, opts ...string) (tree, error) {
 	fc, err := unix.Fsopen(fs, unix.FSOPEN_CLOEXEC)
 	if err != nil {
-		return tree{}, fmt.Errorf("Open a %s: %w", fs, err)
+		return tree{}, fmt.Errorf("Opening a %s: %w", fs, err)
 	}
 	defer unix.Close(fc)
 	for i := 0; i+1 < len(opts); i += 2 {
@@ -271,11 +271,11 @@ func newFs(fs string, attr int, opts ...string) (tree, error) {
 		}
 	}
 	if err := unix.FsconfigCreate(fc); err != nil {
-		return tree{}, fmt.Errorf("Create a %s: %w", fs, err)
+		return tree{}, fmt.Errorf("Creating a %s: %w", fs, err)
 	}
 	fd, err := unix.Fsmount(fc, unix.FSMOUNT_CLOEXEC, attr)
 	if err != nil {
-		return tree{}, fmt.Errorf("Mount a %s: %w", fs, err)
+		return tree{}, fmt.Errorf("Mounting a %s: %w", fs, err)
 	}
 	return tree{fd: fd, dir: true}, nil
 }
@@ -291,7 +291,7 @@ func place(root int, dest string, t tree) error {
 		beforeMove(dest)
 	}
 	if err := unix.MoveMount(t.fd, "", point, "", unix.MOVE_MOUNT_F_EMPTY_PATH|unix.MOVE_MOUNT_T_EMPTY_PATH); err != nil {
-		return fmt.Errorf("Attach: %w", err)
+		return fmt.Errorf("Attaching: %w", err)
 	}
 	// VerifyAfterMount (L15): a sandbox sharing a read-write bind's source can rename the mount point between its walk
 	// and the move, which follows the directory to its new name
@@ -319,7 +319,7 @@ func verify(root int, dest string, t tree) error {
 func mountID(fd int) (uint64, error) {
 	var stx unix.Statx_t
 	if err := unix.Statx(fd, "", unix.AT_EMPTY_PATH, unix.STATX_MNT_ID, &stx); err != nil {
-		return 0, fmt.Errorf("Get a mount id: %w", err)
+		return 0, fmt.Errorf("Getting a mount id: %w", err)
 	}
 	if stx.Mask&unix.STATX_MNT_ID == 0 {
 		return 0, errors.New("The kernel gives no mount id")

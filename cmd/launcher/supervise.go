@@ -121,7 +121,7 @@ func supervise(cfg *config, vars, args []string) error {
 	}
 	if err := cmd.Start(); err != nil {
 		stop()
-		return failStart(cfg, sp, fmt.Sprintf("Start the nixpak launcher: %v", err), began, tail)
+		return failStart(cfg, sp, fmt.Sprintf("Starting the nixpak launcher: %v", err), began, tail)
 	}
 	var pumps sync.WaitGroup
 	pumps.Add(2)
@@ -205,11 +205,11 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 	state := exec.Command(cfg.State, append(append([]string{}, cfg.HomeDirs...), "--", "home")...)
 	out, err := state.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("Prepare the sandbox home: %w: %s", err, out)
+		return fmt.Errorf("Preparing the sandbox home: %w: %s", err, out)
 	}
 	// What it went on without, such as a config of the app it couldn't merge
 	if len(bytes.TrimSpace(out)) > 0 {
-		slog.Warn("Prepare the sandbox home", "output", strings.TrimSpace(string(out)))
+		slog.Warn("Preparing the sandbox home", "output", strings.TrimSpace(string(out)))
 	}
 	// The DNS of the host unread is no reason to fail the start: follow reads it again
 	if err := dns.update(); errors.Is(err, errUnread) {
@@ -231,7 +231,7 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 	root := exec.Command(cfg.Tools.NixStore, "--add-root", filepath.Join(runtime, cfg.StoreRootsLink), "--realise",
 		cfg.StoreRoots)
 	if out, err := root.CombinedOutput(); err != nil {
-		return fmt.Errorf("Root the sandbox closure: %w: %s", err, out)
+		return fmt.Errorf("Rooting the sandbox closure: %w: %s", err, out)
 	}
 	if err := writeIdentity(cfg.Identity, cfg.Shell, cfg.User); err != nil {
 		return err
@@ -254,7 +254,7 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 				journal.Wrap(cfg.Tools.SystemdCat, cfg.Journal, "permissions-broker", p.Broker, "serve", p.Config)...)
 			out, err := exec.Command(cfg.Tools.SystemdRun, args...).CombinedOutput()
 			if err != nil {
-				return fmt.Errorf("Start the permissions broker: %w: %s", err, out)
+				return fmt.Errorf("Starting the permissions broker: %w: %s", err, out)
 			}
 		}
 	}

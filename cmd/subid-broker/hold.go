@@ -17,7 +17,7 @@ func holdClient(args []string) int {
 	if len(args) != 1 {
 		err = errors.New("Usage: sandbox-hold <pid>")
 	} else if pid, err = strconv.Atoi(args[0]); err != nil {
-		err = fmt.Errorf("Parse pid %q: %w", args[0], err)
+		err = fmt.Errorf("Parsing pid %q: %w", args[0], err)
 	}
 	if err == nil {
 		err = request("hold\n", pid)
@@ -32,7 +32,7 @@ func holdClient(args []string) int {
 func peer(conn *net.UnixConn) (int, int, error) {
 	raw, err := conn.SyscallConn()
 	if err != nil {
-		return 0, -1, fmt.Errorf("Get client socket: %w", err)
+		return 0, -1, fmt.Errorf("Getting client socket: %w", err)
 	}
 	var cred *unix.Ucred
 	peerPidfd := -1
@@ -42,7 +42,7 @@ func peer(conn *net.UnixConn) (int, int, error) {
 			peerPidfd, credErr = unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_PEERPIDFD)
 		}
 	}); err != nil || credErr != nil {
-		return 0, -1, fmt.Errorf("Get client credentials: %w", errors.Join(err, credErr))
+		return 0, -1, fmt.Errorf("Getting client credentials: %w", errors.Join(err, credErr))
 	}
 	return int(cred.Uid), peerPidfd, nil
 }
@@ -77,13 +77,13 @@ func (srv *server) hold(conn *net.UnixConn, targetPidfd int) error {
 func sandboxUserns(bwrap, bwrapPidfd int) (int, error) {
 	data, err := proc.Children(bwrap)
 	if err != nil {
-		return -1, fmt.Errorf("Read bwrap's children: %w", err)
+		return -1, fmt.Errorf("Reading bwrap's children: %w", err)
 	}
 	child := 0
 	for _, f := range data {
 		pid, err := strconv.Atoi(f)
 		if err != nil {
-			return -1, fmt.Errorf("Parse bwrap's child %q: %w", f, err)
+			return -1, fmt.Errorf("Parsing bwrap's child %q: %w", f, err)
 		}
 		if _, nsInit, err := proc.Parent(pid); err == nil && nsInit {
 			if child != 0 {
@@ -97,7 +97,7 @@ func sandboxUserns(bwrap, bwrapPidfd int) (int, error) {
 	}
 	fd, err := unix.Open(fmt.Sprintf("/proc/%d/ns/user", child), unix.O_RDONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return -1, fmt.Errorf("Open the user namespace of bwrap's child: %w", err)
+		return -1, fmt.Errorf("Opening the user namespace of bwrap's child: %w", err)
 	}
 	// The child's pid named bwrap's child while bwrap lives: as its init, the child ends bwrap when it exits
 	if ppid, _, err := proc.Parent(child); err != nil || ppid != bwrap || !proc.Alive(bwrapPidfd) {
@@ -128,7 +128,7 @@ func authorizeHold(sandbox, clientPidfd, uid, targetPidfd int) (*heldNs, error) 
 	owner, err := unix.IoctlRetInt(mnt, unix.NS_GET_USERNS)
 	if err != nil {
 		ns.close()
-		return nil, fmt.Errorf("Get the owner of process %d's mount namespace: %w", pid, err)
+		return nil, fmt.Errorf("Getting the owner of process %d's mount namespace: %w", pid, err)
 	}
 	defer unix.Close(owner)
 	parent, err := unix.IoctlRetInt(owner, unix.NS_GET_PARENT)

@@ -46,7 +46,7 @@ func main() {
 	journal.Setup()
 	opts, err := docopt.ParseDoc(usage)
 	if err != nil {
-		slog.Error("Parse arguments", "err", err)
+		slog.Error("Parsing arguments", "err", err)
 		os.Exit(2)
 	}
 	if err := run(opts, hooksConfig, 0); errors.Is(err, errHooks) {

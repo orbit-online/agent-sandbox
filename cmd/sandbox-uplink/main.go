@@ -52,7 +52,7 @@ func main() {
 	journal.Setup()
 	opts, err := docopt.ParseDoc(usage)
 	if err != nil {
-		slog.Error("Parse arguments", "err", err)
+		slog.Error("Parsing arguments", "err", err)
 		os.Exit(2)
 	}
 	names, _ := opts["--uplink"].([]string)
@@ -78,7 +78,7 @@ func run(opts docopt.Opts, names []string) error {
 		}
 		file, _ := opts.String("<file>")
 		if err := os.WriteFile(file, []byte(einatConfig(ups, uplink.V4Block, v6)), 0o644); err != nil {
-			return fmt.Errorf("Write the einat config: %w", err)
+			return fmt.Errorf("Writing the einat config: %w", err)
 		}
 		slog.Info("Wrote the einat config", "uplinks", ups, "ipv4", uplink.V4Block, "ipv6", v6)
 		return nil

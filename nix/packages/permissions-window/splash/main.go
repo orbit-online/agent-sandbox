@@ -42,12 +42,12 @@ Options:
 func main() {
 	opts, err := docopt.ParseDoc(usage)
 	if err != nil {
-		slog.Error("Parse arguments", "err", err)
+		slog.Error("Parsing arguments", "err", err)
 		os.Exit(2)
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		slog.Error("Find the executable", "err", err)
+		slog.Error("Finding the executable", "err", err)
 		os.Exit(1)
 	}
 	qmlPath := filepath.Join(filepath.Dir(exe), "../share/sandbox-splash/Splash.qml")

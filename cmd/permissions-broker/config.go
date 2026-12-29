@@ -32,10 +32,10 @@ func readConfig(path string) (config, error) {
 	var cfg config
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return cfg, fmt.Errorf("Read config: %w", err)
+		return cfg, fmt.Errorf("Reading config: %w", err)
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return cfg, fmt.Errorf("Parse config %s: %w", path, err)
+		return cfg, fmt.Errorf("Parsing config %s: %w", path, err)
 	}
 	if cfg.Agent == "" {
 		cfg.Agent = "The agent"

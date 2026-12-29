@@ -34,7 +34,7 @@ func (s *state) apply(line []byte) error {
 		Activate *string  `json:"activate"`
 	}
 	if err := json.Unmarshal(line, &l); err != nil {
-		return fmt.Errorf("Read a line from the launcher: %w", err)
+		return fmt.Errorf("Reading a line from the launcher: %w", err)
 	}
 	if l.Dark != nil {
 		s.Dark = *l.Dark

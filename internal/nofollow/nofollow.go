@@ -47,9 +47,9 @@ func Open(root int, path string, mk Make) (int, error) {
 			}
 		}
 		if at := "/" + strings.Join(names[:i+1], "/"); errors.Is(err, errLink) {
-			return -1, fmt.Errorf("Open %s: %s is %w", path, at, err)
+			return -1, fmt.Errorf("Opening %s: %s is %w", path, at, err)
 		} else if err != nil {
-			return -1, fmt.Errorf("Open %s at %s: %w", path, at, err)
+			return -1, fmt.Errorf("Opening %s at %s: %w", path, at, err)
 		}
 		cur = next
 	}

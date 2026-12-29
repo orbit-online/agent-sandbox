@@ -48,22 +48,22 @@ func pinSandbox(pid, pidfd int) (*sandbox, error) {
 	s := &sandbox{pid: pid, pidfd: pidfd}
 	var err error
 	if s.mnt, err = os.Open(fmt.Sprintf("/proc/%d/ns/mnt", pid)); err != nil {
-		return nil, fmt.Errorf("Open the sandbox's mount namespace: %w", err)
+		return nil, fmt.Errorf("Opening the sandbox's mount namespace: %w", err)
 	}
 	if s.uts, err = os.Open(fmt.Sprintf("/proc/%d/ns/uts", pid)); err != nil {
 		s.close()
-		return nil, fmt.Errorf("Open the sandbox's uts namespace: %w", err)
+		return nil, fmt.Errorf("Opening the sandbox's uts namespace: %w", err)
 	}
 	ownerFd, err := unix.IoctlRetInt(int(s.mnt.Fd()), unix.NS_GET_USERNS)
 	if err != nil {
 		s.close()
-		return nil, fmt.Errorf("Find the owner of the sandbox's mount namespace: %w", err)
+		return nil, fmt.Errorf("Finding the owner of the sandbox's mount namespace: %w", err)
 	}
 	s.userns = os.NewFile(uintptr(ownerFd), "userns")
 	parentFd, err := unix.IoctlRetInt(ownerFd, unix.NS_GET_PARENT)
 	if err != nil {
 		s.close()
-		return nil, fmt.Errorf("Find the parent of the sandbox's user namespace: %w", err)
+		return nil, fmt.Errorf("Finding the parent of the sandbox's user namespace: %w", err)
 	}
 	parentNs := os.NewFile(uintptr(parentFd), "userns")
 	defer parentNs.Close()

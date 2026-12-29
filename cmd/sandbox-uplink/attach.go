@@ -47,7 +47,7 @@ type loader struct {
 func load(object, dir string, v4, v6 netip.Prefix) (*loader, error) {
 	spec, err := ebpf.LoadCollectionSpec(object)
 	if err != nil {
-		return nil, fmt.Errorf("Read %s: %w", object, err)
+		return nil, fmt.Errorf("Reading %s: %w", object, err)
 	}
 	mask := net.CIDRMask(v4.Bits(), 32)
 	for name, v := range map[string]any{
@@ -56,7 +56,7 @@ func load(object, dir string, v4, v6 netip.Prefix) (*loader, error) {
 		"v6_block": [6]byte(v6.Addr().AsSlice()[:6]),
 	} {
 		if err := spec.Variables[name].Set(v); err != nil {
-			return nil, fmt.Errorf("Set %s: %w", name, err)
+			return nil, fmt.Errorf("Setting %s: %w", name, err)
 		}
 	}
 	// Before the programs: pre reads the gateways map, and a pin of another shape is replaced first
@@ -75,14 +75,14 @@ func load(object, dir string, v4, v6 netip.Prefix) (*loader, error) {
 			if errors.As(err, &ve) {
 				slog.Error("Verifier", "log", fmt.Sprintf("%+v", ve))
 			}
-			return nil, fmt.Errorf("Load %s: %w", object, err)
+			return nil, fmt.Errorf("Loading %s: %w", object, err)
 		}
 	}
 	coll := colls[0]
 	// The kernel pins 0600
 	for _, m := range []string{"sandboxes", "mdns"} {
 		if err := os.Chmod(filepath.Join(dir, m), 0o660); err != nil {
-			return nil, fmt.Errorf("Open the %s map to its group: %w", m, err)
+			return nil, fmt.Errorf("Opening the %s map to its group: %w", m, err)
 		}
 	}
 	sbx.reg, sbx.mdns = coll.Maps["sandboxes"], coll.Maps["mdns"]
@@ -98,7 +98,7 @@ func load(object, dir string, v4, v6 netip.Prefix) (*loader, error) {
 			ps[i] = c.Programs[name]
 			info, err := ps[i].Info()
 			if err != nil {
-				return nil, fmt.Errorf("Read program %s: %w", name, err)
+				return nil, fmt.Errorf("Reading program %s: %w", name, err)
 			}
 			is[i], _ = info.ID()
 		}
@@ -120,7 +120,7 @@ func pinOf(name string) (uplink, prog string, ok bool) {
 func (l *loader) unpinOthers(uplinks []string) error {
 	entries, err := os.ReadDir(l.dir)
 	if err != nil {
-		return fmt.Errorf("List %s: %w", l.dir, err)
+		return fmt.Errorf("Listing %s: %w", l.dir, err)
 	}
 	for _, e := range entries {
 		dev, prog, ok := pinOf(e.Name())
@@ -138,11 +138,11 @@ func (l *loader) unpinOthers(uplinks []string) error {
 func unpin(path string) error {
 	old, err := link.LoadPinnedLink(path, nil)
 	if err != nil {
-		return fmt.Errorf("Load %s: %w", path, err)
+		return fmt.Errorf("Loading %s: %w", path, err)
 	}
 	defer old.Close()
 	if err := old.Unpin(); err != nil {
-		return fmt.Errorf("Unpin %s: %w", path, err)
+		return fmt.Errorf("Unpinning %s: %w", path, err)
 	}
 	return nil
 }
@@ -187,13 +187,13 @@ func (l *loader) adopt(uplink string, ifindex int, h hook) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("Load %s: %w", path, err)
+		return fmt.Errorf("Loading %s: %w", path, err)
 	}
 	info, err := pinned.Info()
 	if err == nil && info.TCX() != nil && int(info.TCX().Ifindex) == ifindex {
 		if err := pinned.Update(l.progs[h.prog][0]); err != nil {
 			pinned.Close()
-			return fmt.Errorf("Update %s: %w", path, err)
+			return fmt.Errorf("Updating %s: %w", path, err)
 		}
 		l.links[key] = pinned
 		l.inst[key] = 0
@@ -212,7 +212,7 @@ func (l *loader) place(uplink string, ifindex int, h hook) error {
 	key := pinName(uplink, h.prog)
 	q, err := link.QueryPrograms(link.QueryOptions{Target: ifindex, Attach: h.attach})
 	if err != nil {
-		return fmt.Errorf("Query %s on %s: %w", h.attach, uplink, err)
+		return fmt.Errorf("Querying %s on %s: %w", h.attach, uplink, err)
 	}
 	ids := make([]ebpf.ProgramID, 0, len(q.Programs))
 	for _, p := range q.Programs {
@@ -265,12 +265,12 @@ func (l *loader) place(uplink string, ifindex int, h hook) error {
 	}
 	ln, err := link.AttachTCX(link.TCXOptions{Interface: ifindex, Program: l.progs[h.prog][next], Attach: h.attach, Anchor: anchor})
 	if err != nil {
-		return fmt.Errorf("Attach %s: %w", key, err)
+		return fmt.Errorf("Attaching %s: %w", key, err)
 	}
 	if mine != 0 {
 		if err := l.links[key].Unpin(); err != nil {
 			ln.Close()
-			return fmt.Errorf("Unpin %s: %w", path, err)
+			return fmt.Errorf("Unpinning %s: %w", path, err)
 		}
 		l.links[key].Close()
 		delete(l.links, key)
@@ -278,7 +278,7 @@ func (l *loader) place(uplink string, ifindex int, h hook) error {
 	l.inst[key] = next
 	if err := ln.Pin(path); err != nil {
 		ln.Close()
-		return fmt.Errorf("Pin %s: %w", path, err)
+		return fmt.Errorf("Pinning %s: %w", path, err)
 	}
 	l.links[key] = ln
 	if mine != 0 {

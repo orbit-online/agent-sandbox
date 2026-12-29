@@ -48,7 +48,7 @@ var notifyMature = time.Second
 func Ask(ctx context.Context, p Prompt) (string, error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
-		return "", fmt.Errorf("Connect to the session bus: %w", err)
+		return "", fmt.Errorf("Connecting to the session bus: %w", err)
 	}
 	defer conn.Close()
 	return askOn(ctx, conn, p)
@@ -60,7 +60,7 @@ func Ask(ctx context.Context, p Prompt) (string, error) {
 func askOn(ctx context.Context, conn *dbus.Conn, p Prompt) (string, error) {
 	match := []dbus.MatchOption{dbus.WithMatchObjectPath(notifyPath), dbus.WithMatchInterface(notifyIface)}
 	if err := conn.AddMatchSignal(match...); err != nil {
-		return "", fmt.Errorf("Watch the notifications: %w", err)
+		return "", fmt.Errorf("Watching the notifications: %w", err)
 	}
 	signals := make(chan *dbus.Signal, 64)
 	conn.Signal(signals)
@@ -75,7 +75,7 @@ func askOn(ctx context.Context, conn *dbus.Conn, p Prompt) (string, error) {
 		var owner string
 		if err := conn.BusObject().CallWithContext(ctx, "org.freedesktop.DBus.GetNameOwner", 0, notifyName).
 			Store(&owner); err != nil {
-			return "", fmt.Errorf("Find the notification server: %w", err)
+			return "", fmt.Errorf("Finding the notification server: %w", err)
 		}
 		click, label, hint := bodyClick(ctx, server, p)
 		if early {
@@ -99,7 +99,7 @@ func askOn(ctx context.Context, conn *dbus.Conn, p Prompt) (string, error) {
 			if ctx.Err() != nil {
 				return "deny", nil
 			}
-			return "", fmt.Errorf("Post the notification: %w", err)
+			return "", fmt.Errorf("Posting the notification: %w", err)
 		}
 		if posted != id {
 			id, shown = posted, time.Now()

@@ -21,7 +21,7 @@ func parseAddress(addr string) ([]*net.UnixAddr, error) {
 			k, v, _ := strings.Cut(kv, "=")
 			val, err := dbus.UnescapeBusAddressValue(v)
 			if err != nil {
-				return nil, fmt.Errorf("Parse bus address %q: %w", addr, err)
+				return nil, fmt.Errorf("Parsing bus address %q: %w", addr, err)
 			}
 			switch k {
 			case "path":
@@ -46,5 +46,5 @@ func dialBus(addrs []*net.UnixAddr) (*net.UnixConn, error) {
 		}
 		errs = append(errs, err)
 	}
-	return nil, fmt.Errorf("Connect to the bus: %w", errors.Join(errs...))
+	return nil, fmt.Errorf("Connecting to the bus: %w", errors.Join(errs...))
 }
