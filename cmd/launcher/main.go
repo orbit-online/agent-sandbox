@@ -174,7 +174,7 @@ func run(cfg *config, path string, opts docopt.Opts) error {
 		varsFile, _ := opts.String("--vars-file")
 		return superviseOnce(cfg, varsFile, vars, args)
 	case opts["store-sync"] == true:
-		return syncStore(cfg, nil)
+		return syncStore(cfg, nil, nil)
 	}
 	scheme, _ := opts.String("<scheme>")
 	return setTheme(cfg, scheme)

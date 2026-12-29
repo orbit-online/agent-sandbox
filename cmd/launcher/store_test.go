@@ -17,8 +17,12 @@ func TestSyncStoreFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	var seen []float64
-	if err := syncStore(w.cfg, func(f float64) { seen = append(seen, f) }); err != nil {
+	removed := 0
+	if err := syncStore(w.cfg, func() { removed++ }, func(f float64) { seen = append(seen, f) }); err != nil {
 		t.Fatal(err)
+	}
+	if removed != 1 {
+		t.Errorf("Told of the removal %d times", removed)
 	}
 	if _, err := os.Stat(planted); err == nil {
 		t.Error("nix/ kept without a record")
@@ -39,8 +43,11 @@ func TestSyncStoreFresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.Remove(filepath.Join(w.dir, "missing"))
-	if err := syncStore(w.cfg, nil); err != nil {
+	if err := syncStore(w.cfg, func() { removed++ }, nil); err != nil {
 		t.Fatal(err)
+	}
+	if removed != 1 {
+		t.Errorf("Told of a removal with the store recorded: %d", removed)
 	}
 	if _, err := os.Stat(planted); err != nil {
 		t.Error("nix/ deleted though recorded")
@@ -49,7 +56,7 @@ func TestSyncStoreFresh(t *testing.T) {
 
 func TestSyncStoreSwapped(t *testing.T) {
 	w := newWorld(t)
-	if err := syncStore(w.cfg, nil); err != nil {
+	if err := syncStore(w.cfg, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	store := filepath.Join(w.cfg.StateDir, "nix/store")
@@ -59,14 +66,14 @@ func TestSyncStoreSwapped(t *testing.T) {
 	if err := os.Symlink(w.dir, store); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncStore(w.cfg, nil); err == nil || !strings.Contains(err.Error(), "is a link") {
+	if err := syncStore(w.cfg, nil, nil); err == nil || !strings.Contains(err.Error(), "is a link") {
 		t.Errorf("A link: %v", err)
 	}
 	os.Remove(store)
 	if err := os.Mkdir(store, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncStore(w.cfg, nil); err != nil {
+	if err := syncStore(w.cfg, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(store + ".orig"); err == nil {
@@ -86,7 +93,7 @@ func TestSyncStoreElsewhere(t *testing.T) {
 	if err := os.WriteFile(other, []byte("1:2\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := syncStore(w.cfg, nil); err != nil {
+	if err := syncStore(w.cfg, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(planted); err == nil {

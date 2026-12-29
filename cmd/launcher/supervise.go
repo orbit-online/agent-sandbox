@@ -217,7 +217,7 @@ func prepare(cfg *config, p *progress, dns *dns) error {
 	} else if err != nil {
 		return err
 	}
-	err = syncStore(cfg, p.copying)
+	err = syncStore(cfg, p.removing, p.copying)
 	p.copied()
 	if err != nil {
 		return err

@@ -15,7 +15,7 @@ import (
 
 // The store is the sandbox's to write, so Nix works on it only through cfg.State, confined to the sources of /nix and
 // /nix/store; the stream it imports comes from the host store
-func syncStore(cfg *config, progress func(float64)) error {
+func syncStore(cfg *config, removing func(), progress func(float64)) error {
 	dirs := []string{cfg.NixDir, cfg.StoreDir}
 	// nixpak binds the store directory on its own, following a link there on the host. Nothing runs in the sandbox now
 	if fi, err := os.Lstat(cfg.StoreDir); err == nil && fi.Mode()&os.ModeSymlink != 0 {
@@ -41,6 +41,9 @@ func syncStore(cfg *config, progress func(float64)) error {
 		if len(stale) > 0 {
 			fmt.Fprintf(os.Stderr, "%s: %s isn't the store directory this launcher recorded, so %s is deleted and the "+
 				"closure copied afresh\n", progName(cfg), cfg.StoreDir, strings.Join(stale, " and "))
+			if removing != nil {
+				removing()
+			}
 			rm := exec.Command(cfg.Tools.Unshare, append([]string{"--map-auto", "--map-root-user", "rm", "-rf", "--"},
 				stale...)...)
 			// unshare runs newuidmap and newgidmap from PATH

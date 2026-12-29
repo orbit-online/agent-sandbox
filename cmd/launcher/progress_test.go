@@ -177,6 +177,15 @@ func TestCopySegment(t *testing.T) {
 	if p.shown < p.copyTo || p.shown > p.copyTo+0.01 {
 		t.Errorf("Back to the steps at %v, the copy ended at %v", p.shown, p.copyTo)
 	}
+	// A removal ahead of the copy starts the segment, and the copy goes on in it
+	p = newProgress(&splash{}, time.Now(), hist)
+	p.shown = 0.2
+	p.removing()
+	began := p.pause
+	p.copying(0.5)
+	if began.IsZero() || p.pause != began || p.copyFrom != 0.2 {
+		t.Errorf("A copy after a removal: paused %v then %v, from %v", began, p.pause, p.copyFrom)
+	}
 	// Without history the copy shows its own progress
 	p = newProgress(&splash{}, time.Now(), nil)
 	p.copying(0.5)

@@ -128,7 +128,12 @@ func (p *progress) mark(name string, at time.Time) {
 // A copy runs from a few paths to the whole closure, so no history tells how long it takes: the bar goes by its time
 // so far over that time extrapolated from f plus the rest of the start, which only grows and ends where the rest of
 // the start takes over
-func (p *progress) copying(f float64) {
+func (p *progress) copying(f float64) { p.storeStep("Copying the sandbox programs", f) }
+
+// A store that can't be kept goes before its copy, in the same segment
+func (p *progress) removing() { p.storeStep("Removing the old Nix store", 0) }
+
+func (p *progress) storeStep(text string, f float64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := time.Now()
@@ -141,7 +146,7 @@ func (p *progress) copying(f float64) {
 		g = p.copyFrom + (1-p.copyFrom)*p.copyShare(f, now)
 	}
 	p.shown = max(p.shown, g)
-	p.sp.step("Copying the sandbox programs", &p.shown)
+	p.sp.step(text, &p.shown)
 }
 
 // copyShare is the share of the copy in what the start had left when the copy began, with f of it done. Under mu
