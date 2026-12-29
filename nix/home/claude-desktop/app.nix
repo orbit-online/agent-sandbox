@@ -29,8 +29,8 @@ let
 in
 {
   options.package =
-    lib.mkPackageOption inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system} "claude-desktop"
-      { pkgsText = "inputs.llm-agents.packages.\${system}"; };
+    lib.mkPackageOption (inputs.llm-agents.overlays.shared-nixpkgs pkgs pkgs).llm-agents "claude-desktop"
+      { pkgsText = "(inputs.llm-agents.overlays.shared-nixpkgs pkgs pkgs).llm-agents"; };
   options.permissions.mounts = mkOption {
     type = types.attrsOf (
       types.submodule {

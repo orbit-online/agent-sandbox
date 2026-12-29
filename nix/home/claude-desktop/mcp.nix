@@ -29,7 +29,7 @@ let
       args = lib.attrNames (lib.filterAttrs (_: b: b.enable && b.mcp) config.permissions.mounts);
     };
     claude-code = {
-      command = lib.getExe inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system}.claude-code;
+      command = lib.getExe (inputs.llm-agents.overlays.shared-nixpkgs pkgs pkgs).llm-agents.claude-code;
       args = [
         "mcp"
         "serve"
