@@ -10,7 +10,6 @@ import (
 	"sync"
 )
 
-// sandbox-splash of the permissions-window package
 type splash struct {
 	aborted   chan struct{}
 	continued chan struct{}
@@ -22,7 +21,7 @@ type splash struct {
 	enc *json.Encoder
 }
 
-// The splash keeps what a line leaves out
+// Omitted fields retain their previous values across messages.
 type splashState struct {
 	Dark     *bool    `json:"dark,omitempty"`
 	Text     string   `json:"text,omitempty"`
@@ -82,7 +81,6 @@ func (s *splash) send(st splashState) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.enc != nil && s.enc.Encode(st) != nil {
-		// It went away: the user closed it, or it failed
 		s.enc = nil
 	}
 }
@@ -99,7 +97,7 @@ func (s *splash) up() bool {
 
 func (s *splash) dark(dark bool) { s.send(splashState{Dark: &dark}) }
 
-// Holds the start of the helper until it returns
+// Startup blocks until the user acknowledges the warning.
 func (s *splash) warn(text, detail string) {
 	if !s.up() {
 		return
@@ -114,7 +112,7 @@ func (s *splash) warn(text, detail string) {
 	s.send(splashState{Warning: &none, Host: &none})
 }
 
-// Its stdin closing tells it to quit
+// The splash exits on EOF.
 func (s *splash) close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

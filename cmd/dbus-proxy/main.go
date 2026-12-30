@@ -72,7 +72,7 @@ func run(opts docopt.Opts) error {
 		return err
 	}
 	defer l.Close()
-	// The launcher reads this line as the proxy being up
+	// The launcher waits for this log message before starting the app.
 	slog.Info("Listening", "path", path)
 	go func() { served <- p.Serve(l) }()
 	if s, ok := opts["--fd"].(string); ok {

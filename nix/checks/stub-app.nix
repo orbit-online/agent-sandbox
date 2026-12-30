@@ -34,7 +34,6 @@ let
       bus=''${BASH_REMATCH[1]}
     fi
     echo "$$ $(ns net) $(ns mnt) $(ns pid) $caps $bus" >>"$HOME/stub-app.log"
-    # A window that takes its time.
     if [[ -e $HOME/stub-slow-ready ]]; then
       ${lib.getExe' coreutils "rm"} "$HOME/stub-slow-ready"
       ${lib.getExe' coreutils "sleep"} 5
@@ -76,7 +75,6 @@ let
             lib.mapAttrsToList (n: text: "cp ${builtins.toFile n text} $out/share/applications/${n}\n") desktopFiles
           )
       }
-      # The icon of the .desktop files and the splash.
       mkdir -p $out/share/icons/hicolor/256x256/apps
       cp ${../home/sandbox/assets/orbit-landskab-farve.svg} $out/share/icons/hicolor/256x256/apps/${program}.svg
       # Unpacked like the native modules of the real app, so app.asar.unpacked exists.

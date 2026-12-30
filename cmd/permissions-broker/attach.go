@@ -131,7 +131,7 @@ func (b *broker) detachGrant(g *grant) {
 	}
 }
 
-// sb is nil when the sandbox is gone, and its mounts with it
+// If the sandbox has exited, sb is nil and its mounts are already gone.
 func cleanup(cfg config, sb *sandbox, clk clock) {
 	stopAllCalls(cfg.Sandbox)
 	removeLocks(cfg.Sandbox)

@@ -130,7 +130,7 @@ func history(cfg *config) []map[string]time.Duration {
 	return h
 }
 
-// A helper's last lines may still be on their way to journald when a failure shows them
+// Allow time for journald to receive the helper's final messages before displaying the error.
 const settle = 300 * time.Millisecond
 
 const hostLines = 50

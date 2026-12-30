@@ -90,7 +90,7 @@ in
   };
 
   config = lib.mkMerge [
-    # Also without hooks: a consumer gives files to the group (keys a hook reads) before it configures a hook
+    # Consumers may assign key files to this group before enabling a hook.
     (lib.mkIf config.agent-sandbox.network.enable { users.groups.sandbox-hooks = { }; })
     (lib.mkIf (all != [ ] && config.agent-sandbox.network.enable) {
       environment.etc."agent-sandbox/hooks.json".text = builtins.toJSON (
@@ -101,7 +101,6 @@ in
           })
         ) { inherit (cfg) start stop; }
       );
-      # setgid in permissions, as for netns-netkit
       security.wrappers.sandbox-hooks = {
         source = lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.sandbox-hooks;
         capabilities =

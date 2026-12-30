@@ -11,7 +11,7 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// In each direction.
+// The limit applies separately to each direction.
 const MaxPendingReplies = 8192
 
 type Verdict int

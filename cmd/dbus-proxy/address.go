@@ -9,7 +9,7 @@ import (
 	"github.com/godbus/dbus/v5"
 )
 
-// Unix transports only: the only kind a bus address names here.
+// Only Unix transports are supported.
 func parseAddress(addr string) ([]*net.UnixAddr, error) {
 	var out []*net.UnixAddr
 	for _, entry := range strings.Split(addr, ";") {

@@ -11,8 +11,8 @@ let
   inherit (lib) escapeShellArg;
   ids = sl.idsOf launcherName;
   app = sl.app.name;
-  # /run/current-system links into the system closure: the PATH tools, bash (SHELL) and the fallback locale archive
-  # of glibc come from this instead
+  # Keep PATH, SHELL and glibc's fallback locale archive independent of /run/current-system, which points into the
+  # host system closure.
   currentSystemSw = pkgs.buildEnv {
     name = "${app}-sw";
     paths = sl.sandboxPackagesOf config ++ config.build.sw;
@@ -33,8 +33,8 @@ let
   # module of nixpkgs links to /run/opengl-driver/share/egl/egl_external_platform.d/. Bound as the directory, that
   # link resolves to the drivers the gpu feature bundles, never into the system closure of the host
   ++ lib.optional config.features.gpu.enable "egl";
-  # Bound from here: the /etc of the host links into the store paths of its generation, which a host GC empties under
-  # a running sandbox. A source in /etc links within the tree, as in /etc/static (localtime to zoneinfo)
+  # Host GC can remove the generation behind /etc while the sandbox runs. Keep relative links such as localtime to
+  # zoneinfo within this tree.
   under = d: target: target == d || lib.hasPrefix "${d}/" target;
   etcFiles = lib.filterAttrs (
     _: e: e.enable && lib.any (d: under d e.target) etcEntries
@@ -61,7 +61,6 @@ let
     "/etc/${d}"
   ]) (lib.filter (d: lib.any (e: under d e.target) (lib.attrValues etcFiles)) etcEntries);
 
-  # Of the stock user units, only the targets and slices the units of the module need
   userUnits =
     let
       stock = "${osConfig.systemd.package}/example/systemd/user";
@@ -76,7 +75,7 @@ let
         lib.mapAttrsToList (n: text: "cp ${pkgs.writeText n text} $out/${n}
 ") config.build.userUnits
       )}
-      # The module's timers take their OnCalendar= from options (store.nix): refuse one systemd wouldn't parse
+      # Validate user-supplied OnCalendar expressions with systemd's parser.
       for t in $out/${app}-*.timer; do
         [[ -e $t ]] || continue
         while read -r spec; do
@@ -126,7 +125,6 @@ in
       osConfig.i18n.glibcLocales
     ];
     build.storeRoots = [
-      # The app in its FHS env (the app's modules)
       config.build.app
       sl.xdgOpen
       etc
@@ -150,11 +148,11 @@ in
             # Written by the bwrap of the launcher, mode parent
             "--ro-bind-data 22 /etc/subuid"
             "--ro-bind-data 23 /etc/subgid"
-            # The store again, as the root of a chroot store: buildFHSEnv puts a tmpfs on etc/ of its glibc (for
-            # ld.so.cache), which every process in the sandbox inherits, so with the default store a closure holding that
-            # glibc fails to verify, export or reach a build sandbox as it is. The outer /nix has no tmpfs. Opt-in, with
-            # `--store local?root=`: run, shell and develop need a store without a root, as the helper of a chroot store
-            # can't bind or overlay /nix/store over the locked mounts of the closure
+            # buildFHSEnv mounts a tmpfs over glibc's etc/ for ld.so.cache. That changes the files seen by
+            # verification, exports and sandboxed builds. Use `--store local?root=` to access the unmodified outer
+            # /nix.
+            # Keep this opt-in. For run, shell and develop the chroot helper would need to mount over locked paths
+            # in /nix/store.
             "--bind /nix ${sl.nixRoot}/nix"
           ]
           ++ lib.mapAttrsToList (

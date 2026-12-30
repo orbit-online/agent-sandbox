@@ -2,7 +2,6 @@ package main
 
 import "time"
 
-// Tests replace it with a fake they advance
 type clock interface {
 	now() time.Time
 	after(d time.Duration) <-chan time.Time

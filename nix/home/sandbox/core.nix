@@ -33,7 +33,6 @@ let
       else
         drv;
   };
-  # As NixOS builds /run/opengl-driver
   graphicsDrivers = pkgs.buildEnv {
     name = "graphics-drivers";
     paths = [ osConfig.hardware.graphics.package ] ++ osConfig.hardware.graphics.extraPackages;
@@ -215,9 +214,9 @@ in
         SHELL = "/run/current-system/sw/bin/bash";
         NIXOS_OZONE_WL = "1";
         AGENT_SANDBOX_NOTIFY.value = "\${XDG_RUNTIME_DIR}/agent-sandbox-notify.sock";
-        # Chromium takes the first desktop it knows. On GNOME it hands the tray its icon as a file in the /tmp of the
-        # sandbox, which the shell can't read; on COSMIC as pixmaps, with the same GTK theme and proxy settings. GLib
-        # and the checks of the app still find GNOME in the list
+        # Chromium uses the first desktop it recognizes. On GNOME it gives the tray a file in the sandbox's
+        # private /tmp. COSMIC sends pixmaps and uses the same GTK theme and proxy settings. Keep GNOME in the
+        # list for GLib and the app.
         XDG_CURRENT_DESKTOP = "\${XDG_CURRENT_DESKTOP:+\${XDG_CURRENT_DESKTOP/GNOME/COSMIC:GNOME}}";
       };
     permissions.mounts = {

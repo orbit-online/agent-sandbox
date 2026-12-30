@@ -35,7 +35,7 @@ func TestResolved(t *testing.T) {
 	servers := []resolvedServer{
 		{Ifindex: 2, Family: 2, Addr: ip("192.168.1.1")},
 		{Ifindex: 2, Family: 10, Addr: ip("2001:db8:1::1"), Port: 53},
-		// A port resolv.conf can't say
+		// resolv.conf cannot specify a port.
 		{Ifindex: 2, Family: 2, Addr: ip("192.168.1.2"), Port: 5353},
 		// The VPN's, by its link
 		{Ifindex: 5, Family: 2, Addr: ip("10.8.0.1")},

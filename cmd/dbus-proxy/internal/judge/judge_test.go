@@ -8,7 +8,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/dbus-proxy/internal/wire"
 )
 
-// For what a real bus won't let a test arrange.
 func testJudge(t *testing.T, config string) *Judge {
 	t.Helper()
 	rs, err := rules.Decode([]byte(config))

@@ -91,7 +91,7 @@ func runIn(nsenter, hook string, ns []*os.File, out io.Writer) error {
 	cmd.ExtraFiles = ns
 	cmd.Env = noEnv
 	cmd.Stdout, cmd.Stderr = out, out
-	// What it left running holding its output doesn't hold the start up
+	// A hook can exit while a descendant still holds its output pipe open.
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	if ctx.Err() != nil {

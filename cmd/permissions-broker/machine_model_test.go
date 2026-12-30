@@ -45,7 +45,7 @@ type model struct {
 	grants   map[string]*refGrant
 	gates    map[string]*refGate
 	standing []grantKey
-	// A restart forgets them
+	// A daemon restart clears this history.
 	ended              map[grantKey]bool
 	pending            []*refPending
 	shared, shareAsked bool

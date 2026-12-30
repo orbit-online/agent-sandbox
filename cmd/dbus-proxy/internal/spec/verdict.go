@@ -12,7 +12,6 @@ const (
 	Own
 )
 
-// What the model of the caller knows of one connection.
 type Rules interface {
 	// A unique name gets the highest level of the names the proxy saw it own, and the own name of the client TALK
 	// once its Hello is answered.

@@ -74,11 +74,9 @@ in
     type = lib.types.bool;
     default = true;
     description = ''
-      Join the netns of the sandbox to the network (netkit pair, DNS, `port` grants of the permissions broker). Off,
-      the sandbox keeps a netns of its own with `lo` alone, for local models say: it reaches servers of the host only
-      through host sockets of the permissions broker. `permissions.network.hooks` still run, and what they set up for
-      a device that `agent-sandbox.hooks.start` moved in is then the only network. For a link with port grants alone, leave this on and turn off
-      `permissions.network.uplink.enable`.
+      Connect the sandbox via netkit and allow the broker to grant ports.
+      Disable this to start with loopback alone. Network hooks can still configure other devices.
+      To keep port grants without LAN or Internet access, disable only `permissions.network.uplink.enable`.
     '';
   };
 
@@ -87,9 +85,9 @@ in
     default = net.enable;
     defaultText = lib.literalExpression "permissions.network.enable";
     description = ''
-      Allow the sandbox to reach the LAN and Internet through the netkit pair. Off, only the host user can
-      open connections through the pair, to granted ports. Both address families have routes for replies even
-      without a host uplink. No automatic DNS or mDNS. Devices added by hooks are independent.
+      Allow LAN and Internet access through netkit. When disabled, only the host user can initiate
+      connections over the pair, and only to granted ports. IPv4 and IPv6 replies still work.
+      Automatic DNS and mDNS require an uplink. Hooks can configure other devices independently.
       `features.notifications.enable` and `features.open-uri.enable` follow this option by default.
     '';
   };
@@ -99,10 +97,9 @@ in
     default = net.uplink.enable;
     defaultText = lib.literalExpression "permissions.network.uplink.enable";
     description = ''
-      mDNS (`.local` names) in the sandbox: queries go out of the uplink with the default route, from the address
-      of the host and port 5353, and the responses on the LAN come in, to a querier on port 5353 in the sandbox (avahi,
-      say; a legacy unicast query from another port gets no answer). Responses, probes and announcements of the sandbox stay in,
-      so the sandbox claims no names on the LAN.
+      Resolve `.local` names over the default uplink. Queries use the host address and UDP port 5353.
+      The client in the sandbox must also listen on port 5353. Legacy unicast queries get no reply.
+      The sandbox cannot advertise names on the LAN through this interface.
     '';
   };
 
@@ -111,13 +108,13 @@ in
     default = { };
     example = lib.literalExpression ''{ mesh = "''${meshAddr}"; }'';
     description = ''
-      Executables the launcher runs in the netns of the sandbox, by a name of your choosing, as the owner of its user
-      namespace (all capabilities over the netns, none on the host), once `eth0` is up (there is none without
-      `permissions.network.enable`) and `agent-sandbox.hooks.start` of the NixOS module ran, before the app starts:
-      addresses and routes for devices such a hook moved in.
-      They run one after the other in the order of their names (`10-mesh` before `20-routes`). With an empty
-      environment, so a hook names what it runs by its store path. A hook that fails starts the sandbox without what
-      it does, after a warning on the splash.
+      Executables to configure the sandbox network before the app starts. The launcher runs them
+      in name order (`10-mesh` before `20-routes`) after the NixOS start hooks and setup of eth0, if enabled.
+      Use them to assign addresses and routes to devices moved in by `agent-sandbox.hooks.start`.
+
+      Hooks have all capabilities in the sandbox network namespace and none on the host.
+      Use absolute store paths for commands because the environment is empty.
+      A failed hook displays a warning and startup continues.
     '';
   };
 
@@ -126,12 +123,12 @@ in
     default = [ ];
     example = [ "192.168.1.1" ];
     description = ''
-      The DNS servers of the sandbox, IPv4 or IPv6 addresses, which each launch writes to its resolv.conf. Empty: the
-      launcher follows systemd-resolved on the host, or NetworkManager without it, and gives the sandbox the servers
-      of the uplink with the default route, none of a VPN or of split DNS; with neither, the sandbox has no DNS. The
-      sandbox reaches a server through the uplinks only: a resolver of the host, on 127.0.0.53 say, is out of reach.
-      Without `permissions.network.uplink.enable` the listed servers are written all the same, for a device that a hook
-      brings, and an empty list leaves the sandbox without DNS.
+      IPv4 or IPv6 addresses for the sandbox's resolv.conf. Host loopback addresses are unreachable.
+      Explicit addresses also work without an uplink if a hook configures a route to them.
+
+      With an empty list and an uplink, the launcher tracks the default uplink's DNS servers through
+      systemd-resolved or, if unavailable, NetworkManager. It ignores VPN and split DNS servers.
+      Without an uplink or either service, an empty list disables DNS.
     '';
   };
 

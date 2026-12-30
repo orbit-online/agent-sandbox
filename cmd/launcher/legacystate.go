@@ -12,8 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// legacyState is the overlay for the state of an older layout, removed with this file and its one call in prepare().
-// It runs before anything makes the new state dir, in the app unit, so no instance of the sandbox runs
+// Run in the app unit before creating the state directory, while the sandbox is stopped.
 func legacyState(cfg *config) error {
 	if err := moveLegacyState(cfg); err != nil {
 		return err
@@ -22,7 +21,7 @@ func legacyState(cfg *config) error {
 	return nil
 }
 
-// What the sandbox made there under a subuid may not be the user's to remove, so a failure warns and the start goes on
+// Files owned by a subordinate UID can prevent cleanup. The sandbox can start without it.
 func removeLegacyScratchpad(cfg *config) {
 	old := filepath.Join(cfg.StateDir, "tmp-scratchpad")
 	if _, err := os.Lstat(old); errors.Is(err, os.ErrNotExist) {
@@ -37,9 +36,8 @@ func removeLegacyScratchpad(cfg *config) {
 	slog.Info("Removed the unused bind source", "path", old)
 }
 
-// makeFoldersWritable gives the folders of the tree the write and search bits of the owner, as unpacked image layers
-// lack them. A folder is opened without following links and changed through the descriptor, so a link is never
-// followed. Failures are left to the removal
+// Unpacked image layers may lack owner write and search bits. Change permissions through the descriptor so a
+// symlink cannot redirect chmod. Removal reports any remaining errors.
 func makeFoldersWritable(root string) {
 	filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
@@ -58,8 +56,8 @@ func makeFoldersWritable(root string) {
 	})
 }
 
-// moveLegacyState moves the state that used to be at $XDG_DATA_HOME/<sandbox>. The warning holds the start as those
-// of the helper do: one sent without waiting could still be up when theirs arrive, and the splash shows one at a time
+// Wait for acknowledgement before the helper can issue another warning. The splash can display only one at a
+// time.
 func moveLegacyState(cfg *config) error {
 	parent := filepath.Dir(cfg.StateDir)
 	old := filepath.Join(filepath.Dir(parent), filepath.Base(cfg.StateDir))
@@ -72,12 +70,12 @@ func moveLegacyState(cfg *config) error {
 	} else if err != nil {
 		return fmt.Errorf("Looking for the state of the sandbox in %s, where it was kept before: %w", old, err)
 	}
-	// Anything else there, such as the folder of an app outside a sandbox, isn't the launcher's
+	// A native installation may own this directory. Only sandbox state has a home/ subdirectory.
 	if hfi, err := os.Stat(filepath.Join(old, "home")); err != nil || !hfi.IsDir() {
 		return nil
 	}
 	if _, err := os.Lstat(cfg.StateDir); err == nil {
-		// A link the user left for other tools
+		// Both paths may already refer to the same state through a compatibility symlink.
 		ofi, oerr := os.Stat(old)
 		nfi, nerr := os.Stat(cfg.StateDir)
 		if oerr == nil && nerr == nil && os.SameFile(ofi, nfi) {
@@ -105,7 +103,7 @@ func moveLegacyState(cfg *config) error {
 		err = os.Rename(old, cfg.StateDir)
 	}
 	if err != nil {
-		// Its paths are in the message
+		// The message already includes both paths.
 		var le *os.LinkError
 		if errors.As(err, &le) {
 			err = le.Err

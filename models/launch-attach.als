@@ -80,7 +80,6 @@ fun dirMnt: set Mnt { Shared + Secret }
 fun srcExposed: set Mnt { Secret }
 // The mount point lies in a directory the sandbox (or another one) writes
 fun pointExposed: set Mnt { Guarded }
-// The mounts whose destination lies above m's
 fun above[m: Mnt]: set Mnt { { p: Mnt | p.dest in m.dest.^up } }
 
 // The namespace the host attaches into: the held child's (M2), or one the

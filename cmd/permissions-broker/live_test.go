@@ -74,7 +74,6 @@ func newLiveEnv(t *testing.T) *liveEnv {
 	if res.Error != "" {
 		t.Fatal(res.Error)
 	}
-	// What the summary starts with
 	for _, c := range res.Capabilities {
 		lv.desc[c.ID] = c.Description
 		if c.Type == "command" {

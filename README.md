@@ -1,81 +1,63 @@
 # agent-sandbox
 
-agent-sandbox runs the desktop app of an AI agent in a bubblewrap sandbox on NixOS, built with
-[nixpak](https://github.com/nixpak/nixpak). The apps are Claude Desktop and [Paseo](https://github.com/getpaseo/paseo),
-which runs agent CLIs such as Claude Code and Codex. It needs Linux 6.8 or later and Home Manager.
+Run Claude Desktop or [Paseo](https://github.com/getpaseo/paseo) in a [nixpak](https://github.com/nixpak/nixpak)
+bubblewrap sandbox on NixOS. You need Linux 6.8 or later, Home Manager and a user in the `users` group.
 
-The sandbox sees only the paths you bind in, has a Nix store of its own, so `nix shell` and `nix build` work without the
-daemon of the host, and leaves only through the physical uplink with the default route (Network). The agent inside
-gets a doc of its sandbox at `/etc/agent-sandbox/environment.md`.
-
-How it fits together, namespace by namespace, and the threat model:
-[`models/README.md`](models/README.md). Working on the repo: [`AGENTS.md`](AGENTS.md).
+Each launcher has its own home, network namespace and Nix store. Agents can use `nix shell` and `nix build`
+without access to the host's Nix daemon. By default they can reach the internet and your LAN.
+[Network](#network) explains how to restrict that access.
 
 ## Usage
 
-Import both modules and enable the Home Manager one per user:
+Add `inputs.agent-sandbox.url = "github:orbit-online/agent-sandbox";` to your flake.
+In a NixOS module with Home Manager and `inputs` in scope, give Claude Desktop write access to one project.
 
 ```nix
 {
-  inputs.agent-sandbox.url = "github:orbit-online/agent-sandbox";
-
-  # In the NixOS configuration
   imports = [ inputs.agent-sandbox.nixosModules.agent-sandbox ];
   home-manager.sharedModules = [ inputs.agent-sandbox.homeModules.claude-desktop ];
   home-manager.users.alice.agent-sandbox.claude-desktop = {
     enable = true;
-    # Keyed by the path in the sandbox, `src` is the host path (default: the same)
     permissions.mounts."/home/alice/src/project".rw = true;
   };
 }
 ```
 
-The NixOS module, the host side of every app's sandboxes, installs
-`netns-netkit` for group `users`, so the user has to be in it, and needs Linux
-6.8 or later. Then add `@/etc/agent-sandbox/environment.md` to `~/.claude/CLAUDE.md`. The doc was at
-`/etc/claude/environment.md` before, and that path still links to it.
+Run `claude-desktop`. To load the sandbox guide in Claude Code, add
+`@/etc/agent-sandbox/environment.md` to `~/.claude/CLAUDE.md`.
+For a launcher that runs several agent CLIs, see [Paseo](#paseo).
 
-What a launcher reaches outside the sandbox is set under `permissions`. From the start: `permissions.mounts` (each
-a `bind` of a host path, the default, with `missing`: `fail`, `skip` or `create` when its source isn't there, or a
-`tmpfs` or a `sysfs` of its own), `permissions.devices` (device nodes, by
-path), `permissions.bus` (names on the session bus, through the D-Bus proxy), `permissions.network.enable` (off: a
-netns with `lo` alone, for local models, and what the hooks set up), `permissions.network.mdns` (`.local` names; on with the uplink) and
-`permissions.network.hooks` (executables run in the netns at launch, by name and in that order). On request, through the broker (see Permissions): `permissions.commands`, `permissions.sockets`,
-`permissions.folders` and `permissions.grants`. Each is an attrset, so one entry can be overridden or turned off
-(`permissions.mounts."/srv/x".enable = false`).
-Where two launchers bind one folder read-write and one of them binds something below it, the other can detach that
-bind by renaming or removing its mount point; the first then sees what the folder itself holds at that path.
+### Mounts
 
-The core's own mounts are entries of `permissions.mounts` too: `/tmp` a tmpfs, `/sys` a sysfs of the sandbox's own,
-which shows the devices of the host and of the network devices only the sandbox's. `"/sys".type = "bind";` gives the
-sandbox the host's `/sys` instead, and a tmpfs with the parts you want bound in shows less:
+Key `permissions.mounts` by the path **inside** the sandbox. A bind uses the same path on the host
+unless you set `src`. Use `{uid}` in a destination for the numeric user ID.
+New binds are read-only unless you set `rw = true`. To omit an inherited mount, set its `enable` to `false`.
+
+| If the source is missing | What happens at launch |
+|---|---|
+| `missing = "fail"` (default) | The launcher stops with an error. |
+| `missing = "skip"` | The launcher skips the bind. Use this for optional files. |
+| `missing = "create"` | The launcher creates a private directory and any missing parents. It refuses an existing directory owned by another user. |
+
+**Shared writable directories can expose hidden files.** If two launchers share a writable directory,
+one can rename or remove a mount point used by the other. The other sandbox then sees the underlying files.
+
+By default, `/tmp` is a private tmpfs. The sandbox's sysfs at `/sys` shows host devices but only its own
+network interfaces. Set `permissions.mounts."/sys".type = "bind";` to expose the host's sysfs.
+To expose only CPU information, start with an empty tmpfs and bind the CPU directory.
 
 ```nix
 permissions.mounts."/sys".type = "tmpfs";
 permissions.mounts."/sys/devices/system/cpu" = { };
 ```
 
-The launch mounts the cgroup of the sandbox at `/sys/fs/cgroup` on top of either. With `gpu` on, such a `/sys` takes
-`/sys/dev/char` and `/sys/devices/pci0000:00` too, the parts nixpak binds for the GPU drivers.
+The launcher mounts the sandbox's cgroup at `/sys/fs/cgroup` in all three cases.
+With `gpu` enabled, nixpak also binds `/sys/dev/char` and `/sys/devices/pci0000:00` for the drivers.
 
-The identity the sandbox shows is five more entries, in `/etc`: `hostname` holds the name of the sandbox,
-`claude-desktop[-<name>]`, and `hosts` names it; `machine-id` is an id the launcher makes once and keeps; `passwd` and
-`group`, which the launcher writes before every launch, hold root, your account (its uid and primary group as on the
-host, its name and home those of `user.name` and `user.home`), nobody and your groups. The launcher writes these three
-at the sources of their mounts, by default in `etc/` of the state dir. Give one another source to change it, for
-example every account of the host:
+### Identity
 
-```nix
-permissions.mounts."/etc/passwd".src = "/etc/passwd";
-permissions.mounts."/etc/group".src = "/etc/group";
-```
-
-The launcher leaves a source alone that is the file of the host at the same path or a store path, such as one of
-`pkgs.writeText`. Any other source is the launcher's: it replaces `passwd` and `group` there at every launch, and
-keeps a machine id it finds.
-
-`user.name` and `user.home` are yours by default. Set them for a sandbox that doesn't show them; `USER`, `HOME`, the
-mount of the home and the directory the app starts in follow, and a group named after you takes the new name:
+The sandbox uses your username, UID, primary group and home path by default.
+You can change the name and home without changing the UID.
 
 ```nix
 user = {
@@ -84,33 +66,47 @@ user = {
 };
 ```
 
-A bind at a path in your home on the host keeps that path in the sandbox.
+This also sets `USER`, `HOME`, the home mount and the app's initial working directory.
+A group named after you follows the new username. Other binds keep their original paths.
 
-The launcher reads `/etc/hostname` and `/etc/machine-id` from the sources their mounts give them, following no link,
-so an override counts: it sets the hostname of the sandbox to the first line of the one, and names the journal folder
-of the sandbox after the other. Without a hostname it can read the launch fails, naming what it found at
-`/etc/hostname`. With `permissions.journal` host it fails without a machine id too, as the output of the app reaches
-the launcher through that journal folder.
+The launcher reads the hostname from the first nonblank, noncomment line of `/etc/hostname`.
+The default is the sandbox name.
+It needs a readable hostname to start. The default `/etc/hosts` resolves that name to loopback.
+The launcher generates a persistent `machine-id` and uses it to find the journal. Host journal mode
+requires a readable machine ID.
 
-Features bundle such entries behind a switch, `features.<name>.enable`, with a `description` and a `note` that the
-Permissions window and the environment doc show while it is on:
+The generated `passwd` and `group` files include root, your account, nobody and your groups.
+To expose all host accounts, bind the host files directly.
 
-| Feature | Default | Gives | Risk |
-|---|---|---|---|
-| `notifications` | with the uplink | the notification portal, for the notifications of the app | a way to send data out, also without a network |
-| `open-uri` | with the uplink | the OpenURI portal: links open in the browser of the host | a way to send data out, also without a network |
-| `tray` | off | a tray icon; closing the window then hides the app | a way to send data out |
-| `kvm` | off | `/dev/kvm`, for VMs and NixOS tests inside | a KVM bug is a way out |
-| `gpu` | off | `/dev/dri`, the graphics drivers of the host (`hardware.graphics` on), the NVIDIA nodes where they exist, `/etc/egl` | a driver bug is a way out |
-| `cuda` | off | `/dev/nvidia-uvm`, for CUDA beside `gpu` | a driver bug is a way out |
-| `audio` | off | the PipeWire and PulseAudio sockets | microphone, camera and screen-cast streams, unmediated |
-| `keep-awake` | off | the app keeps the machine awake while a session works | on Plasma the sandbox can release the holds of other apps |
-| `request-send` | off | HTTP requests as you through a proxy on the host (below) | what a write does there is done as you |
+```nix
+permissions.mounts."/etc/passwd".src = "/etc/passwd";
+permissions.mounts."/etc/group".src = "/etc/group";
+```
 
-Without `gpu` the app renders in software, with no WebGL. For less than `gpu`, list the nodes you want in
-`permissions.devices`.
+**Choose dedicated paths for generated files.** The launcher leaves the original host files and
+Nix store sources alone. At any other source it rewrites `passwd` and `group` on each launch and
+creates `machine-id` if missing.
 
-Add your own:
+### Features
+
+Set `features.<name>.enable = true` on a launcher. The Permissions window and the environment guide
+show each enabled feature's description and risk.
+
+| Feature | Default | Access and risk |
+|---|---|---|
+| `notifications` | Follows uplink | The host may fetch content referenced by a notification, even with sandbox networking disabled. |
+| `open-uri` | Follows uplink | Any sandbox process can send a URL to the host browser, even with networking disabled. |
+| `tray` | Off | Closing the window hides the app. The tray can display arbitrary sandbox data on the host. |
+| `kvm` | Off | Exposes the KVM driver through `/dev/kvm` for VMs and NixOS tests. |
+| `gpu` | Off | Shares host graphics drivers, `/dev/dri`, NVIDIA nodes if present and `/etc/egl`. Requires `hardware.graphics`. |
+| `cuda` | Off | Adds `/dev/nvidia-uvm` for CUDA alongside `gpu`. |
+| `audio` | Off | Direct access to PipeWire and PulseAudio can include microphone, camera and screen capture streams. |
+| `keep-awake` | Off | Prevents sleep during work. On Plasma the sandbox can also release other apps' sleep inhibitors. |
+| `request-send` | Off | A [host proxy](#request-send) makes HTTP requests with your credentials, including writes. |
+
+Device access exposes the host kernel to driver bugs that could let a process escape the sandbox.
+Without `gpu`, the app uses software rendering and has no WebGL. Use `permissions.devices` for
+individual device nodes. You can group permissions into a feature of your own.
 
 ```nix
 agent-sandbox.claude-desktop.features.notes = {
@@ -120,18 +116,19 @@ agent-sandbox.claude-desktop.features.notes = {
 };
 ```
 
-Other options: `extraPath` (directories ahead of the PATH packages),
-`nameservers` (the DNS servers of the sandbox; empty follows the host's resolved or NetworkManager),
-`environmentFile` (your own version of the environment doc, rendered from the core's memo store
-[`environment.memo`](nix/home/sandbox/environment.memo) and the app's
-[`environment.memo`](nix/home/claude-desktop/environment.memo)), `environmentText`
-(appended to it), `instructions` (text for the agents in the sandbox, which each app writes where its agents read
-instructions: Claude Desktop in the managed memory of Claude Code, `/etc/claude-code/CLAUDE.md`, and Paseo as in
-Paseo), `env`, `path`, `units` (of the sandbox's `systemd --user`), `splash` (see Launching) and
-`sandbox` (extra nixpak configuration). The descriptions are in the feature modules in
-[`nix/home/sandbox/`](nix/home/sandbox/), the general ones in
-[`options.nix`](nix/home/sandbox/options.nix), and Claude Desktop's own (`package`) in
-[`nix/home/claude-desktop/`](nix/home/claude-desktop/).
+### Other launcher options
+
+| Option | Use |
+|---|---|
+| `path`, `extraPath` | Install packages or put directories ahead of them on PATH. |
+| `env`, `units` | Set environment variables or define user units inside the sandbox. |
+| `permissions.bus` | Allow session bus calls through the D-Bus proxy. |
+| `instructions` | Supply agent instructions. Claude Desktop writes managed memory to `/etc/claude-code/CLAUDE.md`. See [Paseo](#paseo) for other agents. |
+| `environmentFile`, `environmentText` | Replace the start of the [environment guide](#memo) or append notes. |
+| `sandbox` | Pass extra configuration to nixpak. |
+
+See the [common options](nix/home/sandbox/options.nix), [feature modules](nix/home/sandbox/)
+and [Claude Desktop package option](nix/home/claude-desktop/app.nix).
 
 ## Network
 
@@ -147,54 +144,49 @@ For local models with a web UI, set `permissions.network.uplink.enable = false;`
 The sandbox can reply to the host over IPv4 and IPv6 even without an uplink. Automatic DNS, mDNS, notifications
 and opening links on the host default off. Devices added by hooks and access through host sockets are independent.
 
-With the uplink enabled, the eBPF programs on the pair let the sandbox out
-only through the physical uplink with the default route (Ethernet or Wi-Fi, IPv4 and IPv6), NATed by
-[einat](https://github.com/EHfive/einat-ebpf). It reaches the internet and the LAN of that uplink and nothing else,
-whatever the host firewall says: no service on the host, no subnet of another NIC, no VPN route, container bridge,
-link-local address (a cloud metadata service) or other sandbox. The LAN sees it at the address of the host, so a LAN
-service that trusts the host trusts the sandbox too. Nothing reaches it but replies, and processes of the user on the
-host on a port granted to it (Permissions). The privileged parts are the helper `netns-netkit` (`cap_net_admin`,
-`cap_bpf`) and two system services, einat and `sandbox-uplink`.
+With an uplink, [einat](https://github.com/EHfive/einat-ebpf) translates IPv4 and IPv6 traffic
+to the host's address. **LAN services that trust the host also trust the sandbox.**
+The netkit filters block connections to host services, other sandboxes, VPN routes, container
+bridges, link-local addresses and other interfaces' subnets. Inbound traffic is limited to replies
+and connections from the host user to granted ports.
 
-The uplinks are by default the physical NICs, a NIC enslaved to a bridge or bond counting as that bridge or bond,
-found again when a NIC appears. To pick them yourself:
+`nameservers` accepts IPv4 and IPv6 addresses. By default the launcher asks systemd-resolved or
+NetworkManager for the default uplink's DNS servers. It ignores split DNS and VPN resolvers.
+Without either service, set the addresses explicitly. The host's loopback resolver is unreachable.
+With no uplink, explicit addresses still work if a device added by `permissions.network.hooks`
+can reach them. Hooks run in the sandbox network namespace in name order, before the app starts.
+
+The host uses `netns-netkit` with `cap_net_admin` and `cap_bpf`, plus the einat and sandbox-uplink
+services. Physical Ethernet and Wi-Fi interfaces qualify automatically. A bridge or bond takes the
+place of its member interfaces. To restrict eligible uplinks, set this NixOS option.
 
 ```nix
 agent-sandbox.network.uplinks = [ "enp3s0" "wlan0" ];
 ```
 
-A rebuild that changes einat or sandbox-uplink restarts einat, which drops its NAT state: running sandboxes lose
-their open connections, and new ones work. A LAN host with an address in 169.254.100.0/22, the block of the
-sandboxes, can't reach the host.
+Restarting einat drops active NAT connections. A rebuild that changes einat or sandbox-uplink
+triggers that restart. The sandbox address range `169.254.100.0/22` conflicts with LAN clients
+in that range trying to reach the host.
 
 ## Apps
 
-The sandbox's core, [`nix/home/sandbox/`](nix/home/sandbox/), takes an app's
-descriptor: its name, app ID, the names the user and the agent see, its part of
-the environment doc, and the modules that build the app in the core's FHS env.
-Claude Desktop is one:
-[`nix/home/claude-desktop/default.nix`](nix/home/claude-desktop/default.nix),
-Paseo the other: [`nix/home/paseo/default.nix`](nix/home/paseo/default.nix).
-Each app's Home Manager module is `agent-sandbox.<app>`, with the options above
-and `launchers.<name>` for more sandboxes of it; `agent-sandbox.launcherModules`
-join every launcher of every app.
+The Home Manager options live under `agent-sandbox.<app>`. Each app has a default launcher.
+Add another under `launchers.<name>` for a separate sandbox. Use `agent-sandbox.launcherModules`
+to configure every launcher across apps.
 
-A sandbox is named `<app>[-<launcher>]` (`claude-desktop`,
-`claude-desktop-work`), and so are its wrapper, state dir, units, slice and
-journald namespaces. The helpers know it by that name too: `netns-netkit`'s
-addresses, primary and pins (`/run/sandbox-uplink/<uid>-<sandbox>`), and the
-`<name>` the NixOS module's `agent-sandbox.hooks` get. The launchers of all apps
-share `$XDG_RUNTIME_DIR/agent-sandbox/`. A sandbox name has at most 47
-characters, so a launcher name of Claude Desktop's at most 32, of Paseo's 41.
+For example, `claude-desktop.launchers.work` gives you the command `claude-desktop-work`.
+The same sandbox name identifies its state directory, user units, slice, journal namespaces
+and host hooks. All launchers share the runtime directory `$XDG_RUNTIME_DIR/agent-sandbox/`.
+The full name can contain up to 47 characters, leaving 32 for a Claude Desktop suffix or 41 for Paseo.
+
+The [core](nix/home/sandbox/) takes an app descriptor and its modules.
+See [Claude Desktop](nix/home/claude-desktop/default.nix) and [Paseo](nix/home/paseo/default.nix).
 
 ### New-agent link
 
-`agent://new?q=PROMPT` starts an agent with the prompt in whichever app the
-desktop has as the default for `x-scheme-handler/agent`. Each app's default
-launcher registers it: Claude Desktop's wrapper turns it into
-`claude://code/new?q=PROMPT`, a new Claude Code session with the prompt in its
-box, and Paseo asks before it starts the agent (below). Pick the app in Home
-Manager:
+Both default launchers register `agent://new?q=PROMPT`. Claude Desktop forwards it to
+`claude://code/new?q=PROMPT` with the prompt ready to edit. Paseo shows a Start button for each available provider
+and waits for you to choose one. Select the handler in Home Manager.
 
 ```nix
 xdg.mimeApps.defaultApplications."x-scheme-handler/agent" = "sh.paseo.Paseo.desktop"; # or com.anthropic.Claude.desktop
@@ -202,52 +194,44 @@ xdg.mimeApps.defaultApplications."x-scheme-handler/agent" = "sh.paseo.Paseo.desk
 
 ### Paseo
 
+Paseo includes no agent CLIs by default. Add the ones you want to `path` at the default priority
+to keep the standard tools.
+
 ```nix
 home-manager.sharedModules = [ inputs.agent-sandbox.homeModules.paseo ];
 home-manager.users.alice.agent-sandbox.paseo = {
   enable = true;
-  # The agents Paseo runs, none by default: added to the default path at its priority, which keeps it
   path = lib.mkOptionDefault [ pkgs.claude-code ];
   permissions.mounts."/home/alice/src/project".rw = true;
 };
 ```
 
-`paseo` launches it like `claude-desktop` does Claude Desktop, with the same options and
-`launchers.<name>`, its app ID `sh.paseo.Paseo[.<name>]`. A second launch reaches the running app with:
+Run `paseo` to start the desktop. Once it's running, `paseo .` opens the current project if
+the directory is mounted at the same path. You can also pass a link such as
+`paseo://h/<server>/agent/<agent>`, `paseo://h/<server>/workspace/<workspace>`,
+`paseo://settings` or the [new-agent link](#new-agent-link). Other arguments invoke the CLI.
 
-- an absolute directory, the project to open (`paseo .` works; it must be bound at the same path);
-- a link to an agent, a workspace or a screen of Paseo: `paseo://h/<server>/agent/<agent>`,
-  `paseo://h/<server>/workspace/<workspace>`, `paseo://settings`;
-- the new-agent link `agent://new?q=PROMPT`: Paseo shows the prompt with a Start button for each provider enabled and
-  ready, and creates the agent on Start.
+Each launcher keeps `~/.paseo`, `~/.config/Paseo`, `~/.claude`, `~/.claude.json` and `~/.codex` in
+its own home. Bind only the state you want to share. To keep Claude Code scratchpads across
+sandbox restarts, bind a dedicated host directory under `/tmp` to `/tmp/claude-{uid}`
+with `rw = true` and `missing = "create"`.
 
-Any other argument makes Paseo run as its CLI. Every launcher keeps the state of Paseo (`~/.paseo`, `~/.config/Paseo`)
-and of the agents (`~/.claude`, `~/.claude.json`, `~/.codex`) in its own home; bind them to share. No agent CLI is on
-`path` by default: add the ones Paseo should run. Claude Code keeps its session scratchpads in `/tmp/claude-<uid>`, on
-the tmpfs; a read-write bind there with `missing = "create"`, from a folder in the `/tmp` of the host, keeps them across
-restarts of the sandbox, as Claude Desktop does.
+#### Agent configuration
 
-Each launch gives the agents the sandbox's doc, the `instructions` of the launcher and its MCP servers:
+Paseo supplies the environment guide, launcher instructions and MCP servers to each agent.
+Set `environmentDoc = false` to omit the guide while keeping the other two.
 
-- Claude Code: an import of the doc, unless `environmentDoc` is off, then the instructions, in its managed
-  memory `/etc/claude-code/CLAUDE.md`. The servers go in `~/.claude.json` beside the user's own, whose entry wins a
-  name; a `~/.claude.json` bound from the host as a file is left alone, so add the servers there by hand.
-- Codex: all three in its system config, `/etc/codex/config.toml`, below `~/.codex/config.toml`, so nothing of Codex's
-  is written into the home, bound or not. The text of the doc, unless `environmentDoc` is off, then the
-  instructions are its `developer_instructions`. `codex.settings` adds keys of your own to that file, such as
-  `analytics.enabled = false`; `developer_instructions` and `mcp_servers` stay the module's.
-- OpenCode: all three in its system config, `/etc/opencode/opencode.json`, which OpenCode ranks above every other config
-  file, so a server of yours by the same name loses. Your own servers and instructions files add to it. The doc, unless
-  `environmentDoc` is off, and the instructions are files in its `instructions`. With neither and no servers
-  there is no file.
+| Agent | Destination | What wins on conflict |
+|---|---|---|
+| Claude Code | Managed instructions in `/etc/claude-code/CLAUDE.md`, servers in `~/.claude.json` | Your server wins by name. If you bind the JSON file from the host, manage its servers yourself. |
+| Codex | `/etc/codex/config.toml` | Your `~/.codex/config.toml` takes precedence. Use `codex.settings` for system settings other than `developer_instructions` and `mcp_servers`. |
+| OpenCode | `/etc/opencode/opencode.json` | The sandbox wins by server name. OpenCode combines instruction files, including those from user configuration. |
 
-Each launch also turns Paseo's
-dictation off unless set (it downloads a 631 MB model), in `config.json`,
-also in a `~/.paseo` bound read-write from the host (Paseo's own home there
-too). The relay stays at Paseo's default, off for a fresh home, unless
-`settings` turns it on.
+#### Settings
 
-`settings` sets Paseo's settings in `config.json`, per launcher:
+Each launch applies `settings` to `~/.paseo/config.json`, including a writable host copy.
+Objects merge by key and lists are replaced in full. Edits in Paseo to managed keys last until
+the next launch. Remove a key from `settings` to leave its current value under Paseo's control.
 
 ```nix
 agent-sandbox.paseo.settings = {
@@ -256,15 +240,15 @@ agent-sandbox.paseo.settings = {
 };
 ```
 
-Each launch writes them over what the file has (objects key by key, a list
-whole): a change made in Paseo to a key set here lasts until the next launch.
-To change such a key in Paseo, remove it from `settings`. A key `settings`
-doesn't set is left alone, and a setting dropped from `settings` stays in the
-file with the value it had. The settings land in the Nix store, so
-`daemon.auth` is refused (set the password with `paseo daemon set-password`),
-and so is `plugins` (the option below).
+Dictation defaults to off to avoid a 631 MB download. The relay defaults to off in a fresh home.
+Settings enter the Nix store, so the module rejects `daemon.auth`. Set a password with
+`paseo daemon set-password`. Manage plugins through the separate `plugins` option.
 
-`plugins.<id>` installs Paseo plugins from the store, per launcher:
+The daemon initially listens on `127.0.0.1:6767` inside the sandbox without a password.
+A port grant alone cannot reach that address. For host access, set a password, set
+`daemon.listen` to `0.0.0.0:6767`, restart Paseo and grant the port.
+
+#### Plugins
 
 ```nix
 agent-sandbox.paseo.plugins = {
@@ -273,68 +257,52 @@ agent-sandbox.paseo.plugins = {
 };
 ```
 
-Each launch merges them into `config.json`'s `plugins` as directory entries at their store paths, beside the ones
-installed in Paseo, one of which wins an ID. A plugin dropped from the config goes, one removed in Paseo comes back
-while it is configured, and a new build moves the entry to its new path. `enabled` is the switch as the entry first
-lands; after that it is Paseo's (Settings > Plugins). With any plugin configured, `pluginsEnabled` is set to true where
-unset, so a `false` of the user's stays. A plugin is trusted code, running as Paseo's daemon does inside the sandbox.
-Paseo provides `@getpaseo/plugin` and `zod`; any other dependency must be in the plugin's `node_modules`, as Paseo runs
-a plugin's `build` only for what it installs itself.
+Plugins run with the daemon's access. Paseo provides `@getpaseo/plugin` and `zod`.
+Bundle other dependencies in `node_modules` because Paseo skips the build step for store plugins.
 
-The daemon listens on `127.0.0.1:6767` in the sandbox, without a password:
-the host doesn't reach it, and a grant of `port` 6767 alone doesn't change
-that. To reach it from the host, set `daemon.listen` in
-`~/.paseo/config.json` to `0.0.0.0:6767`, set a password with Paseo's CLI
-(`daemon set-password`), restart Paseo, then grant the port.
+- A plugin installed through Paseo wins if it has the same ID.
+- Launching restores missing configured plugins, updates their paths and removes entries dropped from Nix.
+- `enabled` sets the initial state. After installation use **Settings → Plugins**.
+- Configuring a plugin sets `pluginsEnabled` only if you haven't set it yourself.
 
 ## Launching
 
-`claude-desktop` starts the sandbox as a user unit and shows a splash while it
-gets ready: the step it's at, with a progress bar while it copies the
-sandbox programs into its store (the first launch after a rebuild), until
-the app's first window is up. When the start fails, the splash shows why with
-the app's last output; so it does when the app ends with an error later. After
-10 seconds it offers Abort, which stops the start; so does Ctrl-C when you
-started it from a terminal, which gets the same messages. The splash shows
-the Orbit logo with the app's icon beside it, smaller: `splash.logo`,
-`splash.logoDark` and `splash.agentLogo` take other files, `null` for none.
+The launcher starts a user unit. On the first launch after a rebuild the splash shows progress
+as it copies the sandbox closure. After ten seconds you can abort. In a terminal, Ctrl-C also
+cancels startup. If the app fails, the splash shows the error and the last lines of output.
+
+Set `splash.logo`, `splash.logoDark` and `splash.agentLogo` to image files or `null` to hide them.
 
 ## memo
 
-What the agent knows of the sandbox is written as memo stores: the core's
-(`nix/home/sandbox/environment.memo`) and the app's. The environment doc is
-rendered from them. By default the sandbox has them at `/etc/agent-sandbox/core.memo`
-and `app.memo`, beside `launcher.memo`, its launcher's own store with its
-mounts, features and PATH. That store injects
-`environment.container=agent-sandbox`, `environment.app` and the launcher's
-network and desktop capabilities. The core memos and the rendered doc use
-the same capability filters. To give the agent
-[memo](https://github.com/orbit-online/agent-memos), list
-`/etc/agent-sandbox/*.memo` in memo's config, right after the embedded stores,
-and give each launcher memo's package (`path`, with `lib.mkOptionDefault`) and
-its config (`files`). The memos every session needs carry
-`session.phase=start`, for memo's lookup at the start of a session; the rest
-load by `topic=agent-sandbox` and the `component` or `aspect` they're about.
-The environment doc is the fallback for a setup without memo: Paseo's
-`environmentDoc = false` keeps it out of the instructions of every agent once
-your own instructions load the memos.
+The launcher mounts four read-only files under `/etc/agent-sandbox/`.
 
-The three stores and the rendered doc are ordinary read-only `files` entries.
-Set `files."/etc/agent-sandbox/app.memo".enable = false` to omit the app's
-store, or set its `source` to supply your own. Keep the launcher store if
-your filters use its injected attributes. Changing a mounted store leaves
-the rendered doc alone. Use `environmentFile` to replace the start of the doc
+| File | Contents |
+|---|---|
+| `core.memo` | [Common sandbox instructions](nix/home/sandbox/environment.memo) |
+| `app.memo` | App instructions, for example [Claude Desktop](nix/home/claude-desktop/environment.memo) |
+| `launcher.memo` | Mounts, features, journal and PATH. Injects `environment.container`, `environment.app` and capability flags. |
+| `environment.md` | A guide for agents that don't use memo. The old path `/etc/claude/environment.md` links here. |
+
+To use [memo](https://github.com/orbit-online/agent-memos), add the package to `path` with
+`lib.mkOptionDefault`, supply its config through `files`, and list `/etc/agent-sandbox/*.memo`
+after the embedded stores. Start each session with `session.phase=start`. For more detail,
+query `topic=agent-sandbox` with a `component` or `aspect`. In Paseo, set `environmentDoc = false`
+when your instructions already load the stores.
+
+Set `files."/etc/agent-sandbox/app.memo".enable = false` to omit the app store or set its
+`source` to replace it. Keep the launcher store if your filters use its injected attributes.
+The guide is rendered separately. Use `environmentFile` to replace its opening section
 both on disk and in the instructions Paseo embeds.
 
 ## MCP servers
 
-Each launcher has `mcpServers.<name>`, with the fields of an entry of Home Manager's
+With `programs.mcp.enable`, launchers inherit Home Manager's
 [`programs.mcp.servers`](https://nix-community.github.io/home-manager/options.xhtml#opt-programs.mcp.servers).
-It starts with `programs.mcp.servers` when `programs.mcp.enable` is on, and
-with the sandbox's own servers: `permissions` with `permissions.broker.enable`,
-and in Claude Desktop `filesystem` (the mounts with `mcp`, an option of a mount
-Claude Desktop adds) and `claude-code`. A launcher changes any field of any of
-them, and `enabled = false` leaves a server out:
+The broker adds `permissions`. Claude Desktop also supplies `claude-code` and a `filesystem` server
+for mounts with `mcp` enabled.
+
+Override individual fields under `mcpServers.<name>`. This example changes two inherited servers.
 
 ```nix
 agent-sandbox.claude-desktop.launchers.offline.mcpServers = {
@@ -343,125 +311,111 @@ agent-sandbox.claude-desktop.launchers.offline.mcpServers = {
 };
 ```
 
-A field set on the launcher replaces the one it would get; the others stay.
-The app gets the servers as Home Manager's own clients do, those switched
-off left out and `env` files read by a wrapper at the start. They run inside
-the sandbox, so what a server needs from the host (a socket directory, its
-config file) goes in `permissions.mounts` or `files`. Only local servers
-(`command`) work: a remote one has to be switched off, and an entry without a
-command, such as a misspelled name, fails the evaluation.
+Only local servers with a `command` can run. Disable inherited remote servers to avoid an evaluation
+error. Servers run inside the sandbox. Make any required files and sockets available there.
+The Home Manager wrapper reads environment files at startup.
 
 ### Notices
 
-A server that watches something for a session (a ticket, an alert) wakes it
-through the socket in `$AGENT_SANDBOX_NOTIFY`, which the app listens on. It
-writes one JSON object per line:
+A server can wake a session by sending one JSON object per line to `$AGENT_SANDBOX_NOTIFY`.
 
 ```json
 {"session": "<id>", "server": "<name>", "content": "<text>"}
 ```
 
-`session` is the id the agent passed the server, which the server's memos
-tell it where to find in each app; `server` is the server's name in the
-MCP config; `content` is plain text of at most 2000 characters, without `<`
-or `>`. The app starts a turn in that session with the content wrapped in
-`<mcp-event server="<name>">`, and drops a malformed line. A notice the
-session doesn't take starts a new session in Claude Desktop, in the folder of
-the old one (the home when the app no longer has it), and is dropped in Paseo.
-Where the
-variable is unset, or nothing listens, there is no one to wake.
+Use the session ID the agent supplied and the server name from the MCP config.
+`content` accepts up to 2,000 characters of plain text and forbids `<` and `>`.
+The app drops malformed lines. A valid notice starts a turn wrapped in
+`<mcp-event server="<name>">`. If the session can't accept it, Paseo drops the notice.
+Claude Desktop starts a new session in the old folder, falling back to the home directory.
 
 ## Shell in the sandbox
 
-The app's launcher entry gets a "New shell" action, which runs
-`claude-desktop --shell` in your terminal through
-[`xdg-terminal-exec`](https://gitlab.freedesktop.org/terminal-wg/specifications)
-(pick the terminal in `xdg-terminals.list`). It's a login shell where the app
-runs, with the environment its Code tab gets. If the app isn't running, it
-starts it first.
+Run `claude-desktop --shell` or choose **New shell** from the desktop entry.
+The launcher starts the app if needed and opens a login shell in its sandbox.
+The desktop action uses [xdg-terminal-exec](https://gitlab.freedesktop.org/terminal-wg/specifications).
+Choose your terminal in `xdg-terminals.list`.
 
 ## Permissions
 
-With `permissions.broker.enable`, a launcher runs a broker on the host that grants
-the sandbox more while it runs: a folder (`permissions.folders`), a host
-socket at a stable address (`permissions.sockets`), declared commands run on
-the host (`permissions.commands`) or, with a network, a port of the sandbox
-for the host to reach (`port`, built in). The agent asks through the sandbox's
-`permissions` MCP server, you answer in a notification and pick how long the
-grant lasts, and the Permissions window (the launcher's "Permissions" action,
-or Options on the notification) shows what's waiting, what's granted and what
-the agent did with it:
+Set `permissions.broker.enable = true` to let the agent request access while the sandbox runs.
+Declare host folders, sockets and commands under `permissions.folders`, `permissions.sockets`
+and `permissions.commands`. Networked launchers also support port grants.
+
+Answer requests in the host notification. Choose **Options** or the launcher's **Permissions**
+action to inspect arguments, choose a duration, revoke grants or review calls.
+For access that should survive a restart, see [standing grants](docs/permissions.md#standing-grants).
+See the [permissions guide](docs/permissions.md) for the full configuration.
 
 ![Two requests waiting: a folder, and GET requests to a service with the call asking](docs/images/permissions-requests.png)
 
 ![Live grants: a Windows VM expanded with what it covers and its calls, a folder and a standing grant](docs/images/permissions-granted.png)
 
-The design: [`docs/permissions.md`](docs/permissions.md).
-
 ### request-send
 
-The feature `request-send` lets the agent make HTTP requests as you to services the sandbox can't reach or can't
-authenticate to, through an authenticating proxy of yours on the host, such as kmsproxy presenting your client
-certificate. The host sends. It declares two host command capabilities, each bounded by the
-service (`origin`) and with one command, `send`:
+Enable `request-send` to let the agent send authenticated HTTP requests through a host proxy
+such as kmsproxy. The service sees **your identity**. Each grant covers one origin.
 
-- `request-send` sends GET requests, for reading.
-- `request-send-write` sends GET and POST requests, for writing: what a POST does there is done as you.
-
-Each call runs `request-send send` on the host with the call on stdin: the method, the path and query, and for a
-write the body, sent as `application/json`. Each origin has its `proxy` and `ca`: it tunnels to the origin through
-the proxy (CONNECT), TLS 1.3 to both, trusting only the CAs in its `ca` for both, which behind a TLS-intercepting proxy
-such as kmsproxy is the proxy's CA. It follows no redirects and prints `{"status", "content_type", "body"}`, refused
-when the answer is over 8 MiB or not UTF-8. The call only names the request; the command fixes the origin to one of
-the module's, its proxy, the headers and the TLS. The sandbox never reaches the proxy, nor anything it could send on
-its own.
+| Capability | Allowed methods |
+|---|---|
+| `request-send` | GET |
+| `request-send-write` | GET and POST |
 
 ```nix
 agent-sandbox.claude-desktop = {
   permissions.broker.enable = true;
   features.request-send = {
     enable = true;
-    # Through the host's kmsproxy, which presents your client certificate and re-signs the origin's with its CA
     origins."https://helpdesk.example.com" = { proxy = "https://localhost:8090"; ca = "/var/lib/local-ca/ca.crt"; };
   };
-  # Reads without asking; writes still ask, once or for a lease. By name, which is the capability unless it says another
   permissions.grants.request-send.params.origin = "https://helpdesk.example.com";
 };
 ```
 
-Without a grant in `permissions.grants`, reads ask like writes do. The module adds none: a standing grant is yours to
-declare. A call that asks shows its arguments in the Permissions window (Options on the notification), a write's body
-whole; allow it once to see each request before it's sent, or for a time to let the agent work on its own.
+This example preapproves reads. Without a standing grant, both capabilities require consent.
+Inspect the full POST body in **Options** before granting a single call or a lease.
+
+The agent supplies the method, path, query and optional JSON body. The host command fixes
+the origin, headers, proxy and trust roots. It uses CONNECT and TLS 1.3, trusting the configured
+CA for both endpoints. It never follows redirects. The result contains `status`, `content_type`
+and `body`. Responses must be UTF-8 and at most 8 MiB.
 
 ## State and maintenance
 
-Everything the sandbox keeps lives in
-`~/.local/share/agent-sandbox/claude-desktop` on the host (a named launcher in
-`claude-desktop-<name>` beside it), unless a config moves a part of it:
-`home/` (the sandbox's `$HOME`), `nix/` (its store, at `/nix`) and `etc/` (the
-machine id, `passwd` and `group` of the sandbox). Claude Code's temp dir with
-the session scratchpads, `/tmp/claude-<uid>`, is bound from `/tmp/agent-sandbox-<user>-claude-desktop[-<name>]`
-in the `/tmp` of the host: it survives restarts of the sandbox, not of the host.
-The rest of `/tmp` is a tmpfs, as are `/etc`, `/run` and `/var`: what the
-sandbox writes there is gone on restart. `/` itself is read-only. A launcher
-may bind anything of its own state dir; no launcher may bind another's.
+The default state directory is `$XDG_DATA_HOME/agent-sandbox/<app>[-<name>]`,
+for example `~/.local/share/agent-sandbox/claude-desktop`. A launcher can bind its own
+state directory. Other launchers' state directories are off limits.
 
-The store can live elsewhere, on another disk for example, by the sources of
-its two mounts. `/nix/store` follows the source of `/nix` unless set as well:
+| Path inside the sandbox | What survives a restart |
+|---|---|
+| `$HOME` | Files in `home/` |
+| `/nix` | The private store in `nix/` |
+| `/etc` | Generated identity files in `etc/` and explicit mounts |
+| `/tmp` | Claude Desktop binds its scratchpads from `/tmp/agent-sandbox-<user>-claude-desktop[-<name>]` on the host. A host reboot clears them. |
+| `/run`, `/var` | Only explicit persistent mounts |
+
+The root filesystem is read-only. The launcher migrates an older `~/.local/share/<app>[-<name>]`
+directory if it contains a `home/` directory and the destination does not exist. An existing
+destination, even an empty one, leaves the old directory in place.
+Remapped paths start fresh, leaving the old copies in the state directory.
+The launcher removes the obsolete `tmp-scratchpad/` directory on startup.
+
+### Moving the store
+
+**Use dedicated directories.** If the identity record is missing, unreadable or no longer matches
+the store directory, the launcher deletes both source directories and copies the closure again. By default `/nix/store`
+follows `/nix`. For separate disks, set both sources.
 
 ```nix
 permissions.mounts."/nix".src = "/mnt/data/claude-desktop-nix";
 permissions.mounts."/nix/store".src = "/mnt/fast/claude-desktop-store";
 ```
 
-Both directories belong to the sandbox alone: a launch that doesn't find the
-store directory it recorded deletes both and copies the closure in afresh. The
-record lies beside the source of `/nix`, named after it: `nix-store.id` in the
-state dir by default, `/mnt/data/claude-desktop-nix-store.id` above.
+The identity record sits beside the source of `/nix`, here `/mnt/data/claude-desktop-nix-store.id`.
+Keep it out of writable binds.
 
-The home and the identity files move the same way, by the sources of their
-mounts, the home by the path in the sandbox, `user.home` (`/home/user` here). A
-launcher with all of it in one folder of its own:
+You can also move the home and generated identity files. This example assumes
+`launchers.offline.user.home = "/home/user";`.
 
 ```nix
 launchers.offline.permissions.mounts = {
@@ -473,77 +427,49 @@ launchers.offline.permissions.mounts = {
 };
 ```
 
-The sandbox writes the home and the store, the state script works in the home,
-and the launcher writes the identity files: an assertion refuses a source of
-any of them beneath the source of a read-write bind, where the sandbox could
-put a link in its place.
+The module rejects sources under a writable bind where a sandbox could substitute a symlink
+before the launcher uses them.
 
-A launcher whose state is still at the earlier `~/.local/share/<app>[-<name>]`
-moves it to the new place at its first start, if nothing is there yet, and
-says so on the splash. It moves the folder whole: a part whose source a config
-moved starts afresh there, and the old copy stays in the state dir. When it
-can't, the start fails with the command to run.
-Every start removes `tmp-scratchpad/` from the state dir, where the scratchpads
-were kept before, and warns on the splash when it can't.
+### Garbage collection
 
-The sandbox's store paths are bound from the host's store, so the launcher
-roots them there too, at `$XDG_RUNTIME_DIR/agent-sandbox/claude-desktop-store-roots`: a GC
-after a rebuild leaves a running sandbox alone. The next launch replaces the
-root and logging out removes it.
+The launcher pins host store paths at `$XDG_RUNTIME_DIR/agent-sandbox/<sandbox>-store-roots`
+until the next launch or logout. This keeps a running sandbox usable across host rebuilds.
 
-A `systemd --user` in the sandbox keeps its store in check:
-`claude-desktop-store-gc` collects it after the launcher has moved its GC root
-(on every rebuild that changes the sandbox), and otherwise at
-`storeGc.frequency`, weekly by default, caught up at the next start when the
-sandbox wasn't running. It refuses to run outside the sandbox.
-`storeGc.frequency` takes an `OnCalendar=` spec (systemd.time(7)), which the
-build checks, or `null` to leave the timer out; the GC still runs after a
-rebuild.
+The sandbox's user manager collects its private store after a rebuild changes the closure
+and weekly by default. Missed runs catch up at startup. Set `storeGc.frequency` to a systemd
+`OnCalendar=` expression or `null` to disable scheduled runs. Rebuilds still trigger collection.
 
-The app runs as the scope `claude-desktop.scope` of that `systemd --user`,
-which needs the cgroup2 of the host mounted with `nsdelegate`, as systemd
-mounts it. A later cgroup2 mount without the option in the host cgroup
-namespace clears it for the whole machine: the `mount-cgroup` init container
-of Cilium does. The launcher then refuses to start and says why. As root,
-`mount -o remount,nsdelegate,memory_recursiveprot,memory_hugetlb_accounting /sys/fs/cgroup`
-restores the options until the next such mount; for Cilium, set
-`cgroup.autoMount.enabled=false` and `cgroup.hostRoot=/sys/fs/cgroup` in its
-Helm values. Then start the app again.
+### Troubleshooting cgroups
 
-Each launcher logs to the journald namespace
-`journalctl --namespace=claude-desktop[-<name>]`: the launcher, the
-permissions broker, subid-broker and the D-Bus proxy (its refusals:
-`-t dbus-proxy -p warning`). The journal of the sandbox is
-`permissions.journal`:
+The launcher requires `nsdelegate` on the host's cgroup2 mount. A later mount in the host cgroup
+namespace can clear it system-wide. If Cilium's `mount-cgroup` init container does this, set
+`cgroup.autoMount.enabled=false` and `cgroup.hostRoot=/sys/fs/cgroup` in the Helm values.
+To restore the options until the next such mount, run as root and then restart the app.
 
-- `host`, the default: the namespace
-  `--namespace=claude-desktop[-<name>]_sandbox` of the host, for what runs in
-  the sandbox. The sandbox reads both namespaces and writes only to its own.
-  journald of the host puts the hostname, machine id and boot id of the host
-  in every entry, which the sandbox reads.
-- `sandbox`: a journald in the sandbox, the unit `claude-desktop-journald` of
-  the `systemd --user` there, keeps the journal in `journal/` of the state dir,
-  so it lasts across restarts. The sandbox writes those files as it likes;
-  nothing on the host reads them, and `journalctl --directory` there parses
-  what the sandbox wrote. The sandbox reads no journal of the host.
-- `volatile`: as `sandbox`, with the journal in the `/run` of the sandbox,
-  gone when the sandbox ends.
+```sh
+mount -o remount,nsdelegate,memory_recursiveprot,memory_hugetlb_accounting /sys/fs/cgroup
+```
 
-The output of the app, stdout and stderr in one stream, goes to that journal
-as `-t claude-desktop[-<name>]` from its first line. The launcher reads it
-from there, for the ready line and the failure screen, through a `journalctl
---follow` in the sandbox, bounded to the lines after a cursor taken before the
-app starts: a ready line from an earlier run doesn't count. Any process of the
-sandbox can write lines in the name of the app or kill that `journalctl`, as
-it can write to the stdout of the app or kill the app; the launcher logs none
-of what it reads. The journald inside has no rate limit, so it
-drops no line of the app. With `host` the namespace of the host has the
-default limit of journald, 10000 lines in 30 s for the whole sandbox, scaled
-up with the free space of the disk: a sandbox that logs more before the app
-is up can push the ready line out, and the splash then stays until the app
-ends.
+### Logs
 
-The journald of `sandbox` and `volatile` keeps at most 512 MiB in the state
-dir and 64 MiB in `/run` of the sandbox, by
-`files."/etc/systemd/journald.conf.d/size.conf"`, which a config replaces by
-that path (`.text` or `.source`, journald.conf(5)).
+Run `journalctl --namespace=claude-desktop` for the launcher, brokers and D-Bus proxy.
+Substitute your sandbox name for other launchers. Add `-t dbus-proxy -p warning` for bus refusals.
+
+`permissions.journal` selects where sandbox processes log.
+
+| Mode | Storage and access |
+|---|---|
+| `host` (default) | Host journald namespace `<sandbox>_sandbox`. The sandbox reads both namespaces and writes only its own. Entries expose the host's hostname, machine ID and boot ID. |
+| `sandbox` | Private journal in `journal/` under the state directory. Treat these files as untrusted. Running `journalctl --directory` on the host parses data the sandbox controls. |
+| `volatile` | Private journal in `/run`, discarded at shutdown. |
+
+The private modes expose no host journal. They default to 512 MiB on disk and 64 MiB in memory.
+Override `files."/etc/systemd/journald.conf.d/size.conf".text` or `.source` to change those limits.
+
+The app logs stdout and stderr together under its sandbox name. The launcher follows new entries
+for startup and error messages. Any sandbox process can write under that name.
+In host mode a burst of output can trigger journald's rate limit and drop the ready message,
+leaving the splash open. The private modes disable rate limiting.
+
+For the namespace layout and threat model see [models/README.md](models/README.md).
+For development and testing see [AGENTS.md](AGENTS.md).

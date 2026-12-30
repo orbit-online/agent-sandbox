@@ -31,8 +31,7 @@ function takeLinks(argv) {
 let windowUp;
 const windowReady = new Promise((resolve) => (windowUp = resolve));
 
-// main.js logs a line or two to stdout before it hands over to the CLI, so the JSON starts at the first line that opens
-// with [ or {
+// Paseo writes startup messages to stdout before the CLI prints its JSON.
 function cli(args) {
   return new Promise((resolve, reject) => {
     childProcess.execFile(

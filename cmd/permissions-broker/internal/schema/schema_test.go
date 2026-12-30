@@ -26,7 +26,7 @@ func TestSchemaValues(t *testing.T) {
 		{`{"type": "integer", "enum": [1, 3]}`, []string{`3`}, []string{`2`}},
 		// Exactly, past what a float64 tells apart
 		{`{"type": "integer", "maximum": 9007199254740992}`, []string{`9007199254740992`}, []string{`9007199254740993`}},
-		// A hair past a bound or an enum member is no float64 apart from it
+		// These values differ from a bound or enum member but round to the same float64.
 		{`{"type": "number", "minimum": -1.5, "maximum": 2.5}`, []string{`2.5`, `25e-1`, `-1.50`},
 			[]string{`2.50000000000000001`, `-1.50000000000000001`, `1e309`}},
 		// Past 800 digits or an exponent of ±400, the exact arithmetic would cost time quadratic in the exponent

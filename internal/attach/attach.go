@@ -211,7 +211,7 @@ func Helper(in io.Reader) error {
 	return nil
 }
 
-// A cloned or new tree, not attached yet, fd -1 for a bind left out
+// A detached mount tree. An omitted bind has fd -1.
 type tree struct {
 	fd  int
 	dir bool

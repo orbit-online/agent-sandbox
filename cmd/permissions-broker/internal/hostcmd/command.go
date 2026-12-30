@@ -40,7 +40,7 @@ var nameRe = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 // ReservedArgs are the names the broker adds to every command's arguments, or uses itself
 var ReservedArgs = []string{"reason", "lease"}
 
-// Check also fills in the defaults
+// Check also sets defaults on cmd.
 func (cmd *Command) Check(capName, name string, bounding map[string]*schema.Schema) error {
 	if !nameRe.MatchString(name) || len(capName)+1+len(name) > MaxToolName {
 		return fmt.Errorf("command %q: letters, digits and -, and %s_%s at most %d characters", name, capName,

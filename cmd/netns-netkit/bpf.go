@@ -232,7 +232,7 @@ func printUplinks() error {
 	return nil
 }
 
-// The ports first, so no flow is recorded again meanwhile
+// Revoke the ports first so new flows cannot repopulate the map during cleanup.
 func revokeAll(dir string) error {
 	ports, err := ebpf.LoadPinnedMap(filepath.Join(dir, "ports"), nil)
 	if err != nil {

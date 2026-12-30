@@ -44,7 +44,6 @@ func (b *broker) serveOn(ln *net.UnixListener, handle func(*net.UnixConn, peer, 
 			return
 		}
 		_ = conn.SetReadDeadline(time.Time{})
-		// A peer gone by now gets nothing
 		if p.gone() {
 			return
 		}

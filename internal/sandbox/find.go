@@ -47,7 +47,6 @@ func Find(runtime, appID string) (pid, pidfd int, err error) {
 	return 0, -1, errors.New("Not running")
 }
 
-// What --info-fd of bwrap wrote
 type bwrapInfo struct {
 	ChildPid int    `json:"child-pid"`
 	Mnt      uint64 `json:"mnt-namespace"`

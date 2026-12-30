@@ -13,25 +13,24 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The store is the sandbox's to write, so Nix works on it only through cfg.State, confined to the sources of /nix and
-// /nix/store; the stream it imports comes from the host store
+// Treat the sandbox store as untrusted. Run Nix inside cfg.State with access only to the two store directories.
+// Import the closure from the host.
 func syncStore(cfg *config, removing func(), progress func(float64)) error {
 	dirs := []string{cfg.NixDir, cfg.StoreDir}
-	// nixpak binds the store directory on its own, following a link there on the host. Nothing runs in the sandbox now
+	// nixpak follows symlinks at the bind source. The sandbox is stopped during this check.
 	if fi, err := os.Lstat(cfg.StoreDir); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("%s is a link, which only the sandbox could have put there. Remove it", cfg.StoreDir)
 	}
-	// The store directory the sync made, by device and inode, kept beside the source of /nix, where the sandbox can't
-	// write (the module refuses a source of /nix beneath a read-write bind), and named after it, so two launchers with
-	// their stores in one folder keep a record each. The sandbox can rename a directory that is a mountpoint where it
-	// runs from a namespace of its own (models/README.md, S12) and put a directory of its own in its place, which a
-	// check for a link misses
+	// A nested mount namespace lets the sandbox replace the store directory even while it is a mount point
+	// elsewhere (S12). A symlink check alone misses a replacement directory.
+	// Record the device and inode beside /nix, outside the sandbox's writable tree. Key the record by the
+	// source path so launchers can share a parent directory.
 	idFile := cfg.NixDir + "-store.id"
 	if recorded, err := os.ReadFile(idFile); err != nil || strings.TrimSpace(string(recorded)) != devIno(cfg.StoreDir) {
-		// No record, or a store directory the sandbox put in place of the one recorded: nothing in the two can be
-		// trusted, and nothing in them is the host's, so they go whole. As root of a userns holding the subuids and
-		// subgids of the user, so files a container in the sandbox made go too; confine.sh maps the user alone. rm
-		// doesn't follow links, and the sandbox isn't running
+		// An unverified store invalidates both the data and the database. Both directories belong
+		// exclusively to the sandbox.
+		// Map subordinate IDs too so rm can remove container files. The usual confinement maps only the
+		// host user. The sandbox is stopped and rm does not follow symlinks.
 		var stale []string
 		for _, d := range dirs {
 			if _, err := os.Lstat(d); err == nil {
@@ -52,8 +51,7 @@ func syncStore(cfg *config, removing func(), progress func(float64)) error {
 				return fmt.Errorf("Deleting %s: %w: %s", strings.Join(stale, " and "), err, out)
 			}
 		}
-		// The record goes in before the first copy, so a sync that doesn't finish goes on in the same directory next
-		// time
+		// Record the identity before copying so an interrupted copy can resume in the same directory.
 		for _, d := range dirs {
 			if err := os.MkdirAll(d, 0o755); err != nil {
 				return err
@@ -82,7 +80,8 @@ func syncStore(cfg *config, removing func(), progress func(float64)) error {
 	if status == "current" {
 		return nil
 	}
-	// Only paths of the closure, in its order, whatever the sandbox's store answered
+	// The sandbox's reply may select paths from the host closure but must never add paths or change their
+	// order.
 	invalid := map[string]bool{}
 	for _, p := range strings.Fields(rest) {
 		invalid[p] = true
@@ -119,7 +118,7 @@ func export(cfg *config, missing []string, importCmd *exec.Cmd, progress func(fl
 		return fmt.Errorf("Exporting the sandbox closure: %w", err)
 	}
 	importErr := importCmd.Run()
-	// The import may stop reading early; the export then ends on a broken pipe
+	// An early import failure can also break the exporter's pipe.
 	stream.Close()
 	exportErr := exportCmd.Wait()
 	if importErr != nil {

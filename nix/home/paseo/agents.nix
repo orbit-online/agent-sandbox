@@ -1,12 +1,7 @@
-# Claude Code reads the mcpServers of ~/.claude.json whatever settingSources the SDK sessions of Paseo pass.
-# /etc/claude-code/managed-mcp.json is exclusive and would shut out the `paseo` server of Paseo.
-# Codex merges /etc/codex/config.toml below ~/.codex/config.toml table by table, the user winning a key (Codex
-# rust-v0.172.0). Paseo puts developer_instructions ahead of its own for a thread.
-# OpenCode loads /etc/opencode/opencode.json above every other config file, ~/.config/opencode/opencode.json and the
-# one OPENCODE_CONFIG names included. It merges mcp.servers by name, the later file winning a name, and joins the
-# instructions of every file, paths of files it reads (OpenCode 2.5.1). Paseo passes its own config to OpenCode in
-# OPENCODE_CONFIG_CONTENT, which ranks below that file.
-# Paseo leaves CLAUDE_CONFIG_DIR and CODEX_HOME unset, so these are the files the agents read.
+# Claude Code reads ~/.claude.json regardless of the SDK's settingSources. managed-mcp.json would exclude Paseo's
+# own MCP server.
+# Codex rust-v0.172.0 merges system and user tables by key. OpenCode 2.5.1 gives the system file precedence even
+# over Paseo's OPENCODE_CONFIG_CONTENT.
 {
   lib,
   pkgs,
@@ -26,7 +21,7 @@ let
     "developer_instructions"
     "mcp_servers"
   ];
-  # Codex follows no import, so the doc goes in as text. Of a stdio server it takes command, args and env alone.
+  # Codex needs the instructions inline and accepts only command, args and env for stdio servers.
   codexConfig =
     pkgs.runCommand "paseo-codex-config${ids.suffix}.toml"
       {
@@ -113,8 +108,8 @@ in
     build.stateVars = {
       MCP_SERVERS = "${mcpServers}";
       MCP_RECORD = "${sl.homeOf config}/.local/state/agent-sandbox/mcp-servers.json";
-      # A file bound from the host belongs to the host, and is out of reach of the confined step, which binds
-      # directories
+      # The confined setup step can update files in bound directories only. A host file mounted directly stays
+      # under host control.
       CLAUDE_JSON = lib.optionalString (claudeJson == null) "${sl.homeOf config}/.claude.json";
     };
   };

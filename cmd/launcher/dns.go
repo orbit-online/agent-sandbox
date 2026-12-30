@@ -53,7 +53,7 @@ func newDNS(cfg *config) *dns {
 	return d
 }
 
-// The file keeps what it holds, and follow tries again
+// Keep the previous DNS settings until the next successful update.
 var errUnread = errors.New("Reading the DNS of the host")
 
 func (d *dns) update() error {
@@ -144,7 +144,7 @@ func (d *dns) hostConfig() (dnsConfig, string, error) {
 	return dnsConfig{}, "none", nil
 }
 
-// ok is false when resolved doesn't know the link, gone meanwhile
+// The link may disappear before resolved handles the query. In that case ok is false.
 func (d *dns) linkDefaultRoute(ifindex int32) (defaultRoute, ok bool, err error) {
 	var path dbus.ObjectPath
 	err = d.bus.Object(resolvedName, resolvedPath).Call(resolvedIface+".GetLink", dbus.FlagNoAutoStart, ifindex).Store(&path)
@@ -264,7 +264,7 @@ func (d *dns) follow() {
 	go func() {
 		for range changes {
 			time.Sleep(dnsSettle)
-			// What came meanwhile is covered
+			// One update covers all changes during the settling period.
 			select {
 			case <-changes:
 			default:

@@ -66,7 +66,7 @@ func (m *model) acquired(name, role string) {
 	m.lazy = nil
 }
 
-// lost is false when role left the bus, and nothing tells it.
+// A disconnect releases the name without sending NameLost to the departing owner.
 func (m *model) released(name, role string, lost bool) {
 	delete(m.owners, name)
 	if lost {

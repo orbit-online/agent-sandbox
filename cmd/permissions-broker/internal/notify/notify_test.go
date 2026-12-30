@@ -234,7 +234,7 @@ func TestNotificationForged(t *testing.T) {
 	if err := sandbox.Emit(notifyPath, notifyIface+".ActionInvoked", id, f.key(id, "Allow")); err != nil {
 		t.Fatal(err)
 	}
-	// The first action labelled Deny is that of the body
+	// The first Deny action corresponds to a click on the notification body.
 	f.click(t, id, "Deny")
 	if a := answered(t, answer); a != Body {
 		t.Errorf("The sandbox's ActionInvoked answered %q", a)

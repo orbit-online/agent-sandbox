@@ -48,7 +48,7 @@ Prints {"status", "content_type", "body"}: the answer, refused when it's over
 8 MiB or not UTF-8. Exits 2 on input it refuses, 1 when sending fails.
 `
 
-// Unknown fields are left alone: the broker may add some
+// Allow newer brokers to add fields.
 type call struct {
 	Command   string                     `json:"command"`
 	Bounding  map[string]json.RawMessage `json:"bounding"`

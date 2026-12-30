@@ -216,7 +216,7 @@ func Parse(raw []byte) (*Message, error) {
 	return m, err
 }
 
-// On an error, what raw took from acct is given back.
+// On failure, parse refunds the bytes charged to acct for raw.
 func parse(raw []byte, order binary.ByteOrder, bodyStart int, acct *Account) (*Message, error) {
 	m := &Message{Message: &dbus.Message{Type: dbus.Type(raw[1]), Flags: dbus.Flags(raw[2])}, order: order,
 		serial: order.Uint32(raw[8:12]), raw: raw, body: raw[bodyStart:], acct: acct}

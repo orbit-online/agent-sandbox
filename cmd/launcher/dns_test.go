@@ -90,7 +90,6 @@ func systemBus(t *testing.T, dir string, f *fakeResolved) func() {
 	}
 	stop := func() { daemon.Process.Kill(); daemon.Wait() }
 	t.Cleanup(stop)
-	// The address once it listens
 	if _, err := bufio.NewReader(r).ReadString('\n'); err != nil {
 		t.Fatalf("dbus-daemon's address: %v", err)
 	}

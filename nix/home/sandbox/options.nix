@@ -17,7 +17,7 @@ in
       readOnly = true;
       default = (sl.idsOf launcherName).stateDir;
       defaultText = lib.literalExpression ''"''${config.xdg.dataHome}/agent-sandbox/<app>[-<name>]"'';
-      description = "Where the launcher keeps its state on the host: by default the home, the Nix store and the identity files of the sandbox, which the sources of their mounts move, and what binds take from it.";
+      description = "Host directory for launcher state. By default it holds the sandbox home, Nix store and identity files. Set individual mount sources to move them.";
     };
     user = {
       name = mkOption {
@@ -25,7 +25,7 @@ in
         default = hm.home.username;
         defaultText = lib.literalExpression "config.home.username";
         example = "user";
-        description = "The name of the user in the sandbox: the account in `/etc/passwd`, `USER`, and the group of the host named after the user, if there is one. The uid and gid stay those of the user on the host.";
+        description = "Username in /etc/passwd and USER. Also renames the matching host group inside the sandbox. The numeric UID and GID stay the same.";
       };
       home = mkOption {
         type = types.passwdEntry types.str;
@@ -33,10 +33,9 @@ in
         defaultText = lib.literalExpression "config.home.homeDirectory";
         example = "/home/user";
         description = ''
-          The home of the user in the sandbox, a clean absolute path: where the home is mounted (from `home/` in the
-          state dir unless `permissions.mounts.<home>.src` says otherwise), the home in `/etc/passwd`, `HOME`, and where
-          the app starts. The paths the app keeps in the home of the user on the host, such as `~/.claude` of the
-          default launcher of Claude Desktop, are bound below it.
+          Absolute path to the sandbox home. It sets HOME, the passwd entry and the app's working directory.
+          The launcher mounts `home/` from its state directory here unless you override `permissions.mounts.<home>.src`.
+          App-specific binds such as Claude Desktop's `~/.claude` follow this path.
         '';
       };
     };
@@ -64,7 +63,7 @@ in
                     "sysfs"
                   ];
                   default = "bind";
-                  description = "What is mounted: `bind` the host path `src`, `tmpfs` an empty tmpfs of its own, `sysfs` a sysfs of its own, which shows the devices of the host and of the network devices only those of the sandbox.";
+                  description = "Mount a host path (`bind`), an empty filesystem (`tmpfs`) or a new `sysfs`. The latter exposes host devices but shows only the sandbox’s network interfaces.";
                 };
                 missing = mkOption {
                   type = types.enum [
@@ -73,7 +72,14 @@ in
                     "create"
                   ];
                   default = "fail";
-                  description = "What a launch does when the host path of a bind is missing: `fail` refuses to start, `skip` leaves the bind out, `create` makes it a folder, and every missing folder above it, private to the user (mode 700) and following no link, and refuses to start when what is there isn't a folder of the user, so another user can't make it first where every user writes, such as `/tmp`. Nothing makes a file: a bind of a file that may be missing takes `skip`.";
+                  description = ''
+                    If the bind source is missing, `fail` stops startup and `skip` omits the mount.
+                    Use `skip` for optional files. `create` only creates directories.
+
+                    `create` makes missing directories with mode 0700 without following symlinks.
+                    The final directory must belong to the user, even if it already exists.
+                    This prevents another user from claiming the path first in a shared directory such as /tmp.
+                  '';
                 };
                 src = mkOption {
                   type = types.str;
@@ -92,41 +98,37 @@ in
         );
         default = { };
         description = ''
-          What the sandbox mounts, keyed by the path in the sandbox, where `{uid}` stands for the uid of the user.
-          The core sets `/tmp` (a tmpfs), `/sys` (a sysfs), the home, the store and `/etc/hostname`, `hosts`,
-          `machine-id`, `passwd` and `group`: change one by its path, e.g. `"/sys".type = "bind";` for the host's
-          `/sys` or `"/etc/passwd".src = "/etc/passwd";` for every account of the host. The launcher writes
-          `machine-id` (once), `passwd` and `group` at their sources before every launch, unless a source is the file
-          of the host at that path or a store path. The launch reads `/etc/hostname` and `/etc/machine-id` from their
-          sources, following no link, for the hostname and the journal folder of the sandbox, and fails without a
-          hostname it can read.
+          Mounts keyed by destination path. Use `{uid}` for the user's numeric UID.
+          Override defaults by path. For example, `"/sys".type = "bind";` exposes the host's /sys and
+          `"/etc/passwd".src = "/etc/passwd";` exposes all host accounts.
 
-          The source of a bind is an absolute path in its clean form (no `.`, `..` or empty segments; one trailing
-          slash is fine). It may not hold or lie in `$XDG_DATA_HOME/agent-sandbox`, where every launcher keeps its
-          state dir, except in this launcher's own `$XDG_DATA_HOME/agent-sandbox/<app>[-<name>]`; nor hold
-          `$XDG_RUNTIME_DIR` or lie in the `.flatpak` or `agent-sandbox` dir there; nor be or lie in `/proc` or
-          `/var/run`. An assertion checks all of this, and the launch again for the mounts it attaches. The grants of
-          the permissions broker follow the same rule.
+          The launcher generates machine-id once and writes passwd and group at each launch.
+          It leaves store paths and the host's own files at those paths untouched. It reads hostname
+          and machine-id without following links to set the hostname and journal directory.
+          An unreadable hostname stops startup.
 
-          A read-write bind of the record of the store, `<source of /nix>-store.id`, lets the sandbox rewrite the
-          record by which the launcher notices a store directory the sandbox put in place of the one it made: the
-          launcher then keeps that store instead of starting it afresh. (One of the folder holding the source of
-          `/nix` fails the assertion below, as bwrap binds `/nix` from it.)
+          Bind sources must be absolute. Omit empty segments, `.` and `..`. One trailing slash is allowed.
+          The following restrictions also apply to folder grants.
 
-          The launch follows no link in a source or a destination. A link before the last name fails the launch,
-          naming the link. A link at the last name of a source is mounted as the link, which the sandbox resolves
-          itself; a link at the last name of a destination gets the mount on top of it.
+          - Keep sources outside `$XDG_DATA_HOME/agent-sandbox` and its ancestors. You may bind paths
+            in this launcher's own state directory.
+          - Exclude `$XDG_RUNTIME_DIR`, its ancestors and its `.flatpak` and `agent-sandbox` subtrees.
+          - Exclude `/proc`, `/var/run` and their descendants.
 
-          Every mount is `nosuid`, and `nodev` unless it binds a device node; a sysfs is `noexec` too. The launch
-          mounts `/sys/fs/cgroup`, the cgroup of the sandbox, on top of what `/sys` is.
+          Keep `<source of /nix>-store.id` out of writable mounts. A sandbox that can forge this record
+          can replace the store directory without triggering a fresh copy.
 
-          bwrap binds `/nix` and `/nix/store`, and follows links, as does the bwrap of the state script with the home
-          and the folders the app keeps in it; the launcher writes the identity files following a link in a folder
-          above them. A source of any of these beneath the source of a read-write bind fails an assertion.
+          The launcher rejects intermediate symlinks on either side of a mount. It mounts a final source
+          symlink as a link and covers a final destination symlink with the mount.
+          Bubblewrap follows links when binding /nix, /nix/store, the home and app state directories.
+          Writes to identity files also follow links in parent directories. The module rejects sources
+          for these paths below a writable bind source.
 
-          Where two launchers bind one folder read-write and one of them binds something below it, the other can
-          detach that bind by renaming or removing its mount point; the first then sees what the folder itself holds
-          at that path.
+          All mounts use nosuid. Only device binds allow device nodes. A sysfs mount also uses noexec.
+          The sandbox's own cgroup always covers /sys/fs/cgroup.
+
+          When launchers share a writable directory, one can rename or remove a mount point beneath it
+          and expose the underlying contents to the other.
         '';
       };
       devices = mkOption {
@@ -148,9 +150,9 @@ in
           }
         '';
         description = ''
-          Device nodes mounted in the sandbox, keyed by their path, each only if it exists on the host at launch. No
-          globs. Exposes the ioctl interface of the driver: a driver bug is a way out of the sandbox. Each is bound
-          read-write from its own path, under the rules on the source of a bind.
+          Device paths to bind read-write if present at launch. Globs are unsupported.
+          Bind source restrictions apply. Each device exposes its driver's ioctl interface,
+          so a driver vulnerability could allow a sandbox escape.
         '';
       };
     };
@@ -253,10 +255,9 @@ in
         }
       '';
       description = ''
-        Units of systemd --user in the sandbox, by file name, each its text. A timer, path or socket unit is wanted
-        by timers.target, paths.target or sockets.target, so it runs while the sandbox does; a service starts from one
-        of them. The
-        names starting with `<app>-` (`claude-desktop-` for Claude Desktop) are the module's own.
+        Sandbox systemd user units keyed by filename. Supply the unit text as the value.
+        Timers, paths and sockets start with their respective targets and can activate services.
+        The module reserves names beginning with `<app>-`, such as `claude-desktop-`.
       '';
     };
   };

@@ -28,8 +28,7 @@ let
   environmentDoc = pkgs.runCommand "sandbox-environment.md" { body = environmentBody; } ''
     { printf -- '---\nenvironment: bwrap\n---\n\n'; cat "$body"; } >$out
   '';
-  # The state root lies in the home of the user on the host, which a sandbox under a name and home of its own keeps out
-  # of view
+  # The state path can reveal the host username even when the sandbox has its own username and home.
   shownSource =
     src:
     if sl.holds sl.stateRoot src then

@@ -112,7 +112,7 @@ func drawInstanceName(t *rapid.T) string {
 	case 1:
 		return rapid.StringOfN(rapid.RuneFrom([]rune("éñ中😀 ab")), 1, 6, -1).Draw(t, "unicode")
 	case 2:
-		// The limits of an address and of a parameter
+		// Exercise both sides of the address and parameter length limits.
 		return strings.Repeat("v", rapid.SampledFrom([]int{80, 81, 200, 201}).Draw(t, "ascii length"))
 	case 3:
 		// 2 bytes each: past 80 bytes long before 80 characters

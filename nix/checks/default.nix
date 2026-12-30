@@ -751,7 +751,7 @@ let
         "agent-sandbox: alice enables a sandbox but has no subordinate uid and gid range, which the sandbox maps into its user namespace. Set users.users.alice.autoSubUidGidRange, or subUidRanges and subGidRanges."
       ];
     };
-    # The module mkForces it, so only a higher priority gets past it.
+    # Override mkForce to exercise the assertion.
     testNetnsAssertionNetwork = {
       expr = lib.length (
         failedAssertions (nixos (enabled // { sandbox.bubblewrap.network = lib.mkOverride 10 true; }))
@@ -888,7 +888,6 @@ let
         "claude-desktop-work-sandboxed"
       ];
     };
-    # A read-only bind holds files of the host, which the state script leaves alone.
     testReadOnlyHomeBind = {
       expr =
         map
@@ -1030,8 +1029,7 @@ let
           ];
         };
       };
-    # The core's /sys and /tmp give way to a config's entry. A tmpfs or a sysfs has no source: neither the checks on a
-    # source nor the launcher's look at one reaches it
+    # tmpfs and sysfs mounts have no source to validate or inspect at launch.
     testMountTypes =
       let
         overridden = {
@@ -1131,8 +1129,7 @@ let
           failed = [ ];
         };
       };
-    # The identity files are core mounts a config overrides by path. The launcher writes the state dir ones, and leaves
-    # the host file at its own path alone
+    # Generated identity files may be rewritten. Direct binds of the corresponding host files must stay untouched.
     testIdentityMounts =
       let
         paths = [
@@ -1201,8 +1198,7 @@ let
           failed = [ ];
         };
       };
-    # The store follows the source of /nix unless a config moves it too; the sources go through the refusal rule as
-    # any other
+    # An explicit store source overrides the default under /nix. Both sources must pass the same path checks.
     testStoreMounts =
       let
         of = l: {
@@ -1523,7 +1519,6 @@ let
             launchers.box.permissions.journal = "sandbox";
             launchers.ram = {
               permissions.journal = "volatile";
-              # A config replaces the size drop-in by its path
               files."/etc/systemd/journald.conf.d/size.conf".text = "[Journal]\nRuntimeMaxUse=4M\n";
             };
           }
@@ -2988,7 +2983,7 @@ let
         ''agent-sandbox.claude-desktop: permissions.devices."/run/user/1000", which holds or lies in a launcher's state dir, or holds $XDG_RUNTIME_DIR or lies in its .flatpak or agent-sandbox dir; no sandbox may reach those''
       ];
     };
-    # The schema package of the broker decodes leniently, so a keyword it doesn't read would load and restrict nothing.
+    # The broker ignores unknown schema keywords. Reject them here so a typo cannot silently weaken a restriction.
     testSchemaKeywords = {
       expr = map (a: a.message) (
         failedAssertions (
@@ -3918,7 +3913,6 @@ let
     paseoModule = self.homeModules.paseo;
     broker = self.packages.${pkgs.stdenv.hostPlatform.system}.permissions-broker;
   };
-  # The uplink test runs on machines of its own.
   vmAll = vmParts // {
     uplink = import ./uplink.nix {
       inherit pkgs;
@@ -4055,7 +4049,6 @@ in
         touch $out
       '';
 
-    # The patched asar and the scripts check themselves while they build.
     claude-desktop =
       pkgs.runCommand "claude-desktop-check"
         {
@@ -4108,13 +4101,12 @@ in
           configs=$(grep -E -- '-nixpak-config\.json$' "$paths") || { echo "no nixpak launcher config" >&2; exit 1; }
           for c in $configs; do
             exe=$(jq -er '.dbusProxy.exe' "$c") || { echo "$c starts no D-Bus proxy" >&2; exit 1; }
-            # The wrapper of the module, under the name of xdg-dbus-proxy.
             inner=$(grep -oE '/nix/store/[^ ]+-xdg-dbus-proxy/bin/xdg-dbus-proxy' "$exe") || { echo "$exe runs no proxy wrapper" >&2; exit 1; }
             grep -qF -- '--identifier=dbus-proxy -- ${dbusProxy}/bin/dbus-proxy "$@"' "$inner" ||
               { echo "$inner doesn't run ${dbusProxy} through systemd-cat" >&2; exit 1; }
           done
           ! grep -qxF -- "${pkgs.xdg-dbus-proxy}" "$paths" || { echo "xdg-dbus-proxy is in the closure" >&2; exit 1; }
-          # A Go binary keeps the names of its functions, stripped too.
+          # Stripped Go binaries still contain function names.
           for c in "$paths" "$workClosure/store-paths"; do
             nl=$(grep -E -- '-nixpak-launcher-[^/]*$' "$c")
             [[ $(wc -l <<<"$nl") == 1 ]] || { echo "nixpak launchers in the closure: $nl" >&2; exit 1; }
@@ -4163,7 +4155,6 @@ in
           # nixpak adds it with bubblewrap.network on and pasta off, and it wins over --unshare-net.
           ! has --share-net || { echo "bwrap args share the host's network" >&2; exit 1; }
           need --bind-try /home/alice/.local/share/agent-sandbox/claude-desktop/nix /nix
-          # The store is bound on its own after /nix, so the sandbox can't rename it.
           need --bind-try /home/alice/.local/share/agent-sandbox/claude-desktop/nix/store /nix/store
           jq -e 'index("/nix") < index("/nix/store")' "$args" >/dev/null || { echo "bwrap args bind /nix/store before /nix" >&2; exit 1; }
           need --dev-bind-try /dev/dri /dev/dri
@@ -4286,7 +4277,7 @@ in
             "readonly CONFIG=/home/alice/.local/share/agent-sandbox/claude-desktop-work/home/.config/Claude/claude_desktop_config.json"; do
             grep -qxF -- "$line" "$workState" || { echo "work's state script lacks: $line" >&2; exit 1; }
           done
-          # The MCP server lists what the sandbox may call. What runs on the host stays out.
+          # The tool list may expose command schemas, but the host's execution details must stay private.
           workMcp=$(grep -oP '^readonly MCP_SERVERS=\K\S+' "$workState")
           jq -e '.[0].name == "vm" and .[0].commands.shot.result == "image/png" and (.[0].commands.shot | has("run") or has("consent") | not) and (.[0] | has("consent") | not)' \
             "$(jq -r '.permissions.args[2]' "$workMcp")" >/dev/null || { echo "work's MCP host commands are off" >&2; exit 1; }
@@ -4712,7 +4703,6 @@ in
 
           INNER=$(grep -oP '^readonly COMMAND=\K\S+' $buildState/bin/paseo-state) bash $homeTest
 
-          # The consumer adds the agent CLIs.
           path=$(awk '/^## / { on = $0 == "## PATH"; next } on' $doc)
           grep -qF 'coreutils' <<<"$path" || fail "the doc's PATH section: $path"
           ! grep -qiE 'claude-code|codex' <<<"$path" || fail "PATH holds an agent CLI: $path"

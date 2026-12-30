@@ -22,8 +22,7 @@ type capability struct {
 	Params      map[string]json.RawMessage
 	Exclusive   bool
 	Commands    map[string]*hostcmd.Command
-	// Folders: the ceiling
-	Sources []mounts.Source
+	Sources     []mounts.Source
 	// Host sockets: the host socket, or none with an instances glob, whose matches are the sockets
 	Path          string
 	glob, globArg string

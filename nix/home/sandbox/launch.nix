@@ -106,7 +106,6 @@ in
     home = sl.homeOf config;
     inherit (ids) sandbox;
     inherit (config.build) appArgs;
-    # What the launcher calls the app ("Starting <app>")
     app = sl.app.displayName;
     unit = ids.appUnit;
     inherit (ids) journal;
@@ -114,7 +113,7 @@ in
     inherit (config) user;
     homeDirs = lib.unique config.build.homeDirs;
     shell = config.env.SHELL.value;
-    # As the mount list: no missing is fail
+    # An omitted missing policy means fail.
     binds = lib.mapAttrsToList (
       _: b: { inherit (b) src; } // lib.optionalAttrs (b.missing != "fail") { inherit (b) missing; }
     ) (lib.filterAttrs (_: m: m.enable && m.type == "bind") config.permissions.mounts);

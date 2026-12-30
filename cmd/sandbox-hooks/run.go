@@ -65,7 +65,7 @@ func runHook(h hook, phase string, uid int, name string, files []*os.File, out *
 	cmd.WaitDelay = hookOutputDelay
 	cmd.ExtraFiles = files
 	cmd.SysProcAttr = &syscall.SysProcAttr{AmbientCaps: h.caps, Pdeathsig: syscall.SIGKILL, Setpgid: true}
-	// The hook's process group, so what it started goes too
+	// Cancel the whole process group so the hook's children receive the signal too.
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	err := cmd.Run()
 	if ctx.Err() != nil {

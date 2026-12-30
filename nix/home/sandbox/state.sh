@@ -18,9 +18,8 @@ replace() {
   mv -fT "$tmp" "$1"
 }
 
-# For a config of the app that the app and the sandbox write too: the command ($3...) reads file $1, or $2 when the
-# file is missing or empty, and its output replaces the file only when it succeeds and writes something. Otherwise the
-# file stays as it was and merge returns 1, for the caller to skip what depends on it
+# Run the merge command ($3 onward) on $1, using $2 if $1 is missing or empty. On failure or empty output,
+# preserve the original and return 1 so the caller can skip dependent updates.
 merge() {
   local file=$1 default=$2 tmp
   shift 2

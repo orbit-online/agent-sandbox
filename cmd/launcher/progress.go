@@ -99,7 +99,7 @@ func newProgress(sp *splash, began time.Time, hist []map[string]time.Duration) *
 	return p
 }
 
-// Without the time of the copy. Under mu
+// Exclude time spent copying the store. Caller holds mu.
 func (p *progress) elapsed(now time.Time) time.Duration {
 	e := now.Sub(p.began) - p.paused
 	if !p.pause.IsZero() {
@@ -130,7 +130,6 @@ func (p *progress) mark(name string, at time.Time) {
 // the start takes over
 func (p *progress) copying(f float64) { p.storeStep("Copying the sandbox programs", f) }
 
-// A store that can't be kept goes before its copy, in the same segment
 func (p *progress) removing() { p.storeStep("Removing the old Nix store", 0) }
 
 func (p *progress) storeStep(text string, f float64) {
@@ -191,7 +190,7 @@ func (p *progress) send(text bool) {
 	}
 	if f, ok := p.estimate(p.elapsed(time.Now())); ok {
 		if p.copyTo > 0 {
-			// After a copy: the rest of the start in what the copy left
+			// Scale the remaining startup steps to fit the space left after the copy.
 			f = p.copyTo + max(f-p.copyFrom, 0)/(1-p.copyFrom)*(1-p.copyTo)
 		}
 		p.shown = max(p.shown, f)

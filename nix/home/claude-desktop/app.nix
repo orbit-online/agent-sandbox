@@ -65,7 +65,7 @@ in
         MCP_SERVERS = "${pkgs.writeText "mcp-servers.json" (builtins.toJSON config.build.mcpServers)}";
         TRAY = lib.boolToString config.features.tray.enable;
       };
-      # The app writes the file too, so a merge in place of a link to the store
+      # The app needs to write this file, so a symlink into the store would break updates.
       build.stateHome = ''
         : "''${DOT_CLAUDE:?}" "''${CONFIG:?}" "''${MCP_SERVERS:?}" "''${TRAY:?}"
         mkdir -p "$DOT_CLAUDE" "''${CONFIG%/*}"
@@ -88,7 +88,6 @@ in
       '';
       files.${builtins.unsafeDiscardStringContext asar}.source = patchedAsar;
       build.app = sl.fhsAppOf config config.package;
-      # As the upstream com.anthropic.Claude.desktop has them
       build.desktop = {
         entries = {
           Categories = "Utility;Development";
@@ -119,8 +118,8 @@ in
       # package would add an FHS env without the module changes; the closure holds the unwrapped app anyway
       splash.agentLogo = lib.mkDefault "${config.package.unwrapped}/share/icons/hicolor/256x256/apps/claude-desktop.png";
     }
-    # Claude Code reads its managed memory, in the Code tab and as the claude-code server. No entry while unset: one
-    # with enable off would unmount a file the consumer writes there
+    # Both the Code tab and the claude-code server read managed memory here. Leave the path free when unset so
+    # consumers can supply their own file.
     (lib.mkIf (config.instructions != "") {
       files."/etc/claude-code/CLAUDE.md".text = config.instructions;
     })

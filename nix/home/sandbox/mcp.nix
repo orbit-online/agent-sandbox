@@ -53,7 +53,7 @@ in
         remote = s.url != null || s ? serverUrl;
       in
       {
-        # A remote server switched off breaks nothing: programs.mcp.servers may hold one for other clients
+        # Other clients may use remote servers in programs.mcp.servers. Reject them only when enabled here.
         assertion = s.command != null || remote && lib.hm.mcp.resolveEnabled s == false;
         message =
           if remote then

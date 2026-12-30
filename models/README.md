@@ -1,26 +1,38 @@
-# Threat model of the sandbox
+# Sandbox threat model
 
-[Alloy 6](https://alloytools.org/) models of the sandbox and its permissions broker. This file is the inventory they
-start from: who runs where, what crosses the boundary of the sandbox and how each crossing checks its peer, what the
-attacker can do, and the properties the models check. Properties are numbered (S for structure, P for the protocol of
-the broker, L for the launch path, D for the D-Bus proxy, N for the network on netkit) so model files, Go tests and
-commit messages can cite them. Where the docs and the code disagree, the inventory follows the code.
+These [Alloy 6](https://alloytools.org/) models describe what a compromised sandbox can do
+and which checks protect the host and other launchers. Start with the [principals](#principals)
+and [attacker](#attacker) to see who controls each process. The [crossings](#crossings-and-peer-checks)
+list how processes on opposite sides of a boundary identify each other.
 
-`models/check` runs every model (`models/check --help`). A check with `expect 1` is a known finding; the comment
-above each command says which property it encodes.
+Run `models/check` from the repository root. For options, run `models/check --help`.
+On a `check`, `expect 1` means the model expects a counterexample. On a `run`, it means
+the scenario should be possible. Read the comment above each command for the property it tests.
+
+The [properties](#properties) use the same IDs as the model files and Go tests.
+
+| Prefix | Scope |
+|---|---|
+| S | Sandbox structure |
+| P | Permissions protocol |
+| L | Launch |
+| D | D-Bus proxy |
+| N | Netkit network |
 
 ## Principals
 
-Host side, trusted. All run as the host user (uid 1000 below) in the init namespaces unless noted.
+The model trusts the following host processes. Unless specified, they run as the host user
+(UID 1000 in the examples) in the initial namespaces.
 
-1. **Host user**: the terminal, the desktop, a host Claude Code session. Launches the sandbox and answers consent.
-2. **permissions-broker daemon**: one per launcher, a transient user unit. Listens on `request.sock`, `control.sock`
-   and the host socket addresses, runs host command calls, grants the standing grants at start. Its helpers run
-   through `nsenter` in the user namespace that owns M1, with every capability there, exec'd on the host mounts; all
-   but `clone-tree` then join M1 and resolve only the grant directory there.
-3. **Permissions window**: a client of `control.sock`. Answers pending requests, revokes, ends holders.
-4. **Notification daemon**: draws the consent notification the broker posts and signals the action. The sandbox talks
-   to it too, through the portal.
+1. **Host user** launches the sandbox and answers requests from a host terminal or desktop.
+2. **Permissions broker** runs as a transient user unit for each launcher. It handles requests
+   on `request.sock`, host controls on `control.sock` and connections to declared host sockets.
+   It applies standing grants at startup and runs host commands. Its helpers start on host mounts
+   with all capabilities in the user namespace that owns M1. Except for `clone-tree`, they then
+   join M1 and resolve only the grant directory there.
+3. **Permissions window** uses `control.sock` to answer requests, revoke grants and terminate holders.
+4. **Notification daemon** displays the broker's prompt and reports the selected action.
+   The sandbox can also send notifications through the portal.
 5. **dbus-proxy**: the session-bus proxy nixpak starts, in a bwrap of its own, with rules fixed at start (D1-D5).
 6. **Launcher**: `cmd/launcher` and nixpak's launcher. What they do in the home and store of the sandbox runs
    confined (`state.sh` in a bwrap with only its closure and those directories). Re-entries (`claude://`,
@@ -36,7 +48,7 @@ Host side, trusted. All run as the host user (uid 1000 below) in the init namesp
 10. **Host targets**: what host commands and host sockets reach (a VM, the server of a host socket), reached only
     through a call unit or a connection the daemon splices.
 
-Sandbox side, the attacker. Uid 1000 unless noted.
+The attacker controls the following sandbox processes. They run as UID 1000 unless specified.
 
 11. **bwrap's init and the FHS env script**: in U1, N, M1, P, without capabilities. The script runs the launcher's
     bwrap in mode parent, which sends `share`.
@@ -127,18 +139,18 @@ namespace stays the host one: joining it needs CAP_SYS_ADMIN in init, so the re-
 
 ## Trust boundaries
 
-- B1: host processes | everything in U1 and below. Crossed by the sockets above, binds, D-Bus through the proxy, the
-  netkit pair, and the `nsenter`s of the host.
-- B2: U1 | U2. U1 holds the capabilities over N, M1, P; nothing in U2 has any there. Crossed by the start of the FHS
-  env and the propagation of `/run/permissions`.
-- B3: the sandbox of one launcher | another. Separate namespaces, netkit pair, addresses, state dir and broker; shared
-  lock files for exclusive instances and the runtime dir of the user.
-- B4: what the user sees and clicks | what the sandbox can draw. The sandbox reaches notifications through the portal
-  only, nothing else the notification server exports.
+- **B1. Host and sandbox.** Sockets, mounts, proxied D-Bus traffic, the netkit pair and host
+  `nsenter` calls cross the boundary between the host and U1 or its descendants.
+- **B2. U1 and U2.** U1 owns N, M1 and P. Processes in U2 have no capabilities over them.
+  Starting the FHS environment and propagating mounts under `/run/permissions` cross this boundary.
+- **B3. Launchers.** Each launcher has its own namespaces, state directory, broker and, when enabled,
+  netkit pair and addresses. Launchers share the user's runtime directory and exclusive instance locks.
+- **B4. Consent.** The sandbox can display notifications through the portal. It has no direct
+  access to the other interfaces the host notification server exports.
 
 ## Attacker
 
-Anything a process in the sandbox can do, with principals 11, 13 to 16 and 18 under its control:
+Assume the attacker controls principals 11, 13–16 and 18 and can do all of the following.
 
 1. Run any code as uid 1000 in U1 (no capabilities), U2, or a namespace of its own; exec any binary it can write.
 2. Set any environment variable on its processes.
@@ -155,7 +167,7 @@ Anything a process in the sandbox can do, with principals 11, 13 to 16 and 18 un
    `watch` streams and never read them.
 9. Post notifications with any app name, icon and buttons, timed to the broker's; send anything as `reason`,
    parameters and arguments.
-10. Request, call, release and status any grant by id; ask for any lease.
+10. Request any lease and attempt to use, release or inspect any grant by ID.
 11. Write its own Nix store, persistent across launches.
 12. Send any packet on `eth0`, with any source and destination.
 

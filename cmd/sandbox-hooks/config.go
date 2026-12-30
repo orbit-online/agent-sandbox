@@ -26,7 +26,6 @@ type hooks map[string][]hook
 
 var phases = []string{"start", "stop"}
 
-// owner is root but in tests
 func loadHooks(config string, owner uint32) (hooks, error) {
 	h := hooks{}
 	err := rootOwned(config, owner)

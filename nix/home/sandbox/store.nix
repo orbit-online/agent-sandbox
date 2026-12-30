@@ -45,8 +45,8 @@ in
         src = lib.mkDefault "${ids.stateDir}/nix";
         rw = true;
       };
-      # A mount of its own, which the sandbox can't rename: processes of the host that join its mount namespace run
-      # binaries from it
+      # A separate mount allows /nix/store to live on another disk. A nested namespace can still rename the
+      # directory (S12), so the launcher also checks its identity.
       "/nix/store" = {
         src = lib.mkDefault "${lib.removeSuffix "/" config.permissions.mounts."/nix".src}/store";
         rw = true;

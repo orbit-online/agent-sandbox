@@ -49,7 +49,6 @@ one sig S {
 
 pred keepLauncher { S.phase' = S.phase and S.held' = S.held and S.got' = S.got }
 
-// The other user makes the missing name
 pred squat[o: Foreign] { no S.at and S.at' = o and keepLauncher }
 
 // The other user removes or renames what is at the name and puts its own

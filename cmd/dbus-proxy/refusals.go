@@ -15,7 +15,7 @@ const (
 	maxRefusalField = 256
 )
 
-// Nothing of the body but the name a bus call asked about.
+// Only the queried bus name may enter the key from the message body.
 type refusalKey struct{ typ, dest, path, iface, member, name, err string }
 
 type refusals struct {

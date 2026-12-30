@@ -12,13 +12,13 @@ while read -r key value; do
     ;;
   esac
 done </proc/self/status
-# A coprocess is a background job, which leads no process group, so setsid doesn't fork again: each exec keeps the
-# pid. It waits for a line on its stdin, sent once the follower has its cursor, so no line of an earlier run counts and
-# no line of the app is missed (models/launch-ready.als, L18). systemd-run and systemd-cat add INVOCATION_ID and
-# JOURNAL_STREAM, which the app never had: GLib logs to the journal itself with the latter. Without
-# DefaultDependencies= the manager leaves the scope alone as it stops, so the app gets the one SIGTERM of the stop by
-# the host; After=sockets.target holds it until the socket of a journald inside listens; Delegate= and TasksMax= leave
-# the cgroup to the app, unbounded
+# The coprocess is not a process group leader, so setsid can exec without changing the PID.
+# Wait for the follower's cursor before starting the app. Otherwise an old ready line could count or the new one
+# could be missed (models/launch-ready.als, L18).
+# Clear INVOCATION_ID and JOURNAL_STREAM from systemd-run and systemd-cat. GLib uses JOURNAL_STREAM to decide
+# whether to log directly to the journal.
+# Disable default dependencies so only the host sends SIGTERM on shutdown. After=sockets.target waits for the
+# journal socket. Delegate= and TasksMax= let the app manage its cgroup without a task limit.
 exec {in}<&0 {out}>&1
 coproc gate {
   read -r _ || exit 1
@@ -55,9 +55,9 @@ echo >&"$go"
 exec {go}>&-
 status=0
 wait "$app" || status=$?
-# The last of the output of the app, before the pid ns ends with this shell: the follower writes the cursor of what it
-# showed as it ends. Only the journald inside answers --sync; the one of the host takes a stream at once. A process of
-# the sandbox can stop journald or the follower, so each step has a bound, and the sandbox ends with the app
+# Drain the journal before this shell exits and tears down the PID namespace. The follower saves its cursor on
+# exit. Only the inner journald handles --sync. The host receives a stream.
+# Bound each wait because the sandbox can stop journald or the follower.
 "$TIMEOUT" -s KILL 2 "$JOURNALCTL" --sync 2>/dev/null || :
 kill "$follower" 2>/dev/null || :
 ("$SLEEP" 2; kill -KILL "$follower" 2>/dev/null) &

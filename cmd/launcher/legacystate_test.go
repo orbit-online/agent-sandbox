@@ -189,7 +189,6 @@ func TestLegacyStateLink(t *testing.T) {
 	}
 }
 
-// Only a directory with a home/ is the state of a sandbox
 func TestLegacyStateNotState(t *testing.T) {
 	for name, plant := range map[string]func(l *legacy) error{
 		"file":     func(l *legacy) error { return os.WriteFile(l.old, []byte("x"), 0o644) },

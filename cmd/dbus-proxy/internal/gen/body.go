@@ -132,7 +132,7 @@ func (w *writer) valueIn(t *rapid.T, typ string, depth, arrays int) {
 	}
 }
 
-// For a valid signature without 'h'.
+// Body requires a valid signature without file descriptors ('h').
 func Body(order Order, sig string) *rapid.Generator[[]byte] {
 	if sig == "" {
 		return rapid.Just([]byte(nil))

@@ -107,7 +107,7 @@ func jsonResult(v any) (*mcp.CallToolResult, any, error) {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(data)}}}, nil, nil
 }
 
-// What it passes on to the agent it keeps as the broker sent it
+// Preserve the broker's JSON for fields forwarded to the agent.
 type reply struct {
 	Capabilities json.RawMessage `json:"capabilities"`
 	Grant        json.RawMessage `json:"grant"`

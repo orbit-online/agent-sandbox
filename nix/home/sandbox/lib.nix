@@ -124,7 +124,8 @@ rec {
     ];
   stateRoot = "${hm.xdg.dataHome}/${runtimeDir}";
   stateDirOf = name: "${stateRoot}/${sandboxOf name}";
-  # A - in a slice name nests it in the slice before it: escaped, every launcher has a slice beside app.slice
+  # Escape hyphens to keep launcher slices siblings. systemd treats unescaped hyphens as slice hierarchy
+  # separators.
   sliceOf = name: "${lib.replaceStrings [ "-" ] [ "\\x2d" ] (sandboxOf name)}.slice";
   # One per sandbox of any app: their tray items, named by the pid, share the session bus
   appPidOf = name: 100 + lib.lists.findFirstIndex (s: s.sandbox == sandboxOf name) null allSandboxes;
@@ -175,7 +176,6 @@ rec {
   frequencyOption =
     default: what:
     lib.mkOption {
-      # Written into the unit as it is
       type = lib.types.nullOr (lib.types.strMatching "[^\n]+");
       inherit default;
       example = "Mon *-*-* 04:00";
@@ -203,7 +203,6 @@ rec {
   nixRoot = "/nix-root";
   nixConf = pkgs.writeTextDir "nix.conf" ''
     experimental-features = nix-command flakes
-    # Nix's default is one build at a time
     max-jobs = auto
     substituters = https://cache.nixos.org/
     trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=

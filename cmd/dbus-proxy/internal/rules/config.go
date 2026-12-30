@@ -210,7 +210,7 @@ func parseVersionKey(key string) (*Filter, error) {
 
 func isBusName(name string) bool { return isDotted(name, true) }
 
-// With hyphen a well-known bus name, without an interface name.
+// D-Bus permits hyphens in well-known bus names but forbids them in interface names.
 func isDotted(name string, hyphen bool) bool {
 	if len(name) > 255 {
 		return false

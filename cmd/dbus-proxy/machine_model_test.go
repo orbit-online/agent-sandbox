@@ -83,8 +83,7 @@ type model struct {
 	// The calls between connections the bus awaits a reply to: it refuses another with the same caller, serial and
 	// callee, and forgets one when the callee answers or either leaves
 	busPending map[busKey]bool
-	// What each party should receive in this step
-	want map[string][]string
+	want       map[string][]string
 }
 
 func newModel(cfg []byte) *model {

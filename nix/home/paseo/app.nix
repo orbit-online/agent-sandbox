@@ -27,7 +27,6 @@ let
           # restarts a daemon the desktop manages at every launch
           inherit (pkg) version;
           main = "index.js";
-          # The app ID of the windows
           desktopName = ids.desktopFile;
         }
       )
@@ -66,7 +65,7 @@ in
       PASEO_DEFAULTS = "${./config-defaults.json}";
     };
     build.homeDirs = sl.boundHomeDirsOf config [ ".paseo" ];
-    # `paseo .`: made absolute while the cwd of the caller still holds. Paseo opens it where it is bound at that path
+    # Resolve `paseo .` before the launcher changes directories.
     build.wrapperPrelude = ''
       args=()
       for a; do
@@ -76,7 +75,6 @@ in
       set -- "''${args[@]}"
     '';
     build.stateHome = builtins.readFile ./home.sh;
-    # As the upstream paseo-desktop.desktop has them
     build.desktop = {
       entries = {
         Categories = "Development";

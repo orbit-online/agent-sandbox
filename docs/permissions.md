@@ -1,32 +1,33 @@
-# Permissions: granting the sandbox outside access while it runs
+# Sandbox permissions
 
-## Why
+Use a mount for a project the sandbox needs every time it starts. For occasional access, enable
+the broker and declare which folders the agent may request. Add these settings to the launcher.
 
-Everything the sandbox can reach is fixed when it starts: binds, devices, D-Bus rules, the network. Anything else
-needs a config change, a rebuild and a restart, so access tends to get granted broadly and kept forever. Some access
-is only needed for a task: a folder for an afternoon, a VM while it runs, a cert for an hour.
+```nix
+permissions.broker.enable = true;
+permissions.folders."/srv/projects".rw = false;
+```
 
-The permissions broker grants and revokes such access while the sandbox runs. The user answers each request in a
-notification drawn on the host, picks how long it lasts, and sees and revokes live grants in a Permissions window.
+The agent can now request read-only access to `/srv/projects` or a directory below it. Approve
+the request on the host and choose a duration. The agent receives a path under `/run/permissions`.
+Open **Permissions** to review or revoke access. Revoking a mount detaches it, but a process
+can keep using files it already opened. See [Mounts](#mounts) for the limits of revocation.
 
-## Goal
+The broker can also grant access to [host commands](#declared-host-commands),
+[host sockets](#host-sockets) and [ports](#ports). For access that the broker should grant
+automatically on startup, configure a [standing grant](#standing-grants).
 
-- One daemon per launcher, on the host, outside bwrap. It is the only place that enforces anything: what runs on the
-  host for the sandbox carries no consent or grant checks of its own, so a bug there can't leak access.
-- On the host, for the sandbox, run only the broker and declared host commands. A host command is a script, an
-  argument schema, a description and a capability, declared in the Nix config of the sandbox. It runs only under a
-  grant the user gave, with its bounding arguments fixed by the grant and its free arguments named in the consent.
-- A static surface: the MCP server lists every declared host command from its start, as Claude Code ignores tools
-  added later (What's verified, 8), and host sockets sit at addresses that don't change. Authorization happens at call
-  or connection time.
-- Everything else runs inside the sandbox, over granted primitives: a socket, a folder, a port.
+## How the broker checks access
 
-What the broker guarantees: nothing runs without a grant; a grant covers exactly the values of the bounding arguments it
-names; arguments stay data, which the broker validates and never interprets; and the consent says what is really
-granted, free arguments included. The schema keeps a config tidy and guarantees nothing: a command may declare a free
-string with no pattern, and then the grant hands that string over whole. What a script does with its input is the
-config's responsibility, as with a sudoers entry. Whether a script leaves something running isn't a security property
-either: a script can start a server, and the program it drives (QEMU) may be resident anyway.
+Each launcher has a broker on the host. A tool can appear in the agent's tool list before
+the user grants access. The broker checks a command on each call and a socket on each connection.
+This lets clients that cache their tool list use new grants without restarting.
+
+A command grant fixes the **bounding arguments**, such as which VM to control. The agent chooses
+the **free arguments**, such as what text to type, on each call. The approval prompt describes
+that freedom. The broker validates arguments against the schema and passes them to the host script
+as data. The script runs as the host user and must enforce any further restrictions.
+See [Writing a host command](#writing-a-host-command).
 
 ## What's verified
 
@@ -78,25 +79,21 @@ host (user, no capabilities)                       sandbox
 └──────────────────────────────┘                   └───────────────────────────────────────────┘
 ```
 
-- `permissions-broker`, in `cmd/permissions-broker/`: one per launcher, the transient user unit
-  `<sandbox>-permissions.service` (`<sandbox>` is `<app>[-<launcher>]`), which the launcher starts before the
-  sandbox. It listens on `request.sock` in the grant directory, for the sandbox; on one socket per declared host
-  socket (Host sockets); and on `<sandbox>-permissions-control.sock` on the host, mode 0600, for the window and the
-  launcher. The control socket answers only peers in the user namespace of the daemon, so nothing in the sandbox can
-  use it even if a ceiling exposes the path.
-- The grant directory: `$XDG_RUNTIME_DIR/agent-sandbox/<sandbox>-permissions/` on the host, bound **read-only** at
-  `/run/permissions` in the sandbox. Connecting to a socket on a read-only bind works; creating, renaming or replacing
-  anything in it doesn't, so the sandbox can't plant a symlink where a mountpoint or socket will go. The daemon creates
-  every entry on the host side, without following links, and refuses to start when the directory isn't its own.
-- `permissions-mcp`, the same binary as an MCP server in the sandbox, a client of `request.sock` (MCP).
-- The D-Bus proxy in `cmd/dbus-proxy/`: the session-bus proxy nixpak starts, with static rules (D-Bus).
-- The Permissions window, a Qt 6 QML app in Go, opened by the desktop action "Permissions"
-  (`<sandbox> --permissions`), which the launcher handles before it looks for a running sandbox. It is a client of the control
-  socket only: all state, the recent decisions included, lives in the daemon. It shows what is waiting, what is
-  granted with the calls made under it, and what the configuration gives from the start (Overview). Pending requests
-  keep the order they arrived in and a row doesn't move under the pointer, though the sandbox can cause a refresh at
-  will. Every value the sandbox chose stands on a row of its own and is escaped where it would break a line, turn the
-  text around or hide.
+- **Host daemon.** The launcher starts `<sandbox>-permissions.service` before the app.
+  Here `<sandbox>` means `<app>[-<launcher>]`. The daemon listens on `request.sock`, the declared
+  host sockets and a private control socket, `<sandbox>-permissions-control.sock` (mode 0600).
+  Only peers in the daemon's user namespace can use the control socket.
+- **Grant directory.** The host binds `$XDG_RUNTIME_DIR/agent-sandbox/<sandbox>-permissions/`
+  read-only at `/run/permissions`. Sandbox processes can connect to sockets there but cannot
+  replace them or plant symlinks. The daemon checks directory ownership at startup and creates
+  entries on the host without following links.
+- **MCP server.** `permissions-broker mcp` runs inside the sandbox and talks to `request.sock`.
+- **D-Bus proxy.** nixpak starts [the proxy](../cmd/dbus-proxy/) with fixed [session bus rules](#d-bus).
+- **Permissions window.** Open the desktop action or run `<sandbox> --permissions`. This Qt 6 QML
+  client uses only the control socket. The daemon owns the request queue, grants, call history
+  and recent decisions. Pending requests stay in arrival order so a refresh cannot move a row
+  under the pointer. Each sandbox-supplied value gets its own row. The window escapes characters
+  that could hide, reorder or split text.
 
 ### Handle on the sandbox, and restarts
 
@@ -132,58 +129,52 @@ entries beneath it, which only the daemon creates.
 
 ## The options of a launcher
 
-Everything that lets a launcher reach outside the sandbox is set under `permissions`, on the launcher
-(`agent-sandbox.<app>` or one of its `launchers.<name>`). From the start: fixed when the sandbox starts, changed by a
-rebuild, and listed in the window (Overview). On request: what the broker may grant while the sandbox runs, after
-asking the user.
+Set these options on `agent-sandbox.<app>` or `agent-sandbox.<app>.launchers.<name>`.
 
-| Option | When | What |
-|---|---|---|
-| `permissions.mounts.<path>` | from the start | What is mounted at `<path>`: `type` (a `bind` of the host path `src`, a `tmpfs`, a `sysfs`), `rw`, `missing`, `enable`, and an app's own (Claude Desktop's `mcp`) |
-| `permissions.devices.<path>` | from the start | A device node, bound where it exists on the host: `enable` |
-| `permissions.bus.<name>` | from the start | What the app reaches of a well-known name on the session bus, through the proxy (D-Bus): `policy`, `call`, `broadcast`, `versions` |
-| `permissions.network.enable`, `.uplink.enable`, `.mdns` | from the start | The network of the sandbox, and mDNS in it |
-| `permissions.network.hooks.<name>` | from the start | An executable the launcher runs in the netns of the sandbox before the app starts, in the order of their names |
-| `permissions.commands.<capability>` | on request | Host commands (Declared host commands) |
-| `permissions.sockets.<name>` | on request | Host sockets (Host sockets) |
-| `permissions.folders.<path>` | on request | A host folder the sandbox may ask for, it or one beneath it (Mounts): `rw`, `enable` |
-| `permissions.grants.<name>` | on request, given at the start | A standing grant (Standing grants): `capability` (the name, unless set), `params`, `enable` |
-| `permissions.broker.enable` | | Runs the broker, without which nothing is granted on request. With a network it has the `port` capability built in (Ports) |
+| Fixed at launch | Access |
+|---|---|
+| `permissions.mounts.<path>` | [Bind, tmpfs or sysfs](../README.md#mounts) at the given destination |
+| `permissions.devices.<path>` | A host device at the same path, if present |
+| `permissions.bus.<name>` | [Session bus rules](#d-bus) for a well-known name |
+| `permissions.network` | [Network](../README.md#network), uplink and mDNS settings |
+| `permissions.network.hooks.<name>` | Executable run in the sandbox network namespace before the app, in name order |
 
-Every entry is keyed by what it names, so `mkForce` reaches it. The one list is the rules inside a bus entry: to drop
-one, turn off the feature that holds it.
+| Broker option | Access |
+|---|---|
+| `permissions.broker.enable` | Enables requests and, with netkit, [port grants](#ports) |
+| `permissions.commands.<capability>` | [Commands](#declared-host-commands) that run on the host |
+| `permissions.sockets.<name>` | [Host sockets](#host-sockets) available through the broker |
+| `permissions.folders.<path>` | [Folder](#mounts) and descendants the agent may request, with `rw` as the upper limit |
+| `permissions.grants.<name>` | [Standing grant](#standing-grants) applied at broker startup |
+
+Override individual entries by key with `lib.mkForce`. Bus rules within an entry form a list.
+To drop a rule supplied by a feature, disable that feature.
 
 ### Features
 
-A feature bundles entries of `permissions` behind a switch, with words for the user and for the agent:
+Group related permissions under one switch. This example defines an optional device.
 
 ```nix
-features.<name> = {
+features.virtualization = {
   enable = false;
-  # What it gives the sandbox, one line; required while it is on
-  description = "...";
-  # What to know before turning it on, one line; optional
-  note = "...";
-  # Definitions of the options above, applied while the feature is enabled
-  permissions = { ... };
+  description = "Run virtual machines with hardware acceleration";
+  note = "Exposes the host KVM driver";
+  permissions.devices."/dev/kvm" = { };
 };
 ```
 
-The body goes into the `permissions` of the launcher as one more definition while the feature is enabled. So every
-check on those options holds for what a feature adds, and an entry a feature adds is overridden or turned off like any
-other (`permissions.devices."/dev/kvm".enable = false` beside `features.kvm.enable`). The window and the environment
-doc of the sandbox show the enabled features with description and note. Consumers add their own by name. The
-features of the module, with what each gives and risks: README, Usage.
+An enabled feature needs a one-line description and accepts an optional one-line note.
+Both appear in the Permissions window and the sandbox environment guide.
+The module merges and checks feature permissions with the launcher's own settings.
+For example, `permissions.devices."/dev/kvm".enable = false` can disable the device even
+when the feature is enabled. See [built-in features](../README.md#features).
 
 ## What can be granted
 
-A grant is of a capability, with values for its bounding arguments where it has any. Four types, each named for what
-is granted:
-
-- `command` (`permissions.commands`): host commands, scripts run on the host per call;
-- `socket` (`permissions.sockets`): host sockets, each reachable at a stable address inside;
-- `attach` (`permissions.folders`): a folder mounted in the namespaces of the sandbox;
-- `port`, built into the broker: a port of the sandbox the host reaches.
+A grant covers one capability and a specific set of bounding arguments, if any.
+The broker supports four kinds of access. Use `command` to run a host script, `socket` to
+connect to a host service, `attach` to mount a folder and `port` to let the host connect
+to a sandbox service.
 
 ### Declared host commands
 
@@ -231,84 +222,94 @@ permissions.commands.windows-vm = {
 };
 ```
 
-- Bounding arguments belong to the capability, and a grant fixes their values: one grant of `windows-vm` with
-  `vm = "win11"` covers every call of its commands on that VM and no other. A capability without bounding arguments
-  is granted whole.
-- Free arguments belong to the command. A grant covers any value the schema allows, for the lease of the grant.
-- The schemas are a subset of JSON Schema the broker validates itself: `string` (`maxLength`, `pattern`, `enum`),
-  `integer` and `number` (`minimum`, `maximum`, `enum`), `boolean`, and arrays of those (`items`, `maxItems`), each
-  with its `type`. A `pattern` matches the whole value. The broker would ignore any other keyword, so the module
-  refuses one. Strings carry no control
-  characters unless declared `multiline` (newlines and tabs then). A string marked `opaque` is data the user has
-  nothing to read in (a public key, a CSR), shown by its digest. A free string without `maxLength` may be 64 Ki
-  characters. A number is one a float64 holds, in at most 800 digits and an exponent within ±400. Bounding arguments
-  are scalars on one line. A call must give every free argument; a bounding argument it leaves out is a value of its
-  own, except one with `instances`.
-- `consent.title` completes "<agent> wants to …" in the notification ("control the Windows VM"), and the `consent` of
-  each command says what it lets the agent do (Consent). Both are plain words for someone who isn't technical, without
-  ranges or limits: the window shows those in its Details, from the schemas.
-- `result` is `text` (the default) or an image MIME type.
-- `maxValidity` caps the validity a call is told, for commands that issue credentials.
-- `exclusive`: an instance may be granted to one launcher at a time. A request for an instance another launcher holds
-  is refused, naming it.
+A grant for `vm = "win11"` covers **every command** in `windows-vm` on that VM.
+For example, approving a screenshot also allows PowerShell for the rest of the lease.
+Put commands in separate capabilities if you want to approve them independently.
 
-The module checks at eval what it can, the daemon the rest at its start, and a config error keeps the daemon from
-starting.
+Use `consent.title` to complete “<agent> wants to …” and each command's `consent` to describe
+the action in plain language. The Permissions window shows schema limits under **Details**.
+Set `exclusive = true` to restrict each instance to one launcher at a time.
+If another launcher holds it, the refusal names that launcher.
+
+#### Argument schemas
+
+Every argument needs a `type`. The module rejects unknown keywords because the broker would
+otherwise ignore them. The daemon checks the remaining constraints at startup.
+
+| Type | Constraints |
+|---|---|
+| `string` | `maxLength`, `enum`, `pattern` (matches the whole string) |
+| `integer`, `number` | `minimum`, `maximum`, `enum` |
+| `boolean` | Either Boolean value |
+| `array` | `items` of a scalar type above, `maxItems` |
+
+Bounding arguments must be single-line scalars. Omitting one counts as a distinct value unless
+it uses `instances`, in which case it is required. With no bounding arguments, a grant covers
+the whole capability. Every call must supply all free arguments.
+
+Strings exclude control characters. Set `multiline` to allow tabs and newlines.
+A free string defaults to a limit of 65,536 characters. Use `opaque` for data such as a
+public key or certificate signing request that the user should identify by digest.
+Numbers must fit a float64, with at most 800 digits and an exponent between −400 and 400.
 
 ### Running a call
 
-A call is `call` on `request.sock`, which the MCP server sends for the MCP tool of the command. The broker:
+The MCP server sends `call` on `request.sock`. The broker validates arguments and instances,
+then looks for a grant with matching bounding values. If none exists, the broker asks the user.
+A `once` approval covers only the current call.
 
-1. validates the arguments against the schemas, and the bounding values against the instances (below);
-2. looks for a live grant of the capability with the same bounding values; without one, it asks the user with the
-   `reason` and proposed `lease` of the call, and makes the grant on Allow. A `once` grant covers the call it was made
-   for and no other;
-3. runs the `run` of the command as a transient user unit bound to the unit of the daemon, with `RuntimeMaxSec=` its
-   `timeout` (default one minute), in the environment of the user manager and nothing of the sandbox. The arguments go
-   on stdin as one JSON object, never on argv and never through a shell:
+Each call runs in a transient systemd user unit tied to the daemon. The command inherits the
+user manager's environment. Its `timeout` sets `RuntimeMaxSec` and defaults to one minute.
+The broker sends one JSON object on stdin without shell expansion or command-line arguments.
 
-   ```json
-   {"capability": "windows-vm", "command": "click", "grant": "g-3f2a91",
-    "bounding": {"vm": "win11"}, "arguments": {"x": 120, "y": 40}, "validity": "PT58M"}
-   ```
+```json
+{"capability": "windows-vm", "command": "click", "grant": "g-3f2a91",
+ "bounding": {"vm": "win11"}, "arguments": {"x": 120, "y": 40}, "validity": "PT58M"}
+```
 
-   `validity` is the time the grant has left, capped by `maxValidity`; a lease without an end (lock, standing, once)
-   gives `maxValidity`, or none when the command declares none.
-4. answers with what the script printed: exit 0 gives its stdout as MCP text (UTF-8, or the call fails) or as image
-   content of the declared type. A non-zero exit, a timeout or more than 16 MiB on stdout is an MCP tool error
-   carrying the last 4 KiB of stderr.
+`validity` gives the remaining lease time, capped by the command's `maxValidity`.
+For `lock`, `standing` and `once`, it gives `maxValidity` if configured and is absent otherwise.
 
-One call per set of bounding values runs at a time, at most four in all, and a call waits two minutes at most for its
-turn. The end of a grant stops its running calls. The window shows the last 200 calls, covered or not, with their
-arguments, so a one-hour `exec` grant shows what ran under it.
+On exit 0, stdout supplies the MCP result. Set `result` to `text` (the default, requires UTF-8)
+or an image MIME type. A nonzero exit, timeout or more than 16 MiB on stdout yields an MCP
+tool error with the last 4 KiB of stderr.
+
+The broker runs one call per set of bounding values at a time, up to four calls overall.
+A call can wait up to two minutes for a slot. Ending a grant stops its running calls.
+The Permissions window shows the last 200 calls and their arguments, including refused calls.
 
 ### Writing a host command
 
-The broker stops at the grant and the schema. The rest is the script's, and it runs as the user on the host. What
-keeps one safe:
+Treat a host command like a sudoers entry. Review what the script can do with **any** input
+that passes the schema, including what it can leave running.
 
-- Fix in the script, or in a bounding argument, everything that bounds access. Leave free only what the consent can
-  say plainly: "Type any text", "Run any PowerShell".
-- Read arguments from stdin with a JSON parser and pass each as one argv element of what it runs. Never `eval`,
-  `sh -c` or string interpolation into a command line; put `--` before arguments that could start with `-`.
-- Prefer enums and bounded integers to strings, and a fixed set of operations to a general one. Raw protocol access
-  (QMP, a shell) is a capability of its own and gets a consent that says so: QMP can make QEMU open host files.
-- Take no paths. If a command must, resolve them under a fixed root without following links, as the mounts of the broker
-  do.
-- Print only what the sandbox may see. Secrets stay on the host: a signing command reads its CA key, takes a public key
-  as an opaque argument, fixes the principals and the validity, and prints the certificate.
-- Exit when done. What a script leaves running is the config's to answer for.
+- Fix the scope of access in the script or in bounding arguments. Describe free arguments
+  plainly in the prompt, for example “Type any text” or “Run any PowerShell”.
+- Parse JSON from stdin. Pass each value as a separate argument, using `--` before values
+  that could be mistaken for options. Avoid `eval`, `sh -c` and interpolated command lines.
+- Prefer enums, bounded integers and specific operations. Give raw protocol access its own
+  capability and consent text. For example, QMP can make QEMU open host files.
+- Avoid accepting paths. If necessary, resolve them under a fixed root without following links.
+- Return only data the sandbox may see. A signing command can keep its CA key on the host,
+  accept a public key, fix the principals and validity period, and return only the certificate.
+- Exit when the operation finishes. Review the lifetime of any process the script starts.
 
 ### Instances
 
-A bounding argument with `instances` takes only values its glob matches now: one `*` in one path segment, whose match
-is the value. The broker expands the variables of its environment and a leading `~/`. For windows-vm, a VM is an
-instance while its runtime directory has `qmp-agent.sock`. The broker globs at each request, call and answer, and every
-30 seconds; a grant whose instance is gone ends.
+Use `instances` to restrict a bounding argument to currently available resources.
+The glob contains one `*` in a single path segment. The matching text supplies the argument value.
+The broker expands its environment variables and a leading `~/`. In the Windows VM example,
+a VM qualifies while its runtime directory contains `qmp-agent.sock`.
+
+The broker checks the glob on each request, call and answer, and every 30 seconds.
+When an instance disappears, its grant ends.
 
 ### Host sockets
 
-A declared host socket is reachable inside at a stable address while a grant covers it:
+**The host service sees the broker as its peer.** `SO_PEERCRED` and polkit see an unsandboxed
+user process. Never expose a D-Bus bus, a portal or a service that trusts those credentials.
+That would bypass the session bus proxy. Review everything the service allows a socket holder
+to do before declaring it. For example, access to an SSH agent allows signing with its keys.
 
 ```nix
 permissions.sockets.ssh-agent = {
@@ -317,19 +318,23 @@ permissions.sockets.ssh-agent = {
 };
 ```
 
-The broker listens at `/run/permissions/sockets/<capability>`, or `sockets/<capability>/<instance>` with a bounding
-`instances` glob whose matches are the sockets. A connection without a live grant is closed at once (the MCP `request`
-asks for the grant, since a connection carries no reason). With one, the broker connects to the host socket and copies
-bytes both ways. It parses nothing, passes no file descriptors and checks no peer: only the sandbox and the host user
-reach the address. A revoke closes the connections of the grant. An address file name, the capability or the
-instance, has at most 80 bytes: the broker refuses a longer capability name, lowers the `maxLength` of the `instances`
-argument to 80, and takes a longer match for no instance.
+Request a grant before connecting. The broker closes unauthorized connections immediately.
+It relays bytes in both directions without parsing them or forwarding file descriptors.
+Only the sandbox and host user can reach the address. The broker performs no further peer check.
+Revoking the grant closes its connections.
 
-A socket that reaches no more than a host command capability already does needs no consent of its own. With
-`grantedBy` naming that capability, whose bounding arguments are those of the socket by name, a grant of the commands
-opens the socket for the same bounding values; the socket has no grants of its own. A request of the socket asks for
-the commands, with their consent. A UI Automation socket for the VMs of `windows-vm` is one: every VM it reaches the
-commands reach too, PowerShell as SYSTEM included.
+| Configuration | Socket inside the sandbox |
+|---|---|
+| Fixed `path` | `/run/permissions/sockets/<capability>` |
+| `instances` glob matching sockets | `/run/permissions/sockets/<capability>/<instance>` |
+
+Each name must fit in 80 bytes. The broker rejects longer capability names, caps `maxLength`
+for the instance argument at 80 and ignores oversized matches.
+
+Use `grantedBy` only if a command capability already gives at least as much access as the socket.
+The bounding argument names must match. Requesting the socket asks for the command capability,
+using its consent text. The socket opens for matching bounding values and has no separate grant.
+In this example, `windows-vm` already allows PowerShell as SYSTEM on the same VM.
 
 ```nix
 permissions.sockets.windows-vm-uia = {
@@ -339,51 +344,46 @@ permissions.sockets.windows-vm-uia = {
 };
 ```
 
-The host service sees the broker as its peer: an unsandboxed process with no `/.flatpak-info`, whose pid and
-credentials are what `SO_PEERCRED` and polkit see. So a host socket must be one whose service authorizes nothing by
-its peer, or whose peer checks the grant is meant to pass. Never declare a D-Bus bus, a portal or a service that
-trusts `SO_PEERCRED`: that would hand the sandbox the standing of the host user past every rule of the D-Bus proxy. An
-SSH agent fits: it authorizes by holding the socket.
+The module and daemon reject paths and globs that could expose known host buses or runtime state.
 
-The module and the daemon refuse what is known to hand over more than its own service: anything beneath `/proc`,
-`/run/dbus`, `/var/run`, and in `$XDG_RUNTIME_DIR` its `bus`, `systemd/` (the private bus of the user manager: a
-transient unit runs code on the host), `at-spi/`, `.dbus-proxy/`, `dbus-*`, `agent-sandbox/`, `.flatpak/` and
-`nixpak-*`; the paths the D-Bus address variables name; and `$XDG_RUNTIME_DIR` itself or what holds it. A glob is
-refused when its `*` could fall within one of those. The broker reaches a socket without following a link anywhere on
-its path, so a link planted in the directory of a glob or swapped in for a declared socket leads nowhere. This list is
-a guard against the known buses: what any other socket gives the sandbox is the config's responsibility, as with host
-commands.
+- `/proc`, `/run/dbus`, `/var/run` and their descendants
+- Paths named by D-Bus address variables
+- `$XDG_RUNTIME_DIR` and its ancestors
+- Within that directory, `bus`, `systemd/`, `at-spi/`, `.dbus-proxy/`, `dbus-*`, `agent-sandbox/`,
+  `.flatpak/` and `nixpak-*`
+
+The broker follows no symlinks on the way to a socket. These checks cover known paths only.
+For example, a user manager's private bus at another address could still allow a client to
+start a transient unit on the host.
 
 ### Ports
 
-The capability `port` lets the host reach one TCP or UDP port of the sandbox: `{"protocol": "tcp", "port": 8080}`.
-Every launcher with the broker and `permissions.network.enable` has it, even with
-`permissions.network.uplink.enable = false`. The network of the sandbox drops everything
-else the host sends it, and the LAN reaches no port. Over UDP the sandbox answers only a host client with a connected
-socket: a datagram from an unconnected `sendto` starts no flow, so the reply is dropped. The user can change only the
-lease of a port request.
+Request `port` with a protocol and port number, for example `{"protocol": "tcp", "port": 8080}`.
+The broker returns the IPv4 and IPv6 addresses the host user can connect to, such as
+`<IPv4>:8080` and `[<IPv6>]:8080`. The user can change only the lease.
 
-A port grant answers with the addresses the host reaches, `<IPv4>:8080` and `[<IPv6>]:8080`. When it ends, the port
-closes and open connections from the host stop, unless another grant holds the port. No port outlives the daemon that
-granted it.
+Port grants require `permissions.network.enable` and the broker. They work without an uplink
+and do not open the port to the LAN. For UDP, connect the client socket first. An unconnected
+`sendto` creates no flow for the reply, so the sandbox drops it.
+
+When the last grant for a port ends, existing host connections stop and the port closes.
+No port grant survives a broker restart.
 
 ### Mounts
 
-The broker mounts a host folder, with the mounts inside it, into the namespaces of the sandbox, at
-`/run/permissions/<grant>`, with `permissions.folders` as the source ceiling (below). Revoking detaches all of them.
+A folder grant mounts the requested host directory and its submounts under
+`/run/permissions/<grant>`. Configure the allowed roots with `permissions.folders`.
 
-Open files survive a revoke (What's verified, 3), and so does a copy of the mount a process in the sandbox made in a
-mount namespace of its own (`unshare -Urm`, `mount --rbind`). The daemon tracks the mounts of a grant by their mount ids,
-since the sandbox can rename `/run/permissions` in M1 and put another directory there; the detach goes through all the
-same, as removing the mountpoint on the host unmounts the grant in every namespace.
+**Revocation detaches the mount. It cannot invalidate open files.** A process can also keep
+a copy of the mount in a private namespace. The daemon tracks mount IDs so renaming
+`/run/permissions` in M1 cannot redirect cleanup. Removing the host mount point detaches
+the propagated mounts.
 
-After the detach, the daemon lists the processes of the sandbox that still hold the grant, within ten seconds: through
-a working directory, a root, an open file or a mapping on it or on a copy, or a mount of it in another mount namespace.
-The window shows them and offers to end them with `SIGKILL`. The daemon never refuses a revoke because something is in
-use, and kills nothing without the user.
+After detaching, the daemon spends up to ten seconds looking for processes that still hold
+a working directory, root, open file, mapping or mount from the grant. The Permissions window
+offers to terminate those processes with `SIGKILL`. Only the user can authorize that step.
 
-Finding holders is best effort. These keep an ended grant readable (and writable, for a read-write one) for as long
-as the sandbox likes, and the window lists nobody to end:
+An empty list does not guarantee that access has ended. The scan can miss any of the following.
 
 - a file descriptor in flight in an `SCM_RIGHTS` message queued on a socket nobody reads yet, or registered with an
   io_uring as a fixed file;
@@ -395,55 +395,51 @@ as the sandbox likes, and the window lists nobody to end:
 - a process started after the scan began, which a process handing on an open file and exiting can arrange;
 - whatever the scan didn't reach in its ten seconds, as the sandbox picks how many threads, files and mounts there are.
 
-That limit comes from Linux itself. An open file description keeps its file and the mount it was opened on alive,
-whatever happens to the mount after, and Linux has no general `revoke()` that cuts off descriptors already open. Only
-mediating every access, with a FUSE layer in front of each grant, could cut access off at revoke, at a cost in speed
-and machinery this design doesn't pay. Only ending the sandbox ends every access to a grant for sure.
+Linux keeps an open file and its mount alive as long as a process holds the open file description.
+There is no general `revoke()` for those descriptors. Stop the sandbox to end all remaining access.
 
 #### Source ceiling and resolving paths
 
-The sandbox has rw binds of its own, which may lie under a ceiling root, and there it can plant links that point
-anywhere on the host, including at what only the daemon, with the rights of the host user, can read. So a path check
-followed by a mount of the path isn't enough. The daemon checks the path lexically first: it refuses what is never
-grantable (below), and what no ceiling source covers. A source may hold one `*`, which stands for
-any part of one name (a leading dot only where the source has one, as in the shell); the ceiling root is then the part
-of the path the source matches. The longest root decides whether rw is allowed. Then the clone helper, with the rule
-the launcher's binds follow too:
+A **ceiling** is the set of paths the broker may grant. Each entry in `permissions.folders`
+covers a root and its descendants. Use one `*` to match part or all of a single path component.
+A leading dot must appear explicitly in the pattern. The longest matching root determines
+whether the user can grant write access.
 
-- opens the path from `/` a name at a time, following no link: every name before the last must be a directory, and a
-  link there fails the grant, with the error naming it, the ceiling root included;
-- takes the last name as it is: a directory, a file, a device node, or a link, which is cloned as the link and
-  resolved where the sandbox reads it, so it reaches only what the sandbox reaches anyway. A link of procfs is refused:
-  it stands for its object, a process's root or file, wherever it is resolved;
-- clones it with the mounts beneath it, as a bind at launch, since what is mounted in a folder is part of the folder
-  the user names;
-- mounts every mount of the clone read-only if asked, `nosuid`, and `nodev` unless it is a device node.
+**Avoid writable access to the whole home or `~/.config`.** The sandbox could install host
+user units or autostart entries. Check submounts too. A host bind mount can expose a forbidden
+directory under an allowed path because the broker checks paths.
 
-With no link followed, the path checked is the object cloned, so the rule holds on the path alone. A host
-mount that aliases a denied directory, at a ceiling root (a ceiling on `/mnt/home` where that is a bind of `/home`) or
-inside a grantable folder, gets around it: that is the mount and ceiling of the user, and their responsibility.
+The following paths are excluded from both grants and launcher binds.
 
-The path shown to the user is the one opened, read back from the fd. A grant is of the path: what is mounted is
-whatever is at the path at mount time, within the ceiling and outside what the rule refuses. Between the question and the
-mount the sandbox can only rename within its own rw binds, so a directory it swaps into the path is one it could read
-and write already. A folder stays mounted when the sandbox renames it out of the matches of a glob.
+- `$XDG_DATA_HOME/agent-sandbox`, its ancestors and all state beneath it except the current
+  launcher's own state directory and its contents
+- `$XDG_RUNTIME_DIR`, its ancestors and the `.flatpak` and `agent-sandbox` subtrees that hold
+  sandbox identities, control sockets and grant directories
+- `/proc`, `/var/run` and their descendants
 
-Never grantable, whatever a ceiling says, by the rule the binds of a launcher follow too (`permissions.mounts`):
-`$XDG_DATA_HOME/agent-sandbox` and what holds it, and in it every state dir but the sandbox's own (the home and store of
-another sandbox); `$XDG_RUNTIME_DIR` and what holds it, and its `.flatpak` and `agent-sandbox` dirs (the identity of
-every sandbox, the control sockets and every grant directory); `/proc` and `/var/run`. A grant there would let the
-sandbox approve its own requests. A ceiling over `$HOME` or `~/.config`, rw, would hand the sandbox code execution on the host
-(user units, autostart): that is the choice of the ceiling, and one to avoid.
+The broker checks the path against these exclusions and the configured roots. A writable bind
+could contain a symlink planted by the sandbox, so the mount helper opens each component from
+`/` without following links. The launcher applies the same rules to its attached mounts.
+
+1. Every intermediate component must be a directory. An error names the first symlink encountered.
+2. The final component can be a directory, file, device node or symlink. A symlink resolves inside
+   the sandbox after mounting. The helper rejects procfs links because they refer to process objects.
+3. The helper clones the entire tree, including submounts. All mounts use `nosuid`, and all except
+   device nodes use `nodev`. A read-only grant applies to the whole tree.
+
+The prompt shows the path read back from the open descriptor. Approval covers what occupies that
+path at mount time. Between approval and mounting, the sandbox can swap directories only within
+its existing writable binds. Once mounted, a directory stays accessible even if renamed so that
+it no longer matches a glob.
 
 ### D-Bus
 
-The D-Bus proxy replaces xdg-dbus-proxy as the session-bus proxy nixpak starts. Like it, the proxy parses what the
-sandbox sends on the host, inside a bwrap, by rules fixed at its start. The module passes nixpak a `pkgs` whose
-`xdg-dbus-proxy` is this proxy, so the launcher of nixpak still starts it in the wrapper that carries `/.flatpak-info`
-and waits on `--fd=3` (What's verified, 9).
+Set session bus rules under `permissions.bus`. The rules are fixed at startup.
+The broker cannot grant D-Bus access, and the sandbox has no system bus.
 
-The proxy takes its rules from `--config=<file>`, which the module writes from `permissions.bus`; the `dbus.policies`
-and `dbus.rules` of nixpak stay empty (the module asserts it). The config is an object of well-known names:
+nixpak starts the sandbox proxy in place of xdg-dbus-proxy. It still uses a separate bubblewrap
+wrapper with `/.flatpak-info` and waits for readiness on `--fd=3`. Leave nixpak's `dbus.policies`
+and `dbus.rules` empty. The module generates a JSON file for `--config` keyed by well-known name.
 
 ```json
 {
@@ -455,28 +451,35 @@ and `dbus.rules` of nixpak stay empty (the module asserts it). The config is an 
 }
 ```
 
-Each name has a `policy` (`see`, `talk` or `own`, as in xdg-dbus-proxy), `call` and `broadcast` rules, `versions`, or
-more of them. A rule is `[METHOD][@PATH]`, not empty: METHOD `*`, `IFACE.*` or `IFACE.MEMBER` (split at the last dot,
-as xdg-dbus-proxy does), PATH an object path, one ending in `/*` for it and its subtree, or `/*` for any. `versions`
-maps `IFACE@PATH`, an interface and an exact object path, to a uint32: the proxy answers a `Properties.Get` of the
-`version` of IFACE at PATH with that number itself, and the call never reaches the owner. A version makes its name
-visible as a rule does. Chromium reads Settings with any FileChooser version but 0 and uses the portal chooser from 3,
-so the module answers 1: the app opens its own GTK chooser, and the FileChooser of the portal stays refused. The proxy
-refuses to start on any other config: a name that isn't well-known or is the bus driver, a key twice, an unknown
-field, a null, more than 64 KiB, 64 names or 64 rules in a list. The module checks the names, the rule syntax and the
-caps at eval.
+Each entry can combine the following fields.
 
-The proxy refuses what would let a client read traffic not addressed to it: `BecomeMonitor`, and match rules with
-`eavesdrop=true`. Each message it refuses is logged as a warning (`msg=Refused`), each kind of refusal the first time
-and at its 10th, 100th and so on.
+| Field | Meaning |
+|---|---|
+| `policy` | `see`, `talk` or `own`, as in xdg-dbus-proxy |
+| `call`, `broadcast` | Lists of method or signal rules |
+| `versions` | Maps an exact `IFACE@PATH` to an unsigned 32-bit version number |
 
-The rules are all there is: there are no D-Bus grants, and the sandbox has no system bus. What a name in
-`permissions.bus` gives the sandbox is the config's to judge, as with host sockets. Some names hand over the standing of
-the host user: `org.freedesktop.systemd1` (transient units), `org.freedesktop.Flatpak` and
-`org.freedesktop.portal.Flatpak` (`HostCommand`, `Spawn`), `org.freedesktop.Notifications` (the consent of the broker),
-`ca.desrt.dconf` (the command of a keybinding), `org.gnome.Shell` (`Eval`), `org.kde.KWin` (`loadScript`) and the secret
-services. The RemoteDesktop and ScreenCast sessions of the portal persist: a restore token resumes one without a
-dialog. `own` of a name a host program uses makes host programs send the sandbox what they mean for that service.
+Write a rule as `[METHOD][@PATH]` with at least one part present. Use `*`, `IFACE.*` or
+`IFACE.MEMBER` for the method. A path matches exactly unless it ends in `/*`, which includes
+the path and its subtree. Use `/*` alone for any path.
+
+A version entry makes the name visible. The proxy answers `Properties.Get` for that interface's
+`version` without forwarding the call. Chromium reads Settings for any nonzero FileChooser
+version and uses the portal chooser from version 3. Returning 1 lets it use Settings while
+keeping the GTK chooser and denying access to the portal chooser.
+
+The proxy accepts up to 64 KiB of configuration, 64 names and 64 rules per list. It rejects
+the bus driver name, invalid names, duplicate keys, unknown fields and nulls. The module checks
+names, rule syntax and size limits at evaluation. The proxy always rejects `BecomeMonitor` and
+`eavesdrop=true`. It logs each kind of refusal as `msg=Refused` on occurrences 1, 10, 100 and so on.
+
+Review what each service can do as the host user. These permissions deserve special care.
+
+- `org.freedesktop.systemd1` can start transient units. `org.freedesktop.Flatpak` and `org.freedesktop.portal.Flatpak` expose `HostCommand` and `Spawn`.
+- `org.freedesktop.Notifications` handles consent prompts. Secret services hold credentials.
+- `ca.desrt.dconf` can change keybinding commands. `org.gnome.Shell` exposes `Eval` and `org.kde.KWin` exposes `loadScript`.
+- RemoteDesktop and ScreenCast restore tokens can resume portal sessions without a new dialog.
+- Granting `own` can redirect messages meant for a host service to the sandbox.
 
 Where the proxy differs from xdg-dbus-proxy 0.1.9, the version the locked nixpkgs ships, read from its source:
 
@@ -502,136 +505,132 @@ a reply by its type, and the reply of a client goes only to the caller waiting f
 
 ## Requests
 
-`request.sock` takes one JSON request per connection and answers with one JSON object.
+**All sessions in a sandbox share grants.** Any sandbox process can use or release a grant,
+including one approved for another agent. A grant matches the exact bounding values.
+A read-only grant cannot satisfy a write request. A folder grant does not authorize a separate
+mount of a parent or child directory.
 
-| op        | parameters                                          | answer                                         |
-|-----------|-----------------------------------------------------|------------------------------------------------|
-| `list`    |                                                     | capabilities and instances, with live grants   |
-| `request` | `capability`, `params`, `reason`, `lease`           | the grant: its id, and a mount or socket path or the addresses of a port |
-| `call`    | `capability`, `command`, `params`, `arguments`, `reason`, `lease` | the output of the command         |
-| `release` | `grant`                                             | ends the grant                                 |
-| `status`  |                                                     | the live grants                                |
-| `watch`   |                                                     | a stream of grant events, one JSON per line, the first `watching` once it follows them |
-| `share`   |                                                     | (from the bwrap of the launcher only, see above) |
+Send one JSON request per connection to `request.sock`. The broker returns one JSON object
+except for `watch`, which streams events.
 
-`request` grants ahead of use: a folder, a host socket, a port, or a host command capability before its first call
-(`params` holds the bounding values). `call` asks only when no grant covers it.
+| `op` | Parameters | Result |
+|---|---|---|
+| `list` | | Capabilities, instances and live grants |
+| `request` | `capability`, `params`, `reason`, `lease` | Grant ID and any mount path, socket path or port addresses |
+| `call` | `capability`, `command`, `params`, `arguments`, `reason`, `lease` | Command output |
+| `release` | `grant` | Ends the grant |
+| `status` | | Live grants |
+| `watch` | | One JSON object per line, starting with `watching` |
+| `share` | | Reserved for the launcher's bubblewrap process |
 
-A refused `request`, `call` or `release` (and `revoke` of the window on the control socket) answers with `error`, a
-message for people, and `refused`, its category, for clients and tests to go by:
+Use `request` for access ahead of time. A `call` can request access itself.
+Both take bounding values in `params`. Supply free arguments in `arguments` on each call.
+The proposed `lease` defaults to `PT1H`. You can specify hours or minutes, request `lock`,
+or use `once` for a single call.
 
-| `refused`  | why                                                                                                   |
-|------------|-------------------------------------------------------------------------------------------------------|
-| `unknown`  | no such capability, a call of one that isn't host commands, or no such command                         |
-| `params`   | the bounding values: not an object, a key not declared, a value against its schema, one of a port missing; or those of a host command or port grant changed in the window |
-| `arguments`| the free arguments of a call: not an object, one missing or not declared, a value against its schema   |
-| `reason`   | no reason left once whitespace and control characters are folded                                       |
-| `lease`    | none of `lock`, a positive duration, or `once` for a call; or `lock` while the lock isn't watched      |
-| `unshared` | folders before the grant directory of the sandbox was shared                                           |
-| `ceiling`  | a folder no ceiling source covers, one it allows read-only only, or a denied one                       |
-| `instance` | no instance with these bounding values                                                                 |
-| `held`     | an exclusive instance another launcher holds                                                           |
-| `asking`   | the user hasn't answered the last request for the capability with these parameters, or 4 open ones of the capability |
-| `blocked`  | three refusals in a row: no requests for the capability for a while                                    |
-| `denied`   | the user said no: Deny, a click on the body of the notification, or a button the daemon didn't make    |
-| `unanswered` | no answer in time, or the notification closed without one                                            |
-| `failed`   | making the grant live failed: a mount, an address                                                      |
-| `nogrant`  | a release or revoke of a grant there isn't                                                             |
-| `gone`     | the caller ended, or hung up, before it was answered                                                   |
+Each socket accepts up to 64 connections independently, so a busy request socket leaves room
+on the control socket. Send at most 1 MiB within 10 seconds.
 
-Other errors (an unknown op, a peer refused by the socket) carry no `refused`.
+#### Refusals
 
-`reason` is required and goes into the notification as text: whitespace and control characters folded to single
-spaces, at most 300 characters, quoted, markup escaped. Parameter values are quoted in the summary, a string value at
-most 200 characters without control characters, so neither can pass itself off as more of the notification. An opaque
-value may be up to 8192 characters, and shows as `sha256:<16 hex digits> (<n> characters)`. A free argument of a call
-is never in the summary: the consent covers the values the schema allows, and the window shows the values of the
-asking call whole. `lease` is the proposal of the caller: `lock` or `PT<n>H` (`PT<n>M` too), and `once` for a call.
-Without one a request or call proposes `PT1H`.
+A refused `request`, `call`, `release` or host-side `revoke` returns a readable `error` and
+a `refused` code. Use the code in clients. Protocol errors such as unknown operations and
+rejected socket peers have no `refused` field.
 
-What the sandbox can make the daemon spend is bounded: 64 connections per socket, so a full `request.sock` leaves the
-control socket to the window; 10 seconds and 1 MiB to send a request; the call limits of Running a call.
-
-A grant belongs to the sandbox. Every process in the sandbox runs as the same user in the same namespaces, so nothing
-could keep one agent session from the grant of another: a folder is mounted in the mount namespace everyone shares, a
-host socket sits in the grant directory everyone sees, and the MCP server of every session offers every tool. A
-request or call a live grant covers is answered without asking, from anywhere in the sandbox, and anything in the
-sandbox may release any grant. The sandbox is one trust domain toward the broker.
+| `refused` | Cause |
+|---|---|
+| `unknown` | Unknown command or capability, or a call on a capability without commands |
+| `params` | Invalid bounding object, key or value, missing port field, or a change to command or port parameters in the window |
+| `arguments` | Invalid argument object, missing or undeclared argument, or schema violation |
+| `reason` | Empty after folding whitespace and control characters |
+| `lease` | Invalid duration, `once` outside a call, or `lock` without lock monitoring |
+| `unshared` | Grant directory unavailable for mounts |
+| `ceiling` | Folder outside allowed roots, denied path or write access requested on a read-only root |
+| `instance` | No matching instance |
+| `held` | Another launcher holds the exclusive instance |
+| `asking` | Identical request pending or four requests open for this capability |
+| `blocked` | Temporary block after three consecutive refusals |
+| `denied` | Deny action, notification body click treated as denial or unrecognized action |
+| `unanswered` | Timeout or notification closed without an answer |
+| `failed` | Could not activate the grant, for example by mounting a folder |
+| `nogrant` | Grant to release or revoke does not exist |
+| `gone` | Caller exited or disconnected before the answer |
 
 ### Consent
 
-The daemon asks with a notification on the host (`org.freedesktop.Notifications` on the session bus). The daemon
-builds its summary from the validated, resolved request (`<agent> asks for a folder from the host (path="/srv/notes",
-ro=false): "/srv/notes", read-write`), and the reason
-follows below it, quoted and marked as coming from the agent. The agent is named by the app ("Claude", "Paseo"). The reason
-never stands in for what is granted. Buttons: Allow (with the proposed lease, "Allow for 1 h"), Deny, and Options,
-which opens the window on the request to pick another lease or, for a folder, narrow it. A click on the body denies,
-as closing the notification does; on cosmic-notifications, which draws no buttons, it opens the window instead.
+The host broker builds the notification from the validated request. The app name identifies
+the requester. The quoted reason comes from the agent. Review the scope above it before approving.
 
-A grant of a host command capability covers all its commands, and the consent says so in the words the declaration
-has for the user. The summary is `consent.title` and the lease, without the bounding values, as a server may cut it:
-`<agent> wants to control the Windows VM for 10 min`. The body starts with what a grant covers, before the reason: the
-bounding values and the lease, then the `consent` phrases of the commands, those with an
-unrestricted free argument first, each marked ⚠ (`On "windows-vm" for 10 min: ⚠ Run any PowerShell, up to system
-level; ⚠ Use the keyboard and type any text; Click on the screen; Take screenshots`). Whether a command is
-unrestricted the broker derives from its schemas (a free string with no enum or pattern), never from the phrase.
-Values are quoted with Go's `strconv.Quote`, so a line separator, a bidi control or a zero-width space can't start a
-line of its own (a fake "for this call only"), turn the text around or hide a character. The window shows the same,
-with a collapsed Details of every argument as its schema allows it.
+- **Allow** accepts the proposed lease.
+- **Options** opens the request in the Permissions window. Change the lease or narrow a folder request there.
+- **Deny** rejects the request. Closing the notification also leaves access ungranted.
+  Clicking the body denies the request except on cosmic-notifications, where it opens the window
+  because the notification has no buttons.
 
-A look-alike notification from the sandbox grants nothing: its buttons reach only the sandbox. Against one timed under
-the pointer, the daemon and the window ignore a click within a second of a consent appearing or moving. The sandbox
-can't replace or close a consent notification, and a button the daemon didn't make is a deny.
+For commands, the title gives the action and lease. The body lists the bounding values, lease
+and **all commands covered by the grant** before the agent's reason. Commands with a free string
+that has neither an enum nor a pattern appear first with ⚠. The broker derives this warning
+from the schema. Open **Details** to see argument constraints and the actual values for the
+pending call. Further calls can use any free arguments the schema allows.
 
-Limits on asking:
+The broker requires a reason. It folds whitespace and control characters into spaces, quotes
+the text, escapes markup and displays up to 300 characters. String parameters allow up to
+200 characters without controls. Opaque values allow up to 8192 characters and appear as
+`sha256:<16 hex digits> (<n> characters)`. Quoting with Go's `strconv.Quote` keeps line separators,
+bidirectional controls and zero-width spaces visible.
 
-- No answer in 2 minutes denies. Once the user clicks Options, the window owns the request, for 10 minutes at most.
-- One open request per capability and parameters, and at most 4 per capability, each answer applying to its request
-  alone. Three refusals in a row of a capability stop requests for it for 2 minutes.
-- A caller that hangs up while the user is asked withdraws its request, and the same request asks again at once. The
-  MCP server hangs up when its client cancels the tool call.
+A sandbox can imitate a prompt, but its buttons cannot grant access. It cannot replace or close
+the broker's notification. Unknown actions count as denials. The daemon and window ignore clicks
+for one second after a prompt appears or moves.
 
-Each question and how it ended go to the journal of the host side; the reason of the agent never does.
+A notification expires after two minutes. Opening **Options** transfers the request to the
+window for up to ten minutes. Each capability allows four pending requests with distinct
+parameters. Three consecutive refusals block that capability for two minutes.
 
-A live grant answers later requests with exactly the same parameters without asking, as does a standing grant; a host
-command grant answers every call of its capability with the same bounding values. A read-only grant never covers a
-read-write request, and a folder never covers its subfolders or parent.
-
-The consent UI is only ever drawn on the host. Nothing the sandbox sends is shown other than as plain text.
+Cancelling an MCP call disconnects the client and withdraws its request. It can ask again
+immediately. The host journal records each request and outcome without the agent's reason.
 
 ## Leases and triggers
 
-| lease      | ends when                                                                                   |
-|------------|---------------------------------------------------------------------------------------------|
-| `once`     | the call or request it was given for is answered; host commands only                         |
-| `lock`     | the graphical session locks, or the machine goes to sleep                                    |
-| duration   | the time runs out; the window can extend it                                                 |
-| `standing` | revoked in the window or released from inside; back when the daemon starts again; only from the config |
+| Lease | When it ends |
+|---|---|
+| `once` | The current host command call finishes |
+| `lock` | The graphical session locks or the machine sleeps |
+| Duration | The time expires. The window can extend it. |
+| `standing` | Release or revocation, until the broker restarts |
 
-Every grant also ends on revoke in the window, on release from inside, when its instance goes away, and with the
-sandbox. What a host command printed under it stays with the sandbox: a certificate is valid for the validity the
-command was told, whenever the grant ends, so a command issuing credentials should keep `maxValidity` short.
+All grants end on revocation, release, disappearance of the instance or sandbox shutdown.
+Results already returned remain usable. For example, a certificate stays valid until its own
+expiry. Use a short `maxValidity` for commands that issue credentials.
 
-The MCP server asks the agent, in its tool results and at most every 10 minutes, to release grants older than 15
-minutes it no longer needs. It goes by age, since the daemon can't tell whether a folder or a host socket is in use.
+At most once every ten minutes, the MCP server reminds the agent to release unneeded grants
+older than 15 minutes. The reminder uses age because the daemon cannot tell whether a folder
+or socket is still in use.
 
 ## Standing grants
 
-The `permissions.grants` of a launcher hold grants the daemon makes whenever it starts, without asking: a capability and
-the values of its bounding arguments, of host commands, host sockets and ports (`permissions.grants.dev-server = {
-capability = "port"; params = { protocol = "tcp"; port = 3000; }; }`). Folders get none: what should always be there
-is a bind, and the module asserts it. What stays granted is declared in Nix, reviewed with the rest of the config, and
-taken away by a rebuild. One click in a dialog the sandbox brought up never widens access for good.
+Set `permissions.grants` to approve commands, sockets or ports every time the broker starts.
+For a permanent folder, use a [bind](../README.md#mounts). This example lets the host user
+connect to a development server in the sandbox.
 
-A standing grant whose instance isn't there (a VM not running yet) or another launcher holds is left out with a
-warning, and a later request or call with exactly its bounding values gets it without asking. Revoke in the window, or
-a release, ends a standing grant until the daemon starts again; meanwhile requests ask the user like any other.
+```nix
+permissions.grants.dev-server = {
+  capability = "port";
+  params = { protocol = "tcp"; port = 3000; };
+};
+```
+
+The capability defaults to the grant name. If an instance is missing or another launcher holds
+it, the broker warns and skips the grant. A later request or call with the same bounding values
+can activate it without a prompt.
+
+Revoking or releasing a standing grant restores prompts until the broker restarts.
+To remove it permanently, delete the entry from the configuration and rebuild.
 
 ## MCP
 
-`permissions-mcp` is an MCP server in the defaults of the module when the broker is enabled. Its tools are fixed when
-it starts, from the declarations the module writes into the store, so it lists them before the daemon answers. The
-tools:
+Enabling the broker adds the `permissions` MCP server. It reads the tool list from the generated
+configuration at startup, so it can list tools even before the host daemon responds.
 
 - `list`: what can be granted, with instances, and what is granted.
 - `request(capability, params, reason, lease)`: blocks until the user answers, 2 minutes at most (10 with the window
@@ -645,13 +644,12 @@ Claude Code defers MCP tools behind its tool search, so a declared command costs
 
 ## Overview
 
-The Configuration tab of the window shows what the sandbox reaches without asking, so the user sees the whole of its
-access in one place: the mounts, the enabled features, the devices, the D-Bus rules, the network, and a few lines on
-what the module adds (the Wayland socket, the Nix store, `/run/permissions`). An optional bind or a device
-missing in the sandbox shows as missing. Nothing in it can be changed from the window: a config change and a rebuild
-change it.
+The **Configuration** tab lists mounts, enabled features, devices, D-Bus rules, network access
+and resources supplied by the module, including the Wayland socket, Nix store and `/run/permissions`.
+It marks absent devices and optional binds as missing. To change these settings, edit the launcher
+configuration and rebuild.
 
 ## Threat model
 
-`models/README.md`: the principals, crossings and attacker of the sandbox and the broker, and the properties the Alloy
-models and the property tests check.
+The [threat model](../models/README.md) lists the trusted processes, what the sandbox can control
+and which properties the Alloy models and tests check.

@@ -100,7 +100,7 @@ let
           ) (lib.filterAttrs (_: m: m.enable) config.permissions.mounts)
         );
         inherit (config.build) devices;
-        # What the features add is among the rest already
+        # Feature permissions are already included in the resolved settings.
         inherit (config.build) features;
         dbus = config.build.dbusRules;
         network =
@@ -126,7 +126,6 @@ let
   };
 in
 {
-  # For the eval tests
   options.build.permissionsConfig = lib.mkOption {
     type = lib.types.raw;
     internal = true;

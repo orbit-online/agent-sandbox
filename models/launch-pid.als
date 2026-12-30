@@ -50,7 +50,6 @@ one sig
   extends Flag {}
 var sig Flags in Flag {}
 
-// How app-pid.sh and app-run.sh order their steps
 abstract sig Order {}
 one sig
   ManagerFirst, // the plan: the manager, its READY=1, the write, the app's fork
