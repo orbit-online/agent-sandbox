@@ -156,7 +156,7 @@ in
     type = types.attrsOf types.anything;
     internal = true;
     readOnly = true;
-    description = "The environment doc, for the apps to give their agents: `doc` the file bound at `${sl.environmentPath}`, `body` its text without the front matter, `file` the start of it (environmentFile), `generated` the part of this launcher as text, `store` the memo store of the launcher.";
+    description = "The environment doc, for the apps to give their agents: `doc` the default file at `${sl.environmentPath}`, `body` its text without the front matter, `file` the start of it (environmentFile), `generated` the part of this launcher as text, `store` the memo store of the launcher.";
     default = {
       store = launcherStore;
       doc = environmentDoc;
@@ -167,11 +167,11 @@ in
   };
 
   config = {
-    build.fhsBwrapArgs = [
-      "--ro-bind ${environmentDoc} ${sl.environmentPath}"
-      "--ro-bind ${./environment.memo} ${sl.memoDir}/core.memo"
-      "--ro-bind ${environment}/environment.memo ${sl.memoDir}/app.memo"
-      "--ro-bind ${launcherStore} ${sl.memoDir}/launcher.memo"
-    ];
+    files = {
+      "${sl.environmentPath}".source = lib.mkOptionDefault environmentDoc;
+      "${sl.memoDir}/core.memo".source = lib.mkOptionDefault ./environment.memo;
+      "${sl.memoDir}/app.memo".source = lib.mkOptionDefault "${environment}/environment.memo";
+      "${sl.memoDir}/launcher.memo".source = lib.mkOptionDefault launcherStore;
+    };
   };
 }

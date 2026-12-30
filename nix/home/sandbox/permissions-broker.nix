@@ -115,7 +115,7 @@ let
             "Sockets: ${lib.concatMapStringsSep ", " (s: sockets.${s} or s) socketsOn}"
           ++ lib.optional nixpak.gpu.enable "GPU: /dev/dri, with the host's graphics drivers (${nixpak.gpu.provider})"
           ++ [
-            "From the Nix store, read-only: the app's closure, the PATH packages at /run/current-system/sw, /etc's ${
+            "From the Nix store, read-only: the app's closure, /etc's ${
               lib.concatStringsSep ", " config.build.etcEntries
             }${
               lib.concatMapStrings (f: ", ${f}") (lib.attrNames (lib.filterAttrs (_: f: f.enable) config.files))

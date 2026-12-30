@@ -1442,7 +1442,7 @@ let
           env = lib.mapAttrs (_: v: v.value) { inherit (l.env) HOME USER; };
           home = { inherit (l.permissions.mounts.${l.user.home}) type src rw; };
           core = lib.elem l.user.home l.build.coreMounts;
-          chdir = lib.elem "--chdir ${l.user.home}" l.build.fhsBwrapArgs;
+          chdir = lib.elem "--chdir ${l.user.home}" (l.build.fhsEnvArgs { }).extraBwrapArgs;
           resolvConf = lib.hasInfix "ln -s ${l.user.home}/.config/resolv.conf $out/etc/resolv.conf" (
             l.build.fhsEnvArgs { }
           ).extraBuildCommands;
@@ -1991,6 +1991,30 @@ let
         .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/claude-code/CLAUDE.md".enable;
       expected = false;
     };
+    testEnvironmentFiles =
+      let
+        replacement = pkgs.writeText "replacement.memo" "";
+        files = (withPaseo {
+          files."/etc/agent-sandbox/core.memo".enable = false;
+          files."/etc/agent-sandbox/app.memo".source = replacement;
+        }).config.home-manager.users.alice.agent-sandbox.paseo.files;
+      in
+      {
+        expr = {
+          core = files."/etc/agent-sandbox/core.memo".enable;
+          app = files."/etc/agent-sandbox/app.memo".source == replacement;
+          launcher = files."/etc/agent-sandbox/launcher.memo".enable;
+          doc = files."/etc/agent-sandbox/environment.md".enable;
+          sw = files."/run/current-system/sw".enable;
+        };
+        expected = {
+          core = false;
+          app = true;
+          launcher = true;
+          doc = true;
+          sw = true;
+        };
+      };
     testPaseoOpencodeUnset =
       let
         hasFile = cfg: (withPaseo cfg).config.home-manager.users.alice.agent-sandbox.paseo.files ? "/etc/opencode/opencode.json";
@@ -4292,9 +4316,10 @@ in
           # Both follow the network, which work has.
           [[ $(awk '/^## / { on = $0 == "## Features"; next } on && /^- /' "$doc" | grep -oP '^- `\K[^`]+' | paste -sd' ') == "notifications open-uri" ]] ||
             { echo "work's environment.md lists other features than notifications and open-uri" >&2; exit 1; }
-          fhs=$(grep -P -- '-claude-desktop-[^/]+-bwrap$' "$workClosure/store-paths")
-          store=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/core\.memo$)' "$fhs") || { echo "work's FHS env lacks the core's store" >&2; exit 1; }
-          appStore=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/app\.memo$)' "$fhs") || { echo "work's FHS env lacks the app's store" >&2; exit 1; }
+          workSource() { jq -er --arg d "$1" '.mounts[] | select(.dest == $d and .type == "bind" and (.rw | not)) | .source' "$workMounts"; }
+          [[ $(workSource /etc/agent-sandbox/environment.md) == "$doc" ]]
+          store=$(workSource /etc/agent-sandbox/core.memo)
+          appStore=$(workSource /etc/agent-sandbox/app.memo)
           for s in "$store" "$appStore"; do
             grep -qxF "$s" "$workClosure/store-paths" || grep -qxF "$(dirname "$s")" "$workClosure/store-paths" || { echo "work's closure lacks $s" >&2; exit 1; }
           done
@@ -4305,7 +4330,7 @@ in
           ! grep -qxF -e '-- store/values/dynamic --' -e '-- store/values/static --' -e 'environment.container=string' -e 'environment.app=string' "$store" "$appStore" ||
             { echo "a shared store injects or types environment" >&2; exit 1; }
           grep -qxF 'filter=topic=agent-sandbox aspect=build environment.app=claude-desktop' "$appStore" || { echo "$appStore lacks its build memo" >&2; exit 1; }
-          launcherStore=$(grep -oP -- '--ro-bind \K\S+(?= /etc/agent-sandbox/launcher\.memo$)' "$fhs") || { echo "work's FHS env lacks the launcher's store" >&2; exit 1; }
+          launcherStore=$(workSource /etc/agent-sandbox/launcher.memo)
           for line in 'environment.container=string' 'environment.app=string' 'environment.container=agent-sandbox' 'environment.app=claude-desktop' 'filter=topic=agent-sandbox component=filesystem environment.container=agent-sandbox' '- `/srv/work` (rw, MCP)'; do
             grep -qxF -- "$line" "$launcherStore" || { echo "$launcherStore lacks: $line" >&2; exit 1; }
           done
@@ -4551,8 +4576,9 @@ in
               };
             }).config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
           codexInstructions =
-            (withPaseo { instructions = "Run memo.\n"; })
-            .config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
+            (paseoSystem.extendModules {
+              modules = [ { home-manager.users.alice.agent-sandbox.paseo.instructions = "Run memo.\n"; } ];
+            }).config.home-manager.users.alice.agent-sandbox.paseo.files."/etc/codex/config.toml".source;
           codexInstructionsOnly =
             (withPaseo {
               instructions = "Run memo.\n";
@@ -4585,9 +4611,9 @@ in
 
           init=$(grep -- '-paseo-init$' $appClosure/store-paths)
           grep -qF "$paseoPkg/libexec/paseo-desktop/paseo-electron $root --no-sandbox" $init || fail "$init doesn't run the app root"
-          grep -qF -- "--ro-bind $doc /etc/agent-sandbox/environment.md" $app/bin/paseo || fail "the doc isn't at /etc/agent-sandbox/environment.md"
           grep -qF -- "--symlink /etc/agent-sandbox/environment.md /etc/claude/environment.md" $app/bin/paseo || fail "no link at /etc/claude/environment.md"
           attached() { jq -er --arg d "$1" '.mounts[] | select(.dest == $d and .type == "bind" and (.rw | not)) | .source' $mounts; }
+          [[ $(attached /etc/agent-sandbox/environment.md) == "$doc" ]] || fail "missing environment doc"
           claudeMd=$(attached /etc/claude-code/CLAUDE.md) || fail "no /etc/claude-code/CLAUDE.md"
           [[ $(<$claudeMd) == '@/etc/agent-sandbox/environment.md' ]] || fail "$claudeMd: $(<$claudeMd)"
           diff <(sed 1,4d $doc | head -n "$(wc -l <$file)") $file || fail "$doc doesn't hold $file"

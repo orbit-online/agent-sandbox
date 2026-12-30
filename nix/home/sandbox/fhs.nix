@@ -129,39 +129,10 @@ in
       # The app in its FHS env (the app's modules)
       config.build.app
       sl.xdgOpen
-      currentSystemSw
       etc
     ];
-    build.nixpak = [
-      {
-        bubblewrap.bind.ro = lib.mkAfter (
-          etcBinds
-          ++ [
-            [
-              "${currentSystemSw}"
-              "/run/current-system/sw"
-            ]
-          ]
-        );
-      }
-    ];
-    build.fhsBwrapArgs = [
-      "--chdir ${config.user.home}"
-      # For app-pid.sh, which drops it before anything else runs
-      "--cap-add CAP_CHECKPOINT_RESTORE"
-      # Written by the bwrap of the launcher, mode parent
-      "--ro-bind-data 22 /etc/subuid"
-      "--ro-bind-data 23 /etc/subgid"
-      # The store again, as the root of a chroot store: buildFHSEnv puts a tmpfs on etc/ of its glibc (for
-      # ld.so.cache), which every process in the sandbox inherits, so with the default store a closure holding that
-      # glibc fails to verify, export or reach a build sandbox as it is. The outer /nix has no tmpfs. Opt-in, with
-      # `--store local?root=`: run, shell and develop need a store without a root, as the helper of a chroot store
-      # can't bind or overlay /nix/store over the locked mounts of the closure
-      "--bind /nix ${sl.nixRoot}/nix"
-    ];
-
-    # Binds onto a store path or into /etc go into fhsBwrapArgs: nixpak binds /nix/store after every bind.ro entry, and
-    # the FHS env makes its own /etc
+    files."/run/current-system/sw".source = currentSystemSw;
+    build.nixpak = [ { bubblewrap.bind.ro = lib.mkAfter etcBinds; } ];
     build.fhsEnvArgs =
       args:
       args
@@ -170,7 +141,25 @@ in
         # M1, where the bwrap of the FHS env starts, has no home: --chdir changes into it after the hold, once attached
         chdirToPwd = false;
         runScript = "${lib.getExe appPidScript} ${args.runScript or "bash"}";
-        extraBwrapArgs = args.extraBwrapArgs or [ ] ++ config.build.fhsBwrapArgs;
+        extraBwrapArgs =
+          args.extraBwrapArgs or [ ]
+          ++ [
+            "--chdir ${config.user.home}"
+            # For app-pid.sh, which drops it before anything else runs
+            "--cap-add CAP_CHECKPOINT_RESTORE"
+            # Written by the bwrap of the launcher, mode parent
+            "--ro-bind-data 22 /etc/subuid"
+            "--ro-bind-data 23 /etc/subgid"
+            # The store again, as the root of a chroot store: buildFHSEnv puts a tmpfs on etc/ of its glibc (for
+            # ld.so.cache), which every process in the sandbox inherits, so with the default store a closure holding that
+            # glibc fails to verify, export or reach a build sandbox as it is. The outer /nix has no tmpfs. Opt-in, with
+            # `--store local?root=`: run, shell and develop need a store without a root, as the helper of a chroot store
+            # can't bind or overlay /nix/store over the locked mounts of the closure
+            "--bind /nix ${sl.nixRoot}/nix"
+          ]
+          ++ lib.mapAttrsToList (
+            path: target: "--symlink ${escapeShellArg target} ${escapeShellArg path}"
+          ) config.build.fhsSymlinks;
         profile = args.profile or "" + builtins.readFile ./fhs-profile.sh;
         extraBuildCommands = args.extraBuildCommands or "" + ''
           ln -s ${config.user.home}/.config/resolv.conf $out/etc/resolv.conf

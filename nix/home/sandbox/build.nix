@@ -21,7 +21,7 @@ in
       description = "Everything the sandbox runs from the store, env values and bind sources included: the closure nixpak binds covers only the app and extraStorePaths. The launcher copies the closure into the store of the sandbox before every launch, as bwrap would make unregistered mountpoints there for paths the store lacks.";
     };
     nixpak = list types.deferredModule;
-    fhsBwrapArgs = list types.str;
+    fhsSymlinks = internal (types.attrsOf types.str) // { default = { }; };
     mounts = internal types.package // {
       description = "The mounts subid-broker attaches into the mount namespace of the app, as JSON.";
     };

@@ -106,6 +106,10 @@
       assert own_id == workstation.succeed("cat ${stateDir}/etc/machine-id").strip() and own_id != host_id, (own_id, host_id)
       assert in_sandbox("cat /proc/sys/kernel/hostname").strip() == "claude-desktop"
       tops = top_mounts(in_sandbox)
+      [asar] = [p for p in tops if p.endswith("/lib/claude-desktop/resources/app.asar")]
+      for path in [asar, "/run/current-system/sw", *("/etc/agent-sandbox/" + f for f in ["core.memo", "app.memo", "launcher.memo", "environment.md"])]:
+          assert "ro" in tops[path]["opts"], (path, tops.get(path))
+      in_sandbox("grep -aqF 'com.anthropic.Claude.desktop' " + asar)
       for f in ["hostname", "hosts", "machine-id", "passwd", "group"]:
           assert "ro" in tops[f"/etc/{f}"]["opts"], (f, tops.get(f"/etc/{f}"))
       in_sandbox("test -f /etc/passwd -a ! -L /etc/passwd -a -f /etc/group -a ! -L /etc/group")

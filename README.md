@@ -303,7 +303,7 @@ the Orbit logo with the app's icon beside it, smaller: `splash.logo`,
 
 What the agent knows of the sandbox is written as memo stores: the core's
 (`nix/home/sandbox/environment.memo`) and the app's. The environment doc is
-rendered from them. Every sandbox has them at `/etc/agent-sandbox/core.memo`
+rendered from them. By default the sandbox has them at `/etc/agent-sandbox/core.memo`
 and `app.memo`, beside `launcher.memo`, its launcher's own store with its
 mounts, features and PATH. That store injects
 `environment.container=agent-sandbox`, `environment.app` and the launcher's
@@ -318,6 +318,13 @@ load by `topic=agent-sandbox` and the `component` or `aspect` they're about.
 The environment doc is the fallback for a setup without memo: Paseo's
 `environmentDoc = false` keeps it out of the instructions of every agent once
 your own instructions load the memos.
+
+The three stores and the rendered doc are ordinary read-only `files` entries.
+Set `files."/etc/agent-sandbox/app.memo".enable = false` to omit the app's
+store, or set its `source` to supply your own. Keep the launcher store if
+your filters use its injected attributes. Changing a mounted store leaves
+the rendered doc alone. Use `environmentFile` to replace the start of the doc
+both on disk and in the instructions Paseo embeds.
 
 ## MCP servers
 

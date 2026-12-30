@@ -86,7 +86,7 @@ in
         done
         set -- "''${args[@]}"
       '';
-      build.fhsBwrapArgs = [ "--ro-bind ${patchedAsar} ${asar}" ];
+      files.${builtins.unsafeDiscardStringContext asar}.source = patchedAsar;
       build.app = sl.fhsAppOf config config.package;
       # As the upstream com.anthropic.Claude.desktop has them
       build.desktop = {
