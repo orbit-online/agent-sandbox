@@ -15,6 +15,10 @@ import (
 )
 
 func (b *broker) request(p peer, req wire.Request) (*grant, error) {
+	return b.requestGrant(p, req, nil)
+}
+
+func (b *broker) requestGrant(p peer, req wire.Request, t *ticket) (*grant, error) {
 	c, ok := b.caps[req.Capability]
 	if !ok && req.Capability == portID {
 		// The module leaves the helper out of the config of a launcher without a network
@@ -34,7 +38,7 @@ func (b *broker) request(p peer, req wire.Request) (*grant, error) {
 	if err != nil {
 		return nil, err
 	}
-	return b.obtain(p, c, params, reason, req.Lease, nil)
+	return b.obtain(p, c, params, reason, req.Lease, nil, t)
 }
 
 const defaultLease = "PT1H"
@@ -55,7 +59,7 @@ type askingCall struct {
 	Arguments json.RawMessage
 }
 
-func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, lease string, call *askingCall) (*grant, error) {
+func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, lease string, call *askingCall, t *ticket) (*grant, error) {
 	if lease == "once" && call == nil {
 		return nil, refusef(refLease, "A once lease is for host command calls: ask for a duration")
 	}
@@ -95,11 +99,24 @@ func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, l
 		return g, nil
 	}
 
+	if t != nil && t.ID == "" {
+		t.Params, t.Reason, t.Lease, t.Summary = params, reason, lease, summary
+		t.Scope, _ = c.kind().scope(c, params)
+		return nil, b.prepare(t)
+	}
 	unlockGate, err := b.openGate(c, params)
 	if err != nil {
 		return nil, err
 	}
-	answer, err := b.consent(p, c, params, summary, reason, lease, call)
+	var answer decision
+	if t == nil {
+		answer, err = b.consent(p, c, params, summary, reason, lease, call)
+	} else if summary != t.Summary {
+		unlockGate(false, false)
+		return nil, errors.New("Grant changed since TOTP request")
+	} else {
+		answer = decision{Allow: true, Lease: lease, How: "totp"}
+	}
 	locks := b.lockCount()
 	// A caller that stopped waiting withdrew its request: no refusal of the user's
 	unlockGate(answer.Allow, answer.How != howGone)
@@ -161,7 +178,11 @@ func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, l
 		}
 	}
 	c.covered.Unlock()
-	b.logDecision(summary, reason, "allowed ("+lease+")")
+	allowed := "allowed"
+	if t != nil {
+		allowed += " by TOTP"
+	}
+	b.logDecision(summary, reason, allowed+" ("+lease+")")
 	return g, nil
 }
 

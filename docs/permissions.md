@@ -517,6 +517,9 @@ except for `watch`, which streams events.
 |---|---|---|
 | `list` | | Capabilities, instances and live grants |
 | `request` | `capability`, `params`, `reason`, `lease` | Grant ID and any mount path, socket path or port addresses |
+| `totp` | | Whether the host has enabled and enrolled TOTP |
+| `prepare` | Same as `request` | Existing grant or a TOTP ticket |
+| `approve` | `pending` (ticket ID), `code` (string) | Grant for the saved request |
 | `call` | `capability`, `command`, `params`, `arguments`, `reason`, `lease` | Command output |
 | `release` | `grant` | Ends the grant |
 | `status` | | Live grants |
@@ -636,11 +639,46 @@ configuration at startup, so it can list tools even before the host daemon respo
 - `request(capability, params, reason, lease)`: blocks until the user answers, 2 minutes at most (10 with the window
   open). Returns the grant, with the mount path for a folder, the socket path for a host socket and the addresses the
   host reaches for a port.
+- With [authenticator approvals](#authenticator-approvals), `prepare(capability, params, reason, lease)`
+  and `approve(id, code)`.
 - `release(grant)`, `status`.
 - `<capability>_<command>` for every declared host command, taking the bounding arguments of the capability, the free
   ones of the command, `reason` and `lease`. A call blocks like `request` when it has to ask.
 
 Claude Code defers MCP tools behind its tool search, so a declared command costs a tool name until it is used.
+
+### Authenticator approvals
+
+Enable `permissions.broker.totp = true;` alongside `permissions.broker.enable = true;` on each
+launcher where you trust the agent to read the request back accurately. Anyone who sees a live
+code, including the agent or a reader of the transcript, can race to use it for **any** request
+on an enabled launcher. TOTP authenticates possession of the code. It signs no request details.
+The ordinary desktop prompt remains available.
+At startup the MCP server offers `prepare` and `approve` only if the broker confirms enrollment
+within two seconds. With a missing or invalid secret the other tools still work. Restart the
+MCP server after enrollment to pick up the new tools.
+
+Enroll once on the host. Create a private directory (mode 0700) named `.totp` under the
+Home Manager data directory's `agent-sandbox` directory (normally
+`~/.local/share/agent-sandbox/.totp`). Generate a fresh 20-byte random secret on the host.
+Write its uppercase, unpadded Base32 encoding to `secret` inside that directory (mode 0600).
+Enter the same secret in the phone authenticator as a time-based account with SHA-1, six digits
+and a 30-second period. Keep the secret out of the Nix store, the sandbox and the conversation.
+All enabled launchers under this state root share the secret and the `attempts` file.
+Leave that file in place across restarts.
+
+1. The agent calls `prepare`. An existing grant completes the request immediately. Otherwise the
+   broker returns a ticket for two minutes. At most four can wait per broker. Restarting it
+   drops the tickets.
+2. The agent reads back the grant, including the scope of any command capability and the lease.
+   For a host command, prepare the capability with its bounding arguments before calling it.
+   A single-call lease still needs the desktop prompt.
+3. Give the agent the current code. It submits the ticket ID and six digits to `approve`.
+   Every attempt consumes the ticket. The broker accepts the previous, current or next 30-second
+   step. The matched step must be newer than the last one accepted across all enabled launchers.
+   The broker records it before granting access and rechecks the saved request against the normal grant rules.
+   After an invalid code the delay starts at five seconds and doubles up to 2560 seconds.
+   After success wait for the next code before approving another request.
 
 ## Overview
 

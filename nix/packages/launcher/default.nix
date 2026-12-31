@@ -22,7 +22,7 @@ buildGoModule {
     "cmd/launcher"
     "internal/..."
   ];
-  vendorHash = "sha256-8MjdStRba6RVMaQ2mHZGO623li6fgGKLg2BhyMsZzaA=";
+  vendorHash = "sha256-2ZABli2K/ZNT9Bu+avIlhO8QzJYYVqtzxkro+LsUnXY=";
   env.CGO_ENABLED = 0;
   nativeCheckInputs = [
     bubblewrap

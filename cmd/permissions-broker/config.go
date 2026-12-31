@@ -10,6 +10,7 @@ import (
 )
 
 type config struct {
+	TOTP            bool             `json:"totp,omitempty"`
 	Agent           string           `json:"agent"`
 	AppID           string           `json:"appId"`
 	Sandbox         string           `json:"sandbox"`

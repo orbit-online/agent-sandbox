@@ -17,7 +17,7 @@ buildGoModule {
     ];
   };
   subPackages = [ "cmd/dbus-proxy/..." ];
-  vendorHash = "sha256-WM5VL2GBdB/NSxOyvh4qOouOu0q6VC17LlQeMo54Fek=";
+  vendorHash = "sha256-7VHxn81pPNlLu1qeyfd70gTlD0mryqMWx785tqHym3s=";
   # The race detector needs cgo
   env.CGO_ENABLED = 0;
   preCheck = ''

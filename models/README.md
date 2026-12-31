@@ -240,8 +240,15 @@ domain, at any time. Retired numbers stay unused: L3, P8, P15, D3.
   or mapping on a mount of it, on a mount propagated from one or on a detached mount of its filesystems, and a mount
   namespace with a mount of it.
   Best effort, with the limits `docs/permissions.md` (Mounts) lists.
-- P6. Only host principals answer: the action of the notification itself (not within 1 s of it appearing) or a
+- P6. With TOTP off, only host principals answer: the action of the notification itself (not within 1 s of it appearing) or a
   `control.sock` client.
+  With [TOTP enabled](../docs/permissions.md#authenticator-approvals), the broker also accepts
+  a code from the sandbox for a saved request. The agent is trusted to describe the grant
+  and submit the code for the intended ticket. `totp.als` models the extra consent path
+  separately, treating successful verification as possession of a time step. It checks that
+  only live tickets receive approval and that accepted steps strictly increase even when
+  the phone and host clocks differ by one step. The Go
+  tests exercise expiry, concurrent brokers and rate limiting.
 - P7. Consent text is the daemon's: the summary comes from the validated parameters and the resolved source; the reason
   and string parameters appear only quoted, without markup or control characters, opaque ones only as a digest.
 - P9. A lock lease ends on Lock, LockedHint or PrepareForSleep, also while its grant is being made live, and none is

@@ -17,7 +17,7 @@ const usage = `permissions-broker - Grant a sandbox outside access while it runs
 Usage:
   permissions-broker serve <config>
   permissions-broker cleanup <config>
-  permissions-broker mcp [--commands=<file>] [<socket>]
+  permissions-broker mcp [--totp] [--commands=<file>] [<socket>]
   permissions-broker share [<socket>]
   permissions-broker make-shared <dir> <dirid>
   permissions-broker clone-tree <root> <rel> <mode>
@@ -40,6 +40,7 @@ mcp is the MCP server inside the sandbox, a client of <socket>
 commands' declarations, which it offers as tools.
 
 Options:
+  --totp             Offer prepare and approve for TOTP grants.
   --commands=<file>  The host commands, as the config's commands without run.
 
 share asks the daemon to make the grant directory a shared mount, from the
@@ -76,7 +77,7 @@ func main() {
 		}
 	case opts["mcp"] == true:
 		commands, _ := opts.String("--commands")
-		err = mcpserver.Run(socketArg(opts), commands)
+		err = mcpserver.Run(socketArg(opts), commands, opts["--totp"] == true)
 	case opts["share"] == true:
 		err = share(socketArg(opts))
 	case opts["make-shared"] == true:

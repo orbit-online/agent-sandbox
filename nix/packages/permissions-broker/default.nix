@@ -24,7 +24,7 @@ buildGoModule {
     ];
   };
   subPackages = [ "cmd/permissions-broker/..." ];
-  vendorHash = "sha256-BOb5+TmMcI6mkdbLEglsHOzzjpfzvoL27TIuGNwI63Y=";
+  vendorHash = "sha256-OkqIK+BeQnx7SV3+vi1En5MEHpmVeyVIC8XxshfiLGQ=";
   env.CGO_ENABLED = 0;
   nativeBuildInputs = [ makeBinaryWrapper ];
   # nsenter of the util-linux the tests ran against, for its --keep-caps behaviour; systemd-run and systemctl of the

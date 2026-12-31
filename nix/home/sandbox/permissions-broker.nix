@@ -42,6 +42,7 @@ let
   permissionsConfig = pkgs.writeText "permissions${ids.suffix}.json" (builtins.toJSON brokerConfig);
   brokerConfig = {
     inherit (sl.app) agent;
+    inherit (config.permissions.broker) totp;
     inherit (ids) appId sandbox;
     grantDir = "${runtime}/${permissionsDir}";
     controlSocket = "${runtime}/${permissionsDir}-control.sock";
@@ -140,6 +141,7 @@ in
         args = [
           "mcp"
         ]
+        ++ lib.optional config.permissions.broker.totp "--totp"
         ++ lib.optionals (config.permissions.commands != { }) [
           "--commands"
           "${pkgs.writeText "permissions-commands.json" (builtins.toJSON (commandsOf false))}"

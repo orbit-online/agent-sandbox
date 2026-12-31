@@ -17,6 +17,9 @@ import (
 )
 
 func mcpSession(t *testing.T, sock string, cfgs ...commandConfig) *mcp.ClientSession {
+	return mcpSessionWithTOTP(t, sock, false, cfgs...)
+}
+func mcpSessionWithTOTP(t *testing.T, sock string, enabled bool, cfgs ...commandConfig) *mcp.ClientSession {
 	t.Helper()
 	// Through JSON, as the module declares the commands to the MCP server
 	data, err := json.Marshal(cfgs)
@@ -29,7 +32,7 @@ func mcpSession(t *testing.T, sock string, cfgs ...commandConfig) *mcp.ClientSes
 	}
 	ctx := context.Background()
 	st, ct := mcp.NewInMemoryTransports()
-	if _, err := mcpserver.NewServer(sock, decls).Connect(ctx, st, nil); err != nil {
+	if _, err := mcpserver.NewServer(sock, decls, enabled).Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "0"}, nil).Connect(ctx, ct, nil)

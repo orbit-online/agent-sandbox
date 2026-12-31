@@ -2474,6 +2474,27 @@ let
         "secret"
       ];
     };
+    testPermissionsTotp = {
+      expr =
+        let
+          launcher = (withPaseo {
+            permissions.broker = {
+              enable = true;
+              totp = true;
+            };
+          }).config.home-manager.users.alice.agent-sandbox.paseo;
+        in
+        [
+          launcher.build.permissionsConfig.totp
+          (lib.elem "--totp" launcher.build.mcpServers.permissions.args)
+          paseoSystem.config.home-manager.users.alice.agent-sandbox.paseo.build.permissionsConfig.totp
+        ];
+      expected = [
+        true
+        true
+        false
+      ];
+    };
     testPermissionsMcp = {
       expr =
         map

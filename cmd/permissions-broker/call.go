@@ -60,7 +60,7 @@ func (b *broker) call(p peer, req wire.Request) (response, error) {
 	if lease == "" {
 		lease = defaultLease
 	}
-	g, err := b.obtain(p, c, params, reason, lease, &askingCall{Command: req.Command, Arguments: cmd.Shown(args, 0)})
+	g, err := b.obtain(p, c, params, reason, lease, &askingCall{Command: req.Command, Arguments: cmd.Shown(args, 0)}, nil)
 	if err != nil {
 		return response{}, err
 	}

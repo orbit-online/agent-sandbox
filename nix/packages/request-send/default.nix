@@ -16,7 +16,7 @@ buildGoModule {
     ];
   };
   subPackages = [ "cmd/request-send" ];
-  vendorHash = "sha256-tqIS/tLBIRH2lP6eDk0roGiAoaeKrM9AdcBgehBc9tg=";
+  vendorHash = "sha256-1LviHxfkzieE5P4cmlSpQ6eZow8EhuAwo3cy0tp/y8E=";
   env.CGO_ENABLED = 0;
   meta = {
     description = "Send HTTP requests for a sandboxed agent through your authenticating proxy";

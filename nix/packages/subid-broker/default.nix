@@ -23,7 +23,7 @@ buildGoModule {
     ];
   };
   subPackages = [ "cmd/subid-broker" ];
-  vendorHash = "sha256-95VnlPu2HIg1F200CrZq28bwmJmmuFGNxGTeKdhr4wc=";
+  vendorHash = "sha256-ZH7uRqMmIiZzjXCstoBHE+zYP0mWXc3jkoaAg5gjOxE=";
   env.CGO_ENABLED = 0;
   nativeBuildInputs = [ makeBinaryWrapper ];
   nativeCheckInputs = [ util-linux ];

@@ -27,7 +27,8 @@ type Request struct {
 	// call: Params holds the bounding arguments, Arguments the free ones
 	Command   string          `json:"command,omitempty"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
-	// control.sock: the answer to a pending request
+	Code      string          `json:"code,omitempty"`
+	// approve or control.sock: the answer to a pending request
 	Pending string `json:"pending,omitempty"`
 	Allow   bool   `json:"allow,omitempty"`
 	// control.sock, end: the ended grants whose holders to end
@@ -43,7 +44,7 @@ func Call(socket string, req Request, res any) error {
 
 // CallContext hangs up when ctx ends, which withdraws a request the user is asked about
 func CallContext(ctx context.Context, socket string, req Request, res any) error {
-	conn, err := net.Dial("unix", socket)
+	conn, err := new(net.Dialer).DialContext(ctx, "unix", socket)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotRunning, err)
 	}

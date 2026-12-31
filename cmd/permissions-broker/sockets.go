@@ -114,9 +114,36 @@ func (b *broker) handleRequest(_ *net.UnixConn, p peer, req wire.Request) respon
 	case "list":
 		res.Capabilities = b.listCapabilities()
 		res.Grants = b.grantViews()
-	case "request":
+	case "totp":
+		res.TOTP = b.totpReady()
+	case "request", "prepare", "approve":
+		var t *ticket
+		if req.Op != "request" && !b.cfg.TOTP {
+			err = errors.New("TOTP approvals disabled")
+			break
+		}
+		switch req.Op {
+		case "prepare":
+			if !b.totpReady() {
+				err = errors.New("TOTP unavailable: check host enrollment")
+				break
+			}
+			t = &ticket{Capability: req.Capability}
+		case "approve":
+			t, err = b.approve(req.Pending, req.Code)
+			if err != nil {
+				break
+			}
+			req = wire.Request{Op: "approve", Capability: t.Capability, Params: t.Params, Reason: t.Reason, Lease: t.Lease}
+		}
+		if err != nil {
+			break
+		}
 		var g *grant
-		g, err = b.request(p, req)
+		g, err = b.requestGrant(p, req, t)
+		if req.Op == "prepare" && err == nil && g == nil {
+			res.Ticket = t
+		}
 		res.Grant = b.view(g)
 		if c := b.caps[req.Capability]; res.Grant != nil && c.grantor != nil {
 			res.Grant.Socket = b.ridingAddr(c, res.Grant.Params)

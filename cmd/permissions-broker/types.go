@@ -28,6 +28,8 @@ const (
 var readTimeout = 10 * time.Second
 
 type response struct {
+	TOTP         bool             `json:"totp,omitempty"`
+	Ticket       *ticket          `json:"ticket,omitempty"`
 	Error        string           `json:"error,omitempty"`
 	Refused      refusal          `json:"refused,omitempty"`
 	Grant        *grant           `json:"grant,omitempty"`
@@ -123,6 +125,7 @@ type broker struct {
 
 	mu         sync.Mutex
 	grants     map[string]*grant
+	tickets    map[string]*ticket
 	pending    map[string]*pending
 	gates      map[string]*gate
 	log        []logEntry

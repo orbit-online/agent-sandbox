@@ -41,7 +41,7 @@ buildGoModule {
     ];
   };
   subPackages = [ "cmd/netns-netkit" ];
-  vendorHash = "sha256-jL3hLzTjMkh7FrZsxdOIlGSCgXIb9JKauFBxLUKqZJk=";
+  vendorHash = "sha256-7VHNnZuA3DwRU2gnpoc5YE+APr4hVQ0CCvIOuzh6GwQ=";
   env.CGO_ENABLED = 0;
   ldflags = [ "-X main.object=${object}" ];
   meta = {

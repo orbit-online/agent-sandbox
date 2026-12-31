@@ -18,7 +18,7 @@ buildGoModule {
     ];
   };
   subPackages = [ "cmd/sandbox-hooks" ];
-  vendorHash = "sha256-95VnlPu2HIg1F200CrZq28bwmJmmuFGNxGTeKdhr4wc=";
+  vendorHash = "sha256-ZH7uRqMmIiZzjXCstoBHE+zYP0mWXc3jkoaAg5gjOxE=";
   env.CGO_ENABLED = 0;
   meta = {
     description = "Run the hooks root configured for a phase of a sandbox";

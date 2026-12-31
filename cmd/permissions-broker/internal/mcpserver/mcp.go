@@ -4,6 +4,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -26,20 +27,43 @@ type releaseIn struct {
 
 var implementation = &mcp.Implementation{Name: "permissions", Version: "0.1.0"}
 
-func Run(socket, commandsPath string) error {
+func Run(socket, commandsPath string, enabled bool) error {
 	cmds, err := readCommands(commandsPath)
 	if err != nil {
 		return err
 	}
-	return NewServer(socket, cmds).Run(context.Background(), &mcp.StdioTransport{})
+	return NewServer(socket, cmds, enabled).Run(context.Background(), &mcp.StdioTransport{})
 }
 
 // The tools are fixed from the start: Claude Code doesn't pick up tools added later
-func NewServer(socket string, cmds []Commands) *mcp.Server {
+func NewServer(socket string, cmds []Commands, enabled bool) *mcp.Server {
 	n := &nudger{socket: socket, now: time.Now}
 	server := newServer(socket, n)
 	addCommandTools(server, socket, n, cmds)
+	if enabled && totpReady(socket) {
+		addTOTPTools(server, socket, n)
+	}
 	return server
+}
+
+func totpReady(socket string) bool {
+	// The broker may still be starting. Keep the ordinary tools available if it stays down.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	for {
+		var res struct {
+			TOTP bool `json:"totp"`
+		}
+		err := wire.CallContext(ctx, socket, wire.Request{Op: "totp"}, &res)
+		if !errors.Is(err, wire.ErrNotRunning) {
+			return err == nil && res.TOTP
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 func newServer(socket string, n *nudger) *mcp.Server {
@@ -99,6 +123,33 @@ func newServer(socket string, n *nudger) *mcp.Server {
 	return server
 }
 
+func addTOTPTools(server *mcp.Server, socket string, n *nudger) {
+	mcp.AddTool(server, &mcp.Tool{Name: "prepare", Description: "Prepare a grant for approval by authenticator. If a ticket comes back, read the capability, summary, parameters, command scope and lease to the user before asking for a fresh code. An existing grant needs no code."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in requestIn) (*mcp.CallToolResult, any, error) {
+			params, _ := json.Marshal(in.Params)
+			res, err := callBroker(ctx, socket, wire.Request{Op: "prepare", Capability: in.Capability, Params: params, Reason: in.Reason, Lease: in.Lease})
+			if err != nil {
+				return nil, nil, err
+			}
+			if res.Ticket != nil {
+				return jsonResult(map[string]any{"ticket": res.Ticket})
+			}
+			return n.add(jsonResult(map[string]any{"grant": res.Grant}))
+		})
+	type approval struct {
+		ID   string `json:"id" jsonschema:"the ticket ID returned by prepare"`
+		Code string `json:"code" jsonschema:"the six digits the user just supplied for this request, including leading zeros"`
+	}
+	mcp.AddTool(server, &mcp.Tool{Name: "approve", Description: "Submit the user's TOTP code once for the grant you just read back. Never repeat the code. Each attempt uses up the ticket."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in approval) (*mcp.CallToolResult, any, error) {
+			res, err := callBroker(ctx, socket, wire.Request{Op: "approve", Pending: in.ID, Code: in.Code})
+			if err != nil {
+				return nil, nil, err
+			}
+			return n.add(jsonResult(map[string]any{"grant": res.Grant}))
+		})
+}
+
 func jsonResult(v any) (*mcp.CallToolResult, any, error) {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -109,6 +160,7 @@ func jsonResult(v any) (*mcp.CallToolResult, any, error) {
 
 // Preserve the broker's JSON for fields forwarded to the agent.
 type reply struct {
+	Ticket       json.RawMessage `json:"ticket"`
 	Capabilities json.RawMessage `json:"capabilities"`
 	Grant        json.RawMessage `json:"grant"`
 	Grants       json.RawMessage `json:"grants"`

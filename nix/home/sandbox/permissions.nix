@@ -19,6 +19,14 @@ in
           requests go to, and adds the `permissions` MCP server to {option}`mcpServers`, which the app hands its agents.
         '';
       };
+      broker.totp = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Allow grants with an authenticator code through the permissions MCP server.
+          See `docs/permissions.md` for host enrollment and the trust this gives the agent.
+        '';
+      };
       commands = mkOption {
         type = types.attrsOf (
           types.submodule {

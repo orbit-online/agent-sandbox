@@ -39,7 +39,7 @@ buildGoModule {
     ];
   };
   subPackages = [ "cmd/sandbox-uplink" ];
-  vendorHash = "sha256-c4SDibQJBTsXkcVfi4x+2aq382KqP1F+79VumaZao0o=";
+  vendorHash = "sha256-CyMw3pKLSZcF60OliaR61m2euqT/XBHw6jEZQtH8GUE=";
   env.CGO_ENABLED = 0;
   ldflags = [ "-X main.object=${object}" ];
   meta = {
