@@ -2,8 +2,10 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -255,15 +257,19 @@ func tree(role string) {
 // m1's requests, by pids of its own pid namespace, as the launcher's helper asks
 func holdRequests(m2 int) {
 	os.Setenv("SUBID_BROKER_SOCKET", os.Getenv("HOLD_SOCKET"))
-	for i := 0; i < 500; i++ {
-		if _, err := os.Stat(os.Getenv("HOLD_SOCKET")); err == nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 	for i, pid := range []int{m2, m2, os.Getpid()} {
 		answer := "ok"
-		if err := request("hold\n", pid); err != nil {
+		err := request("hold\n", pid)
+		// The socket exists between bind and listen. Retry only a failed first dial, never a sent hold.
+		for deadline := time.Now().Add(5 * time.Second); i == 0 && err != nil && time.Now().Before(deadline); {
+			var op *net.OpError
+			if !errors.As(err, &op) || op.Op != "dial" || !(errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ECONNREFUSED)) {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+			err = request("hold\n", pid)
+		}
+		if err != nil {
 			answer = err.Error()
 		}
 		os.Stdout.WriteString("answer" + strconv.Itoa(i) + " " + answer + "\n")
