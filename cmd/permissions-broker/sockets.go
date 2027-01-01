@@ -51,7 +51,7 @@ func (b *broker) serveOn(ln *net.UnixListener, handle func(*net.UnixConn, peer, 
 			b.streamEvents(conn)
 			return
 		}
-		if req.Op == "request" || req.Op == "call" {
+		if req.Op == "request" || req.Op == "call" || req.Op == "wait" || req.Op == "approve" {
 			p.hungUp = watchHangUp(conn)
 		}
 		_ = json.NewEncoder(conn).Encode(handle(conn, p, req))
@@ -59,7 +59,7 @@ func (b *broker) serveOn(ln *net.UnixListener, handle func(*net.UnixConn, peer, 
 }
 
 // What is read from /proc/<pid> counts only if the pidfd shows the process alive after the read: the pid could name
-// another process by then. hungUp is nil (never closes) but for a request or a call
+// another process by then. hungUp is nil (never closes) except for operations that wait for an answer
 type peer struct {
 	pid, pidfd int
 	hungUp     <-chan struct{}
@@ -116,38 +116,10 @@ func (b *broker) handleRequest(_ *net.UnixConn, p peer, req wire.Request) respon
 		res.Grants = b.grantViews()
 	case "totp":
 		res.TOTP = b.totpReady()
-	case "request", "prepare", "approve":
-		var t *ticket
-		if req.Op != "request" && !b.cfg.TOTP {
-			err = errors.New("TOTP approvals disabled")
-			break
-		}
-		switch req.Op {
-		case "prepare":
-			if !b.totpReady() {
-				err = errors.New("TOTP unavailable: check host enrollment")
-				break
-			}
-			t = &ticket{Capability: req.Capability}
-		case "approve":
-			t, err = b.approve(req.Pending, req.Code)
-			if err != nil {
-				break
-			}
-			req = wire.Request{Op: "approve", Capability: t.Capability, Params: t.Params, Reason: t.Reason, Lease: t.Lease}
-		}
-		if err != nil {
-			break
-		}
-		var g *grant
-		g, err = b.requestGrant(p, req, t)
-		if req.Op == "prepare" && err == nil && g == nil {
-			res.Ticket = t
-		}
-		res.Grant = b.view(g)
-		if c := b.caps[req.Capability]; res.Grant != nil && c.grantor != nil {
-			res.Grant.Socket = b.ridingAddr(c, res.Grant.Params)
-		}
+	case "request":
+		return b.startRequest(p, req)
+	case "wait", "approve":
+		res, err = b.finishRequest(p, req)
 	case "call":
 		res, err = b.call(p, req)
 	case "release":

@@ -516,10 +516,10 @@ except for `watch`, which streams events.
 | `op` | Parameters | Result |
 |---|---|---|
 | `list` | | Capabilities, instances and live grants |
-| `request` | `capability`, `params`, `reason`, `lease` | Grant ID and any mount path, socket path or port addresses |
+| `request` | `capability`, `params`, `reason`, `lease`, optional `async` | Grant or, with `async` and enrollment, a ticket for the desktop prompt |
 | `totp` | | Whether the host has enabled and enrolled TOTP |
-| `prepare` | Same as `request` | Existing grant or a TOTP ticket |
-| `approve` | `pending` (ticket ID), `code` (string) | Grant for the saved request |
+| `wait` | `pending` (ticket ID) | Result of the same request |
+| `approve` | `pending` (ticket ID), `code` (string) | Result if the code wins |
 | `call` | `capability`, `command`, `params`, `arguments`, `reason`, `lease` | Command output |
 | `release` | `grant` | Ends the grant |
 | `status` | | Live grants |
@@ -590,8 +590,8 @@ A notification expires after two minutes. Opening **Options** transfers the requ
 window for up to ten minutes. Each capability allows four pending requests with distinct
 parameters. Three consecutive refusals block that capability for two minutes.
 
-Cancelling an MCP call disconnects the client and withdraws its request. It can ask again
-immediately. The host journal records each request and outcome without the agent's reason.
+Cancelling a blocking request or command call withdraws it. A ticket stays pending when
+the client disconnects. Cancelling `wait` stops only that wait. The host journal records each request and outcome without the agent's reason.
 
 ## Leases and triggers
 
@@ -636,14 +636,14 @@ Enabling the broker adds the `permissions` MCP server. It reads the tool list fr
 configuration at startup, so it can list tools even before the host daemon responds.
 
 - `list`: what can be granted, with instances, and what is granted.
-- `request(capability, params, reason, lease)`: blocks until the user answers, 2 minutes at most (10 with the window
-  open). Returns the grant, with the mount path for a folder, the socket path for a host socket and the addresses the
-  host reaches for a port.
-- With [authenticator approvals](#authenticator-approvals), `prepare(capability, params, reason, lease)`
-  and `approve(id, code)`.
+- `request(capability, params, reason, lease)` returns a grant if already covered. Otherwise it
+  prompts on the desktop. With [authenticator approvals](#authenticator-approvals) it returns
+  a ticket immediately and offers `approve(id, code)` and `wait(id)`. Without enrollment
+  it waits for the desktop answer. The grant includes the mount path for a folder, the socket
+  path for a host socket or the addresses the host reaches for a port.
 - `release(grant)`, `status`.
 - `<capability>_<command>` for every declared host command, taking the bounding arguments of the capability, the free
-  ones of the command, `reason` and `lease`. A call blocks like `request` when it has to ask.
+  ones of the command, `reason` and `lease`. A call that needs permission blocks for a desktop answer.
 
 Claude Code defers MCP tools behind its tool search, so a declared command costs a tool name until it is used.
 
@@ -654,7 +654,7 @@ launcher where you trust the agent to read the request back accurately. Anyone w
 code, including the agent or a reader of the transcript, can race to use it for **any** request
 on an enabled launcher. TOTP authenticates possession of the code. It signs no request details.
 The ordinary desktop prompt remains available.
-At startup the MCP server offers `prepare` and `approve` only if the broker confirms enrollment
+At startup the MCP server offers `wait` and `approve` only if the broker confirms enrollment
 within two seconds. With a missing or invalid secret the other tools still work. Restart the
 MCP server after enrollment to pick up the new tools.
 
@@ -667,16 +667,19 @@ and a 30-second period. Keep the secret out of the Nix store, the sandbox and th
 All enabled launchers under this state root share the secret and the `attempts` file.
 Leave that file in place across restarts.
 
-1. The agent calls `prepare`. An existing grant completes the request immediately. Otherwise the
-   broker returns a ticket for two minutes. At most four can wait per broker. Restarting it
-   drops the tickets.
-2. The agent reads back the grant, including the scope of any command capability and the lease.
-   For a host command, prepare the capability with its bounding arguments before calling it.
-   A single-call lease still needs the desktop prompt.
-3. Give the agent the current code. It submits the ticket ID and six digits to `approve`.
-   Every attempt consumes the ticket. The broker accepts the previous, current or next 30-second
-   step. The matched step must be newer than the last one accepted across all enabled launchers.
-   The broker records it before granting access and rechecks the saved request against the normal grant rules.
+1. The agent calls `request`. For a command, request the capability with its bounding
+   arguments before calling it. Single-call leases still use the desktop. If there is no
+   covering grant the broker posts one notification and returns its ticket. Up to four
+   asynchronous requests can be pending per broker. Restarting it drops the tickets.
+2. Either answer on the desktop or give the agent a fresh code after hearing the scope
+   and lease. The agent submits the ticket ID and code to `approve`, or calls `wait` with
+   the same ID to collect the desktop result. The first answer the broker accepts wins.
+   A desktop denial ends the request. A winning code dismisses the notification.
+3. Each ticket allows one code attempt within two minutes. An invalid code leaves the
+   desktop prompt available. Opening Options extends only the desktop deadline. The broker
+   accepts the previous, current or next 30-second step. The matched step must be newer
+   than the last one accepted across all enabled launchers. A valid code can be spent
+   even if a desktop answer wins during verification.
    After an invalid code the delay starts at five seconds and doubles up to 2560 seconds.
    After success wait for the next code before approving another request.
 

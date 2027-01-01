@@ -9,56 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 	"github.com/pquerna/otp/totp"
 	"golang.org/x/sys/unix"
 )
-
-type ticket struct {
-	ID         string          `json:"id"`
-	Capability string          `json:"capability"`
-	Params     json.RawMessage `json:"params"`
-	Reason     string          `json:"reason"`
-	Lease      string          `json:"lease"`
-	Scope      string          `json:"scope,omitempty"`
-	Summary    string          `json:"summary"`
-	Expires    time.Time       `json:"expires"`
-}
-
-func (b *broker) prepare(t *ticket) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	now := b.now()
-	if b.tickets == nil {
-		b.tickets = make(map[string]*ticket)
-	}
-	for id, old := range b.tickets {
-		if !now.Before(old.Expires) {
-			delete(b.tickets, id)
-		}
-	}
-	if len(b.tickets) >= maxAsking {
-		return errors.New("Too many pending TOTP requests")
-	}
-	t.ID = randomID()
-	t.Expires = now.Add(wire.AskTimeout)
-	b.tickets[t.ID] = t
-	return nil
-}
-
-func (b *broker) approve(id, code string) (*ticket, error) {
-	b.mu.Lock()
-	t := b.tickets[id]
-	delete(b.tickets, id)
-	b.mu.Unlock()
-	if t == nil || !b.now().Before(t.Expires) {
-		return nil, errors.New("Unknown or expired TOTP request")
-	}
-	if err := b.consume(code, t.Expires); err != nil {
-		return nil, err
-	}
-	return t, nil
-}
 
 type attempts struct {
 	Step     int64

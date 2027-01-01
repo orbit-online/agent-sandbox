@@ -99,24 +99,11 @@ func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, l
 		return g, nil
 	}
 
-	if t != nil && t.ID == "" {
-		t.Params, t.Reason, t.Lease, t.Summary = params, reason, lease, summary
-		t.Scope, _ = c.kind().scope(c, params)
-		return nil, b.prepare(t)
-	}
 	unlockGate, err := b.openGate(c, params)
 	if err != nil {
 		return nil, err
 	}
-	var answer decision
-	if t == nil {
-		answer, err = b.consent(p, c, params, summary, reason, lease, call)
-	} else if summary != t.Summary {
-		unlockGate(false, false)
-		return nil, errors.New("Grant changed since TOTP request")
-	} else {
-		answer = decision{Allow: true, Lease: lease, How: "totp"}
-	}
+	answer, err := b.consent(p, c, params, summary, reason, lease, call, t)
 	locks := b.lockCount()
 	// A caller that stopped waiting withdrew its request: no refusal of the user's
 	unlockGate(answer.Allow, answer.How != howGone)
@@ -179,7 +166,7 @@ func (b *broker) obtain(p peer, c *capability, params json.RawMessage, reason, l
 	}
 	c.covered.Unlock()
 	allowed := "allowed"
-	if t != nil {
+	if answer.How == howTOTP {
 		allowed += " by TOTP"
 	}
 	b.logDecision(summary, reason, allowed+" ("+lease+")")
@@ -248,9 +235,9 @@ func (b *broker) openGate(c *capability, params json.RawMessage) (func(allowed, 
 	}, nil
 }
 
-func (b *broker) consent(caller peer, c *capability, params json.RawMessage, summary, reason, lease string, call *askingCall) (d decision, err error) {
+func (b *broker) consent(caller peer, c *capability, params json.RawMessage, summary, reason, lease string, call *askingCall, t *ticket) (d decision, err error) {
 	p := &pending{ID: randomID(), Capability: c.id(), Params: params, Summary: summary, Reason: reason, Lease: lease,
-		answer: make(chan wire.Request, 1)}
+		answer: make(chan resolution, 1)}
 	scope, bounds := c.kind().scope(c, params)
 	p.Bounds = bounds
 	attrs := []any{"pending", p.ID, "capability", c.id(), "summary", summary, "lease", lease}
@@ -259,6 +246,12 @@ func (b *broker) consent(caller peer, c *capability, params json.RawMessage, sum
 		attrs = append(attrs, "command", call.Command)
 	}
 	b.mu.Lock()
+	if t != nil {
+		if err := b.registerTicket(p, t, scope); err != nil {
+			b.mu.Unlock()
+			return decision{}, err
+		}
+	}
 	b.pendingSeq++
 	p.seq = b.pendingSeq
 	b.pending[p.ID] = p
@@ -277,59 +270,65 @@ func (b *broker) consent(caller peer, c *capability, params json.RawMessage, sum
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	timeout := b.clock.after(wire.AskTimeout)
-	go func() {
-		select {
-		case <-timeout:
-			cancel(context.DeadlineExceeded)
-		case <-ctx.Done():
-		}
-	}()
-	type result struct {
-		action string
-		err    error
-	}
-	asked := make(chan result, 1)
+	options := make(chan struct{}, 1)
 	go func() {
 		action, err := b.ask(ctx, notify.Prompt{Agent: b.cfg.Agent, Summary: summary, Reason: reason, Lease: lease, Scope: scope, Bounds: bounds,
 			Title: c.Title, Options: len(b.cfg.Window) > 0})
-		asked <- result{action, err}
-	}()
-	select {
-	case r := <-asked:
 		switch {
-		case r.err != nil:
-			return decision{}, r.err
-		case errors.Is(context.Cause(ctx), context.DeadlineExceeded):
-			// Taken down for the timeout: whatever it answered then
-			return decision{How: howTimeout}, nil
-		case r.action == "allow":
-			return decision{Allow: true, Lease: lease, How: howButton}, nil
-		case r.action == "":
-			return decision{How: howClosed}, nil
-		case r.action == notify.Body || r.action == notify.Foreign:
-			return decision{How: r.action}, nil
-		case r.action != "options":
-			return decision{How: howButton}, nil
+		case err != nil:
+			p.resolve(decision{}, err)
+		case action == "options":
+			options <- struct{}{}
+		case action == "":
+			p.resolve(decision{How: howClosed}, nil)
+		case action == notify.Body || action == notify.Foreign:
+			p.resolve(decision{How: action}, nil)
+		default:
+			p.resolve(decision{Allow: action == "allow", Lease: lease, How: howButton}, nil)
 		}
-		_ = b.markOptions(p.ID)
-		if err := b.openWindow(); err != nil {
-			slog.Warn("Open the window", "err", err)
+	}()
+	if t != nil {
+		close(t.ready)
+	}
+
+	for {
+		select {
+		case a := <-p.answer:
+			switch a.How {
+			case howTimeout:
+				cancel(context.DeadlineExceeded)
+			case howWindow:
+				cancel(notify.ErrAnswered)
+			case howTOTP:
+				cancel(notify.ErrTOTP)
+			case howGone:
+				cancel(notify.ErrGone)
+			}
+			return a.decision, a.err
+		case <-options:
+			_ = b.markOptions(p.ID)
+			if err := b.openWindow(); err != nil {
+				slog.Warn("Open the window", "err", err)
+			}
+			timeout = b.clock.after(wire.OptionsTimeout)
+		case <-timeout:
+			p.resolve(decision{How: howTimeout}, nil)
+		case <-caller.hungUp:
+			p.resolve(decision{How: howGone}, nil)
+			caller.hungUp = nil
 		}
-	case a := <-p.answer:
-		cancel(notify.ErrAnswered)
-		return windowDecision(a, lease), nil
-	case <-caller.hungUp:
-		cancel(notify.ErrGone)
-		return decision{How: howGone}, nil
 	}
-	select {
-	case a := <-p.answer:
-		return windowDecision(a, lease), nil
-	case <-b.clock.after(wire.OptionsTimeout):
-		return decision{How: howTimeout}, nil
-	case <-caller.hungUp:
-		return decision{How: howGone}, nil
-	}
+}
+
+type resolution struct {
+	decision
+	err error
+}
+
+func (p *pending) resolve(d decision, err error) bool {
+	won := false
+	p.resolveOnce.Do(func() { p.answer <- resolution{d, err}; won = true })
+	return won
 }
 
 func windowDecision(a wire.Request, lease string) decision {
@@ -358,10 +357,8 @@ func (b *broker) answer(req wire.Request) error {
 	if !ok {
 		return fmt.Errorf("No pending request %q", req.Pending)
 	}
-	select {
-	case p.answer <- req:
-		return nil
-	default:
+	if !p.resolve(windowDecision(req, p.Lease), nil) {
 		return errors.New("Already answered")
 	}
+	return nil
 }

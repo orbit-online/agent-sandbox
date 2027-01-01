@@ -6,6 +6,7 @@ import (
 )
 
 const (
+	howTOTP    = "totp"
 	howButton  = "button" // Allow or Deny on the notification
 	howBody    = "body"
 	howForeign = "foreign" // an action key that isn't ours: the button of a replacement

@@ -18,6 +18,7 @@ const (
 
 // Request is a request on request.sock, or an operation on control.sock
 type Request struct {
+	Async      bool            `json:"async,omitempty"`
 	Op         string          `json:"op"`
 	Capability string          `json:"capability,omitempty"`
 	Params     json.RawMessage `json:"params,omitempty"`
@@ -42,7 +43,7 @@ func Call(socket string, req Request, res any) error {
 	return CallContext(context.Background(), socket, req, res)
 }
 
-// CallContext hangs up when ctx ends, which withdraws a request the user is asked about
+// CallContext hangs up when ctx ends, which withdraws a blocking request
 func CallContext(ctx context.Context, socket string, req Request, res any) error {
 	conn, err := new(net.Dialer).DialContext(ctx, "unix", socket)
 	if err != nil {

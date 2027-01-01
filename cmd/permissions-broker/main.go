@@ -40,7 +40,7 @@ mcp is the MCP server inside the sandbox, a client of <socket>
 commands' declarations, which it offers as tools.
 
 Options:
-  --totp             Offer prepare and approve for TOTP grants.
+  --totp             Offer desktop and TOTP answers to the same request.
   --commands=<file>  The host commands, as the config's commands without run.
 
 share asks the daemon to make the grant directory a shared mount, from the

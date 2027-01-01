@@ -12,7 +12,6 @@ import (
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/hostcmd"
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/mounts"
 	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/notify"
-	"github.com/orbit-online/agent-sandbox/cmd/permissions-broker/internal/wire"
 )
 
 const (
@@ -98,8 +97,9 @@ type pending struct {
 	Arguments json.RawMessage `json:"arguments,omitempty"`
 	Options   bool            `json:"options"`
 
-	answer chan wire.Request
-	seq    uint64
+	resolveOnce sync.Once
+	answer      chan resolution
+	seq         uint64
 }
 
 type logEntry struct {

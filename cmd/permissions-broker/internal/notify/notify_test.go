@@ -54,7 +54,12 @@ func (f *fakeNotifications) Notify(app string, replaces uint32, icon, summary, b
 	return id, nil
 }
 
-func (f *fakeNotifications) CloseNotification(id uint32) *dbus.Error { return nil }
+func (f *fakeNotifications) CloseNotification(id uint32) *dbus.Error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.closed[id] = true
+	return nil
+}
 
 func (f *fakeNotifications) click(t *testing.T, id uint32, label string) {
 	t.Helper()
@@ -358,5 +363,36 @@ func TestTextAgent(t *testing.T) {
 	summary, body := Text(Prompt{Agent: "Codex <x>", Summary: "a folder", Reason: "notes", Lease: "PT1H"}, "")
 	if summary != "Codex &lt;x&gt; asks for a folder" || !strings.HasPrefix(body, "Codex &lt;x&gt;'s reason") {
 		t.Errorf("Summary %q, body %q", summary, body)
+	}
+}
+
+func TestTOTPClosesNotification(t *testing.T) {
+	addr, f := testBus(t)
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	conn := busConn(t, addr)
+	done := make(chan error, 1)
+	go func() { _, err := askOn(ctx, conn, Prompt{Agent: "test", Summary: "test", Lease: "PT1M"}); done <- err }()
+	var id uint32
+	select {
+	case id = <-f.posted:
+	case err := <-done:
+		t.Fatal(err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("no notification")
+	}
+	cancel(ErrTOTP)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no cancellation")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.closed[id] || len(f.posted) != 0 {
+		t.Fatal("notification left up or replaced")
 	}
 }

@@ -33,6 +33,8 @@ const (
 	Foreign = "foreign"
 )
 
+var ErrTOTP = errors.New("answered by authenticator")
+
 var ErrAnswered = errors.New("answered in the window")
 
 var ErrGone = errors.New("the caller stopped waiting")
@@ -94,8 +96,12 @@ func askOn(ctx context.Context, conn *dbus.Conn, p Prompt) (string, error) {
 		// again in place
 		hints := map[string]dbus.Variant{"urgency": dbus.MakeVariant(byte(2)), "resident": dbus.MakeVariant(true)}
 		var posted uint32
-		if err := server.CallWithContext(ctx, notifyIface+".Notify", 0, p.Agent+" permissions", id,
-			"security-medium", summary, body, actions, hints, int32(0)).Store(&posted); err != nil {
+		// Even if the code wins during posting, get the ID so we can dismiss it.
+		postCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		err := server.CallWithContext(postCtx, notifyIface+".Notify", 0, p.Agent+" permissions", id,
+			"security-medium", summary, body, actions, hints, int32(0)).Store(&posted)
+		stop()
+		if err != nil {
 			if ctx.Err() != nil {
 				return "deny", nil
 			}
@@ -107,6 +113,10 @@ func askOn(ctx context.Context, conn *dbus.Conn, p Prompt) (string, error) {
 		action, err := awaitAction(ctx, signals, owner, id, keys)
 		if err != nil {
 			return "", err
+		}
+		if errors.Is(context.Cause(ctx), ErrTOTP) {
+			_ = server.Call(notifyIface+".CloseNotification", 0, id).Err
+			return "", nil
 		}
 		if ctx.Err() != nil {
 			title, text := p.Agent+"'s request timed out", "Not granted: "+escapeMarkup(p.Summary)

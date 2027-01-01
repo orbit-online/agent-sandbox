@@ -38,9 +38,10 @@ func Run(socket, commandsPath string, enabled bool) error {
 // The tools are fixed from the start: Claude Code doesn't pick up tools added later
 func NewServer(socket string, cmds []Commands, enabled bool) *mcp.Server {
 	n := &nudger{socket: socket, now: time.Now}
-	server := newServer(socket, n)
+	async := enabled && totpReady(socket)
+	server := newServer(socket, n, async)
 	addCommandTools(server, socket, n, cmds)
-	if enabled && totpReady(socket) {
+	if async {
 		addTOTPTools(server, socket, n)
 	}
 	return server
@@ -66,12 +67,17 @@ func totpReady(socket string) bool {
 	}
 }
 
-func newServer(socket string, n *nudger) *mcp.Server {
+func newServer(socket string, n *nudger, async bool) *mcp.Server {
+	behavior := "Waits for the desktop answer, up to two minutes or longer if the Permissions window opens."
+	if async {
+		behavior = "Returns an existing grant or a ticket for one desktop prompt. Read the capability, summary, parameters, command scope and lease before asking for a fresh code. Use approve with the code or wait for the desktop answer using the same ticket."
+	}
+
 	server := mcp.NewServer(implementation, &mcp.ServerOptions{
 		Instructions: "Access outside the sandbox that the user grants while it runs: folders, host sockets, " +
 			"and host commands, the tools named <capability>_<command>, which ask the user for a grant of their " +
 			"capability unless one covers the call. list shows what can be asked for. request asks the user, who " +
-			"sees what you ask for and your reason, and waits for their answer. A host socket's grant lets anything " +
+			"sees what you ask for and your reason. " + behavior + " A host socket's grant lets anything " +
 			"in the sandbox connect at its address under /run/permissions/sockets, which list names; without one " +
 			"a connection is closed at once. A grant of port lets the host user reach a port you listen on, at the " +
 			"addresses the grant names. Ask only for what the task needs, for as short as it needs, and " +
@@ -89,17 +95,19 @@ func newServer(socket string, n *nudger) *mcp.Server {
 			}
 			return n.add(jsonResult(map[string]any{"capabilities": res.Capabilities, "granted": res.Grants}))
 		})
-	mcp.AddTool(server, &mcp.Tool{Name: "request", Description: "Ask the user for a grant. Waits for their " +
-		"answer, up to two minutes, longer if they open the Permissions window on it. Returns the grant: for a " +
-		"host socket the address to connect to, for a folder where it's mounted, for a port the addresses the host " +
+	mcp.AddTool(server, &mcp.Tool{Name: "request", Description: "Ask the user for a grant. " + behavior + " The grant includes the address for a " +
+		"host socket, the mount path for a folder and the addresses the host " +
 		"reaches it at. A host command capability can be asked for ahead of its calls, with the values of its " +
 		"bounding arguments as params."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in requestIn) (*mcp.CallToolResult, any, error) {
 			params, _ := json.Marshal(in.Params)
-			res, err := call(ctx, wire.Request{Op: "request", Capability: in.Capability, Params: params, Reason: in.Reason,
+			res, err := call(ctx, wire.Request{Op: "request", Async: async, Capability: in.Capability, Params: params, Reason: in.Reason,
 				Lease: in.Lease})
 			if err != nil {
 				return nil, nil, err
+			}
+			if res.Ticket != nil {
+				return jsonResult(map[string]any{"ticket": res.Ticket})
 			}
 			return n.add(jsonResult(map[string]any{"grant": res.Grant}))
 		})
@@ -124,23 +132,22 @@ func newServer(socket string, n *nudger) *mcp.Server {
 }
 
 func addTOTPTools(server *mcp.Server, socket string, n *nudger) {
-	mcp.AddTool(server, &mcp.Tool{Name: "prepare", Description: "Prepare a grant for approval by authenticator. If a ticket comes back, read the capability, summary, parameters, command scope and lease to the user before asking for a fresh code. An existing grant needs no code."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in requestIn) (*mcp.CallToolResult, any, error) {
-			params, _ := json.Marshal(in.Params)
-			res, err := callBroker(ctx, socket, wire.Request{Op: "prepare", Capability: in.Capability, Params: params, Reason: in.Reason, Lease: in.Lease})
+	type waiting struct {
+		ID string `json:"id" jsonschema:"the ticket ID returned by request"`
+	}
+	mcp.AddTool(server, &mcp.Tool{Name: "wait", Description: "Wait for the result of an existing request, including a desktop denial. No second prompt."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in waiting) (*mcp.CallToolResult, any, error) {
+			res, err := callBroker(ctx, socket, wire.Request{Op: "wait", Pending: in.ID})
 			if err != nil {
 				return nil, nil, err
-			}
-			if res.Ticket != nil {
-				return jsonResult(map[string]any{"ticket": res.Ticket})
 			}
 			return n.add(jsonResult(map[string]any{"grant": res.Grant}))
 		})
 	type approval struct {
-		ID   string `json:"id" jsonschema:"the ticket ID returned by prepare"`
+		ID   string `json:"id" jsonschema:"the ticket ID returned by request"`
 		Code string `json:"code" jsonschema:"the six digits the user just supplied for this request, including leading zeros"`
 	}
-	mcp.AddTool(server, &mcp.Tool{Name: "approve", Description: "Submit the user's TOTP code once for the grant you just read back. Never repeat the code. Each attempt uses up the ticket."},
+	mcp.AddTool(server, &mcp.Tool{Name: "approve", Description: "Submit the user's TOTP code once for the grant you just read back. Never repeat the code. One code attempt per ticket. The desktop can still answer after a bad code."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in approval) (*mcp.CallToolResult, any, error) {
 			res, err := callBroker(ctx, socket, wire.Request{Op: "approve", Pending: in.ID, Code: in.Code})
 			if err != nil {
@@ -175,8 +182,6 @@ type heldGrant struct {
 	Granted time.Time `json:"granted"`
 }
 
-// Hangs up when ctx ends, the client having cancelled the tool call or given up waiting: the broker stops asking the
-// user
 func callBroker(ctx context.Context, socket string, req wire.Request) (reply, error) {
 	var res reply
 	if err := wire.CallContext(ctx, socket, req, &res); err != nil {
